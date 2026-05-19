@@ -52,4 +52,4 @@ Layouts live in `shared/themes/syv/layouts/`. Slidev finds them by filename (`my
 
 ## Slidev reference
 
-The `.agents/skills/slidev/` directory contains a bundled set of Slidev reference docs (frontmatter, layouts, code blocks, animations, etc.) — useful when authoring slide content or debugging slidev-specific quirks.
+`.claude/skills/slidev/` is a Claude Code skill — auto-discoverable via the `Skill` tool. Use it (or read `SKILL.md` and the `references/` directory directly) when authoring slide content or debugging slidev-specific quirks. The skill was originally installed via a third-party skills manager; it's now manually maintained here, so to refresh against upstream (`slidevjs/slidev`) you'll need to do that by hand.
