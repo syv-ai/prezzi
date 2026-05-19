@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+*.log
+npm-debug.log*
+
+# Slidev / Vite build artifacts
+dist/
+.slidev/
+.vite/
+
+# Exported decks (rebuild on demand: npm run export --deck=<slug>)
+*.pdf
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local-only superpowers docs (specs, plans) — kept out of repo by user preference
+docs/superpowers/

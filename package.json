@@ -1,0 +1,24 @@
+{
+  "name": "syv-slidev",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "shared/themes/*",
+    "presentations/[!_]*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w presentations/$npm_config_deck",
+    "build": "npm run build -w presentations/$npm_config_deck",
+    "export": "npm run export -w presentations/$npm_config_deck",
+    "new": "node scripts/new-deck.mjs"
+  },
+  "dependencies": {
+    "@slidev/cli": "^0.49.0",
+    "@slidev/theme-default": "latest",
+    "vue": "^3.4.0"
+  },
+  "devDependencies": {
+    "@iconify-json/carbon": "^1.1.0",
+    "playwright-chromium": "^1.60.0"
+  }
+}
