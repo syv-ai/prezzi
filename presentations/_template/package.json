@@ -8,6 +8,6 @@
     "export": "slidev export slides.md"
   },
   "dependencies": {
-    "slidev-theme-syv": "workspace:*"
+    "slidev-theme-syv": "*"
   }
 }
