@@ -7,6 +7,13 @@
   --syv-mono: 'JetBrains Mono', monospace;
 }
 
+/* Theme-wide dark background + text color for every Slidev layout.
+   Specific layouts can override via their own .slidev-layout.<name> rule. */
+.slidev-layout {
+  background-color: var(--syv-bg);
+  color: var(--syv-fg);
+}
+
 /* Slidev's Goto-dialog has a layout bug where the autocomplete list
    extends below the slide-out animation, so even when the search input
    is off-screen (top: -5rem), the result list remains visible.
