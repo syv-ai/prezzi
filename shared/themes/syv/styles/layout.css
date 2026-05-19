@@ -1,0 +1,17 @@
+:root {
+  --syv-bg: #0f1115;
+  --syv-fg: #ffffff;
+  --syv-muted: #9ca3af;
+  --syv-accent: #0d9488; /* teal-600 */
+  --syv-rule: #374151;   /* gray-700 */
+  --syv-mono: 'JetBrains Mono', monospace;
+}
+
+/* Slidev's Goto-dialog has a layout bug where the autocomplete list
+   extends below the slide-out animation, so even when the search input
+   is off-screen (top: -5rem), the result list remains visible.
+   Force the entire dialog container hidden whenever it is closed. */
+#slidev-goto-dialog:not(.top-5) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
