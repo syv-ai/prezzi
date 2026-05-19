@@ -1,0 +1,115 @@
+---
+name: syv-presentations
+description: Use when creating, editing, or managing Slidev presentations in this Syv.ai monorepo. Covers workflow, syv theme conventions, theme-extension recipes, content voice, and when to update the shared theme vs. inline a one-off.
+---
+
+# Syv.ai Slidev Presentations
+
+This repo is an npm-workspaces monorepo for Syv.ai's [Slidev](https://sli.dev) decks. The architecture is documented in `CLAUDE.md`. This skill is about **how to be effective when actually authoring decks here** — conventions, patterns, and judgment calls.
+
+Pair this with the general `slidev` skill (also in `.claude/skills/`) for raw Slidev syntax. This skill assumes that knowledge and focuses on Syv-specific conventions.
+
+## When to use
+
+Any work touching `presentations/`, `shared/themes/syv/`, slide markdown, or anything the user describes as a deck/slide/talk/presentation.
+
+## Decision tree
+
+```dot
+digraph syv_presentations {
+  "Request: presentation work" [shape=doublecircle];
+  "Creating new deck?" [shape=diamond];
+  "Editing existing deck?" [shape=diamond];
+  "Touching theme?" [shape=diamond];
+  "Use `npm run new`\n(see Creating below)" [shape=box];
+  "Read acme's slides.md\nas live reference" [shape=box];
+  "Use SyvLogo / SyvCustomerLogo\nand theme layouts" [shape=box];
+  "Add to theme, not inline\n(see Theme extension below)" [shape=box];
+
+  "Request: presentation work" -> "Creating new deck?";
+  "Creating new deck?" -> "Use `npm run new`\n(see Creating below)" [label="yes"];
+  "Creating new deck?" -> "Editing existing deck?" [label="no"];
+  "Editing existing deck?" -> "Read acme's slides.md\nas live reference" [label="yes"];
+  "Editing existing deck?" -> "Touching theme?" [label="no"];
+  "Read acme's slides.md\nas live reference" -> "Use SyvLogo / SyvCustomerLogo\nand theme layouts";
+  "Touching theme?" -> "Add to theme, not inline\n(see Theme extension below)" [label="yes"];
+}
+```
+
+## Creating a new deck
+
+1. Confirm the slug with the user: `DD-MM-YYYY-<short-kebab>` (the scaffolder enforces this regex). Don't invent it — ask if the date or short name is unclear.
+2. Run: `npm run new -- <slug> "<Title>" "<Optional subtitle>"`. Don't manually copy `_template/` — the script does substitutions you'll miss.
+3. Run `npm install` at the root. The new workspace isn't linked until you do.
+4. `npm run dev --deck=<slug>` and let the user open the browser. The dev server is the only verification path — there are no tests.
+
+If the user names a deck without giving a title, ask. Don't fabricate.
+
+## Editing slides
+
+**Always read `presentations/19-05-2026-acme/slides.md` first** when authoring or restructuring slides. It's the canonical example of how the syv theme is used in practice. Patterns like the cover composition, two-cols with right divider, big-number stats, customer-logo grid, section dividers, and the closing slide all live there.
+
+When you need a specific layout pattern, grep acme for analogous slides and adapt rather than inventing from scratch.
+
+## Theme drift — when to update the shared theme
+
+Watch for the user inlining things that belong in the theme. Common drift signals:
+
+- Same `<style>` block appearing across multiple slides → CSS variable or component in the theme
+- Bespoke Vue snippet that's "almost like an existing theme component but for X" → either extend the existing component or add a sibling
+- Magic numbers / colors hard-coded in slides instead of via `var(--syv-accent)` and friends
+- A new layout being faked with deeply-nested divs on multiple slides → add a real layout to the theme
+
+When you notice this, **say so explicitly** and offer to move it: "This frosted-card pattern is on 3 slides now — want me to make it a `<SyvCard>` component in the theme so future decks inherit it?" Don't silently refactor.
+
+The reverse also holds: if the user asks for a one-off visual that genuinely belongs to a single deck (e.g., a deck-specific diagram), keep it inline. Theme = shared. Deck = specific.
+
+## Theme extension recipes
+
+When adding to `shared/themes/syv/`:
+
+- **New layout** → `layouts/<name>.vue`. Wrap with `<div class="slidev-layout <name>">` so base CSS applies. Embed `<SyvFooter />` if the layout should show page numbers. When overriding a slidev built-in, copy `node_modules/@slidev/client/layouts/<name>.vue` as a structural starting point.
+- **New component** → `components/Syv<Name>.vue`. ESM-import any image assets (`import logoUrl from '../assets/foo.png'`) so Vite resolves them from the theme package — never reference paths under a presentation's `public/`.
+- **New customer logo** → drop PNG into `assets/customer-logos/`. It becomes available as `<SyvCustomerLogo name="<filename-without-png>" />` automatically (the component glob-imports the folder).
+- **New CSS variable / color token** → add to `styles/layout.css` under `:root`. Reference as `var(--syv-foo)` in components and layouts.
+- **Critical:** never remove the three imports at the top of `styles/index.ts`. Without `@slidev/client/styles/layouts-base.css` and `@slidev/theme-default/styles/layouts.css`, fonts fall back to serif and layouts break — this is the exact bug that took two debug rounds to find during the original migration.
+
+## Content / voice (extracted from acme)
+
+- **Danish first.** All decks targeting Danish audiences are written in Danish.
+- **Short sentences. Concrete numbers.** Acme's data slides lead with the figure (`74%`, `~20%`) and the explanation is one tight sentence. Avoid hedging language.
+- **Whitespace is intentional.** Acme uses generous vertical spacing (`mb-12`, `gap-y-12`) and lets content breathe rather than packing slides.
+- **Inline emphasis via colored spans, not bold.** Convention from acme's README. Use `<span class="text-teal-400">…</span>` for emphasis.
+- **Speaker notes are direction, not script.** Look at acme's `<!-- … -->` blocks: they read like director's notes ("Hold det kort", "Lad logoerne tale"). Match that tone if you author notes.
+- **No marketing fluff.** Replace adjectives with numbers, examples, or proof. If you can't, leave the line out.
+
+If the user pushes for content outside this voice (e.g., English deck, longer prose), follow their lead — these are defaults, not rules.
+
+## When to ask vs. assume
+
+Ask when:
+- Slug, title, or subtitle for a new deck is ambiguous or missing
+- A requested layout/component doesn't exist and could plausibly be either a one-off or a theme addition (theme drift question)
+- The user references a deck, layout, or asset that doesn't exist (don't guess — confirm)
+
+Don't ask when:
+- The user has clearly specified what they want and you have the syv conventions to apply
+- You're choosing between two equally-good ways to express the same intent (just pick one)
+
+## When to search online
+
+The general slidev skill (`.claude/skills/slidev/`) covers most Slidev features. Reach for web search when:
+- The user asks about a Slidev feature that isn't in the local skill references
+- You hit a Vite/UnoCSS/Vue compatibility issue specific to a version
+- A documented feature isn't behaving as expected — search for known issues before debugging from scratch
+
+Offer the search explicitly ("I'd want to check the slidev changelog for X — want me to look that up?") rather than silently going off and reading the web.
+
+## Pitfalls
+
+- **`workspace:*` doesn't work.** Use `"*"` for sibling workspace deps. npm 11 errors on the workspace protocol.
+- **5 theme layouts only.** `default`, `cover`, `end`, `two-cols`, `section`. Anything else (`quote`, `fact`, `image-left`, etc.) falls back to `@slidev/theme-default` with a **light background** — visual clash. If a deck needs another layout, add it to the theme.
+- **Brand assets via components, not `public/`.** `<SyvLogo />` and `<SyvCustomerLogo name="..." />`. Putting `syv-logo-light.png` in a deck's `public/` works locally but bypasses the theme contract and won't update when the brand changes.
+- **Base CSS imports are load-bearing.** See "Theme extension" above.
+- **`npm install` after scaffolding.** New workspaces aren't picked up until reinstall.
+- **PDFs are gitignored.** Export on demand; don't commit.

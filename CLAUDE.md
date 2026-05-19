@@ -50,6 +50,15 @@ Without these, fonts fall back to browser serif, dividers go unbounded, and H1 s
 
 Layouts live in `shared/themes/syv/layouts/`. Slidev finds them by filename (`mylayout.vue` → `layout: mylayout`). Wrap with `<div class="slidev-layout <name>">` so the base CSS applies, and embed `<SyvFooter />` if the layout should show page numbers. Mirror the structure of `@slidev/client/layouts/<name>.vue` (in `node_modules`) when overriding a built-in.
 
-## Slidev reference
+## Working style in this repo
 
-`.claude/skills/slidev/` is a Claude Code skill — auto-discoverable via the `Skill` tool. Use it (or read `SKILL.md` and the `references/` directory directly) when authoring slide content or debugging slidev-specific quirks. The skill was originally installed via a third-party skills manager; it's now manually maintained here, so to refresh against upstream (`slidevjs/slidev`) you'll need to do that by hand.
+Ask when something is unclear. Slugs, titles, intent of a slide, whether a one-off styling should be promoted to the theme — if you can't answer it from the conversation or the code, ask the user rather than guessing. Wrong assumptions cost more than a question.
+
+If the user is moving away from theme conventions (inlining brand styling, bypassing `<SyvLogo />`, adding a new layout's worth of structure to a single slide), flag it and offer to fix it the right way. Don't silently refactor either direction.
+
+## Skills
+
+`.claude/skills/` holds two Claude Code skills, auto-discoverable via the `Skill` tool:
+
+- **`slidev/`** — general Slidev knowledge (syntax, layouts, code blocks, animations, exporting). Originally installed via a third-party skills manager; now manually maintained here, so refresh against upstream (`slidevjs/slidev`) by hand.
+- **`syv-presentations/`** — project-specific conventions for this repo: workflow, syv-theme idioms, theme-extension recipes, content/voice patterns extracted from the acme deck, and when to update the theme vs. inline. Use this whenever doing presentation work here.
