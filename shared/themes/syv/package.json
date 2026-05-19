@@ -1,0 +1,16 @@
+{
+  "name": "slidev-theme-syv",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Slidev theme for Syv.ai presentations",
+  "keywords": ["slidev-theme", "theme"],
+  "slidev": {
+    "colorSchema": "dark",
+    "highlighter": "shiki"
+  },
+  "peerDependencies": {
+    "@slidev/cli": "^0.49.0",
+    "vue": "^3.4.0"
+  }
+}
