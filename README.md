@@ -1,72 +1,72 @@
-# Syv.ai Slidev-præsentationer
+# Syv.ai Slidev presentations
 
-Repo for alle Syv.ai-præsentationer bygget med [Slidev](https://sli.dev). Hver præsentation er sin egen mappe under `presentations/` og deler `slidev-theme-syv` til brand, layouts og komponenter.
+Repo for all Syv.ai presentations built with [Slidev](https://sli.dev). Each presentation is its own folder under `presentations/` and shares `slidev-theme-syv` for brand, layouts, and components.
 
-## Førstegangs-opsætning
+## First-time setup
 
 ```bash
 npm install
 ```
 
-Installerer alt — root-afhængigheder, temaet, og hver præsentations egne afhængigheder via npm workspaces.
+Installs everything — root dependencies, the theme, and each presentation's own dependencies via npm workspaces.
 
-## Kør en præsentation
+## Run a presentation
 
 ```bash
 npm run dev --deck=19-05-2026-acme
 ```
 
-Åbner browseren på `http://localhost:3030`. Speaker notes på `http://localhost:3030/presenter`.
+Opens the browser at `http://localhost:3030`. Speaker notes at `http://localhost:3030/presenter`.
 
-## Eksportér til PDF
+## Export to PDF
 
 ```bash
 npm run export --deck=19-05-2026-acme
 ```
 
-Output: `presentations/<deck>/slides-export.pdf`. PDF'er er gitignored — re-eksportér efter behov.
+Output: `presentations/<deck>/slides-export.pdf`. PDFs are gitignored — re-export on demand.
 
-## Lav en ny præsentation
+## Create a new presentation
 
 ```bash
-npm run new -- 12-06-2026-c25-summit "AI i C25" "C25 Summit"
+npm run new -- 12-06-2026-c25-summit "AI in C25" "C25 Summit"
 npm install
 npm run dev --deck=12-06-2026-c25-summit
 ```
 
-Slug-format: `DD-MM-YYYY-<kort-navn>`. Templaten ligger i `presentations/_template/`.
+Slug format: `DD-MM-YYYY-<short-name>`. Template lives in `presentations/_template/`.
 
-## Struktur
+## Structure
 
 ```
-shared/themes/syv/          Det fælles Slidev-tema (slidev-theme-syv)
-  layouts/                  default, cover, end, two-cols
+shared/themes/syv/          The shared Slidev theme (slidev-theme-syv)
+  layouts/                  default, cover, end, section, two-cols
   components/               SyvLogo, SyvFooter, SyvCustomerLogo
   assets/                   syv-logo-light.png + customer-logos/
-  styles/                   Farver, fonts, små CSS-fixes
-  setup/shortcuts.ts        Tastatur-genveje
+  styles/                   Colors, fonts, small CSS fixes
+  setup/shortcuts.ts        Keyboard shortcuts
 
-presentations/              Én mappe per præsentation
-  _template/                Startskelet (preskripteres af `npm run new`)
-  19-05-2026-acme/        Acme-præsentation, 19. maj 2026
-    slides.md               Hovedfilen — alt indhold redigeres her
-    public/                 Deck-specifikke billeder (refereres som /file.png)
-    package.json            Per-deck afhængigheder
+presentations/              One folder per presentation
+  _template/                Starter scaffold (driven by `npm run new`)
+  19-05-2026-acme/        Acme presentation, 19 May 2026
+    slides.md               Main file — all content edited here
+    public/                 Deck-specific images (referenced as /file.png)
+    package.json            Per-deck dependencies
 
-scripts/new-deck.mjs        Scaffolder til nye præsentationer
+scripts/new-deck.mjs        Scaffolder for new presentations
 ```
 
-## Brug temaet i en præsentation
+## Use the theme in a presentation
 
-Sæt `theme: syv` i frontmatter af `slides.md`. Brug komponenterne direkte:
+Set `theme: syv` in the frontmatter of `slides.md`. Use the components directly:
 
 ```markdown
 <SyvLogo class="h-12" />
 <SyvCustomerLogo name="logo-01" class="h-10" />
 ```
 
-Layouts: `default`, `cover` (med `title:` og `subtitle:` i frontmatter), `end` (med `message:`), `two-cols` (split med `::right::`).
+Layouts: `default`, `cover` (with `title:` and `subtitle:` in frontmatter), `end` (with `message:`), `section`, `two-cols` (split with `::right::`).
 
-## Hvis fonts ikke loader
+## If fonts don't load
 
-Slidev henter Raleway fra Google Fonts første gang. Kør `npm run dev` igen hvis du ser fallback-fonts.
+Slidev fetches Raleway from Google Fonts on first run. Re-run `npm run dev` if you see fallback fonts.
