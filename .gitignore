@@ -14,6 +14,11 @@ dist/
 # Exported decks (rebuild on demand: npm run export --deck=<slug>)
 *.pdf
 
+# Deck-specific reference material that isn't embedded in the slides
+presentations/27-05-2026-team-workshop/public/inspiration/ai-techniques.html
+presentations/27-05-2026-team-workshop/public/inspiration/ai-timeline.png
+presentations/27-05-2026-team-workshop/public/inspiration/structured-unstructured.png
+
 # Environment
 .env
 .env.*
