@@ -47,9 +47,37 @@ If the user names a deck without giving a title, ask. Don't fabricate.
 
 ## Editing slides
 
-**Always read `presentations/19-05-2026-acme/slides.md` first** when authoring or restructuring slides. It's the canonical example of how the syv theme is used in practice. Patterns like the cover composition, two-cols with right divider, big-number stats, customer-logo grid, section dividers, and the closing slide all live there.
+There are two canonical decks. **Read the one that matches the visual baseline you're working with before authoring or restructuring slides.**
 
-When you need a specific layout pattern, grep acme for analogous slides and adapt rather than inventing from scratch.
+- **Dark / teal / Raleway** → `presentations/19-05-2026-acme/slides.md`. Cover composition, two-cols with right divider, big-number stats, customer-logo grid, section dividers, closing slide.
+- **Light / cream / Fraunces editorial** → `presentations/17-06-2026-example-co-it-1-1/slides.md` + `style.css`. Eyebrows, section letters (A/B/C/D), `rule-left` two-columns, chips, `editorial-row`, `pull-quote`, `display-title`. The `19-06-2026-acme-scan` deck extends the same baseline recolored to navy.
+
+When you need a specific layout pattern, grep the matching canonical deck for an analogous slide and adapt rather than inventing from scratch.
+
+## Interactive surfaces (clickable mockups, animated diagrams)
+
+When the user asks for "an interactive mockup", "a clickable diagram", "animated", or anything where the slide needs to respond to state, **always extract it into a deck-local Vue component**. Don't try to inline `<script>` in the slide markdown — see the pitfall below for why it fails.
+
+Pattern:
+
+1. Create `presentations/<deck>/components/<Name>.vue`. Slidev auto-imports any `.vue` file in this folder; reference it as `<Name />` in the slide markdown. No import needed.
+2. Use `<script setup lang="ts">` + Vue's reactive primitives (`ref`, `computed`) for state.
+3. Drive UI with `v-for`, `v-if`, `@click`, `:class`, `:style` — never `document.querySelector` / `addEventListener`. Vue's reactivity is what makes the component re-render cleanly when state changes.
+4. Per-component animations live in a scoped `<style>` block inside the same `.vue` file. CSS keyframes + transitions over JavaScript animation libraries.
+5. SVG renders inline alongside HTML in the same template. Use Vue's binding for everything (`:x`, `:fill`, `:stroke-dasharray`). For interactivity attach `@click` to a `<g>` wrapping the shape.
+
+Live examples in `presentations/19-06-2026-acme-scan/components/`:
+
+- `PlatformDiagram.vue` — clickable SVG architecture diagram. State machine: `{ kind: 'source' | 'module' | 'fallback', id }`. Clicking lights related nodes and edges, dims the rest.
+- `ProjectThreads.vue` — animated SVG with idle pulse on dashed threads, per-thread popover via `<foreignObject>`, scoped `@keyframes` for breathing effect.
+- `OutlookMockup.vue` — inbox + AI panel. Click a mail in the inbox → reactive panel rewrite. Uses `v-html` for the email body so each mail can carry its own HTML.
+- `AssistantChat.vue` — chat thread with `ref<Turn[]>`, append + `nextTick` + smooth scroll.
+
+If the user wants animations *without* interactivity (e.g. a diagram that just builds in over clicks), Slidev's `v-click` / `v-clicks` from the markdown side is fine — that's purely visual and doesn't need a component.
+
+## Verifying a deck
+
+Default verification path is `npm run dev --deck=<slug>` and let the user open the browser. When you can't drive a browser yourself, **`npx slidev build slides.md --out /tmp/<anything>` is the fastest sanity check** — it compiles every slide and fails loudly on Vue parse errors, missing components, malformed SVG, etc. Much faster than starting the dev server and grepping logs. Throw the build output away after.
 
 ## Theme drift — when to update the shared theme
 
@@ -113,3 +141,6 @@ Offer the search explicitly ("I'd want to check the slidev changelog for X — w
 - **Base CSS imports are load-bearing.** See "Theme extension" above.
 - **`npm install` after scaffolding.** New workspaces aren't picked up until reinstall.
 - **PDFs are gitignored.** Export on demand; don't commit.
+- **Inline `<script>` in a slide is ignored.** Slidev compiles each slide as a Vue template, so a `<script>` block in the markdown triggers Vite's `Tags with side effect (<script> and <style>) are ignored in client component templates` warning and silently does nothing. Symptoms: handlers never fire; sometimes the parser even errors with `Element is missing end tag` because the JS string contents (e.g. `'<rect…/>'`) confuse the Vue compiler. **Fix:** extract the interactive bit into a deck-local Vue component (see "Interactive surfaces" above).
+- **Blank lines inside deeply-nested HTML break markdown rendering.** markdown-it exits HTML-block mode at the first blank line and tries to parse subsequent content as Markdown. Symptom: a chunk of your HTML appears as raw text on the slide. Most commonly hits cards-in-a-grid mockups where you've left blank lines between the outer container and inner cards for readability. **Fix:** lift the chunk into a Vue component (cleanest) or remove every blank line inside the HTML block.
+- **SVG `<text>` inherits the slide's font.** Decks using Fraunces with `font-variation-settings: "opsz" 96, "WONK" 1` (anything with a `WONK` or large `opsz` axis) will render SVG labels visually much larger than the `font-size` attribute suggests, often overflowing their containers. **Fix:** on the `<svg>` itself set `style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; font-variation-settings: normal;"` and write sizes as `style="font-size: 11px"` rather than `font-size="11"` (the latter is in user units, not pixels, and interacts oddly with the inherited font).
