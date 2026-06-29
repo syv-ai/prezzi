@@ -19,35 +19,27 @@ function toggle() {
 
 <template>
   <button
-    class="syv-preset-toggle"
-    :title="`Switch preset (currently ${preset})`"
+    class="slidev-icon-btn syv-preset-toggle"
+    :title="`Switch Syv preset (currently ${preset})`"
     @click="toggle"
   >
-    {{ preset }}
+    <span class="sr-only">Toggle Syv preset</span>
+    <div class="i-carbon-contrast syv-preset-icon" :data-preset="preset" />
   </button>
 </template>
 
 <style scoped>
 .syv-preset-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 0.6rem;
-  height: 1.7rem;
-  border: none;
-  border-radius: 0.25rem;
-  background: transparent;
-  color: inherit;
-  font-family: 'Raleway', system-ui, sans-serif;
-  font-size: 0.7rem;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.65;
-  cursor: pointer;
-  transition: opacity 0.15s;
+  font-size: 1.15rem;
 }
-.syv-preset-toggle:hover {
-  opacity: 1;
+.syv-preset-icon {
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+.syv-preset-icon[data-preset="paper"] {
+  transform: rotate(180deg);
+  color: #b95433;
+}
+.syv-preset-icon[data-preset="night"] {
+  color: #0d9488;
 }
 </style>
