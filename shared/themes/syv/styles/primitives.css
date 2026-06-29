@@ -138,3 +138,42 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* Chip-tag: no-border accent label. Used as the eyebrow tag on cover slides
+   and anywhere a small "type" label is needed. */
+.chip-tag {
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 500;
+  color: var(--accent);
+}
+.chip-tag.is-solid {
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+}
+
+/* Frame-eyebrow: accent micro-label sitting directly above a title inside
+   the SlideFrame's title zone. Visually similar to .chip-tag but reserved
+   for the slot in the SlideFrame title row. */
+.frame-eyebrow {
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 500;
+  color: var(--accent);
+  margin-bottom: 0.7rem;
+}
+
+/* Soft-hyphen primitive. Authors place &shy; (U+00AD) inside long compound
+   words. The break only activates when the word would otherwise overflow
+   the column; otherwise the shy is invisible. Applied globally on the slide
+   layout so every text container inherits the behavior. */
+.slidev-layout {
+  hyphens: manual;
+  -webkit-hyphens: manual;
+}
