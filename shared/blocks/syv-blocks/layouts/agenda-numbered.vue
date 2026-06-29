@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import SyvFooter from 'slidev-theme-syv/components/SyvFooter.vue'
+import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 
 function pad(n: number): string {
   return String(n).padStart(2, '0')
@@ -7,28 +7,39 @@ function pad(n: number): string {
 </script>
 
 <template>
-  <div class="slidev-layout agenda agenda-numbered w-full h-full px-20 py-16">
-    <div class="grid grid-cols-[1fr_2fr] gap-20 h-full">
-      <div class="flex flex-col justify-center">
-        <h1 class="display-title">{{ $frontmatter.title }}</h1>
-        <div v-if="$frontmatter.subtitle" class="mt-6 body-muted">
-          {{ $frontmatter.subtitle }}
-        </div>
-      </div>
-      <div class="flex flex-col justify-center">
-        <div
-          v-for="(item, i) in $frontmatter.items"
-          :key="i"
-          class="editorial-row grid grid-cols-[auto_1fr] gap-8"
-        >
-          <div class="section-marker tabular self-start">{{ pad(i + 1) }}</div>
-          <div>
-            <div class="row-title">{{ item.title }}</div>
-            <div v-if="item.body" class="body-muted mt-2">{{ item.body }}</div>
-          </div>
+  <SlideFrame
+    :title="$frontmatter.title"
+    :subtitle="$frontmatter.subtitle"
+    :eyebrow="$frontmatter.eyebrow"
+    :source="$frontmatter.source"
+  >
+    <div class="agenda-numbered-list">
+      <div
+        v-for="(item, i) in $frontmatter.items"
+        :key="i"
+        class="editorial-row agenda-numbered-row"
+      >
+        <div class="section-marker tabular agenda-numbered-num">{{ pad(i + 1) }}</div>
+        <div>
+          <div class="row-title">{{ item.title }}</div>
+          <div v-if="item.body" class="body-muted mt-2">{{ item.body }}</div>
         </div>
       </div>
     </div>
-    <SyvFooter />
-  </div>
+  </SlideFrame>
 </template>
+
+<style scoped>
+.agenda-numbered-list {
+  width: 100%;
+}
+.agenda-numbered-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2rem;
+  align-items: center;
+}
+.agenda-numbered-num {
+  align-self: center;
+}
+</style>
