@@ -1,0 +1,44 @@
+/* Semantic design tokens, defined per-preset.
+   Blocks and primitives reference these tokens — never raw colors or font names.
+   Active preset is set on the root element via setup/main.ts. */
+
+:root,
+:root[data-preset="night"] {
+  /* Surfaces */
+  --bg: #0f1115;
+  --fg: #ffffff;
+  --muted: #9ca3af;       /* gray-400 */
+  --rule: #374151;        /* gray-700 */
+
+  /* Accent */
+  --accent: #0d9488;      /* teal-600 */
+  --accent-soft: rgba(13, 148, 136, 0.15);
+
+  /* Typography families */
+  --font-display: 'Raleway', system-ui, sans-serif;
+  --font-body:    'Raleway', system-ui, sans-serif;
+  --font-mono:    'JetBrains Mono', monospace;
+
+  /* Editorial axis defaults (no opsz/WONK on Raleway) */
+  --display-variation: normal;
+}
+
+:root[data-preset="paper"] {
+  /* Surfaces */
+  --bg: #f4f0e6;          /* cream */
+  --fg: #1a1714;          /* ink */
+  --muted: #6b6357;
+  --rule: #d6cdb8;
+
+  /* Accent */
+  --accent: #b95433;      /* terracotta */
+  --accent-soft: rgba(185, 84, 51, 0.12);
+
+  /* Typography families */
+  --font-display: 'Fraunces', 'Times New Roman', serif;
+  --font-body:    'Fraunces', 'Times New Roman', serif;
+  --font-mono:    'JetBrains Mono', monospace;
+
+  /* Fraunces variation axes for display contexts */
+  --display-variation: 'opsz' 48, 'WONK' 1;
+}
