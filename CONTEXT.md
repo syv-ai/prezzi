@@ -58,3 +58,17 @@ Every block must render correctly under both presets out of the box. A block is 
 ## brand chrome
 
 Vue components in the theme that render Syv identity surfaces: `<SyvLogo>` (preset-aware: serves the right logo asset for the active preset), `<SyvCustomerLogo>`, `<SyvFooter>`. Distinct from blocks — chrome lives in the theme, blocks live separately.
+
+## SlideFrame
+
+The Vue component at `shared/themes/syv/components/SlideFrame.vue` that provides the universal slide chrome for content layouts. Three zones:
+
+- Title zone (optional) — sits at the top of the body. Renders an eyebrow (above the title), title, and subtitle from props.
+- Content zone — fills the remaining space and vertically centers its slot content.
+- Footer zone — rendered by `<SyvFooter>` with optional source line, page number, and logo.
+
+Props: `title?`, `subtitle?`, `eyebrow?`, `source?`. Block layouts pass these from `$frontmatter` and slot in their unique content. Cover layouts and end-of-deck slides do not use SlideFrame.
+
+## content layout
+
+A Slidev layout for a slide that is not a cover or end. Always uses [[SlideFrame]]. Has the title-content-footer rhythm above. The four families currently shipped are [[agenda]], section, stat, question; the cover family is the only block family that is not a content layout (it has its own grid).

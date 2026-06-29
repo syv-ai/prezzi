@@ -56,14 +56,34 @@ Editorial CSS classes for inline use in slide markdown. Defined in `styles/primi
 | `.editorial-row` | Vertical rhythm + top-rule, for stacked list rows |
 | `.chip` (+ `.chip.is-accent`) | Pill-shaped tag for status/category labels |
 | `.section-marker` | Big tabular accent numeral / letter for section dividers |
+| `.chip-tag` | No-border accent label. Use for cover chips, section markers in prose. `.chip-tag.is-solid` for emphasised solid-pill variant. |
+| `.frame-eyebrow` | Accent micro-label sitting directly above a title inside the SlideFrame's title zone. |
+| `hyphens: manual` (global) | Author-placed `&shy;` inside long compound words activates a break only when the word would otherwise overflow. |
 
-## Brand chrome
+## Brand chrome and SlideFrame
 
-Vue components living in `components/`. Auto-imported by Slidev — reference by tag name in slides.
+Vue components living in `components/`. Auto-imported by Slidev — reference by tag name in slides or import explicitly in block layouts.
 
 - **`<SyvLogo>`** — preset-aware. Reads the active `data-preset` and serves either `assets/syv-logo-light.png` (under `night`) or `assets/syv-logo-dark.png` (under `paper`). Props: `class`, `alt`.
 - **`<SyvCustomerLogo name="logo-NN">`** — looks up `assets/customer-logos/<name>.png` via `import.meta.glob`. 21 numbered placeholders currently shipped; renaming a file requires updating every `name` prop that references it.
-- **`<SyvFooter>`** — page-number footer, embedded by each layout. Auto-hides on `cover` and `end`.
+- **`<SyvFooter>`** — page-number footer. Accepts optional `source` prop rendered next to the page number. Auto-hides on `cover` and `end` layouts.
+- **`<SlideFrame>`** — the universal content-slide skeleton. Block layouts in `@syv/slidev-blocks` import it and slot in their content. Props:
+  - `title?: string` — sits at the top of the body
+  - `subtitle?: string` — directly under the title
+  - `eyebrow?: string` — accent micro-label above the title
+  - `source?: string` — rendered in the footer next to the page number
+
+Example block layout:
+
+```vue
+<template>
+  <SlideFrame :title="$frontmatter.title" :source="$frontmatter.source">
+    <!-- block-specific content lives here, automatically centered -->
+  </SlideFrame>
+</template>
+```
+
+Cover layouts and end-of-deck slides do not use SlideFrame — they have their own composition.
 
 ## Layouts
 
