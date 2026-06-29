@@ -32,3 +32,6 @@ presentations/27-05-2026-team-workshop/public/inspiration/structured-unstructure
 
 # Local-only superpowers docs (specs, plans) — kept out of repo by user preference
 docs/superpowers/
+
+# Verification scratch deck (used to exercise round-one changes; not committed)
+presentations/29-06-2026-roundone-check/
