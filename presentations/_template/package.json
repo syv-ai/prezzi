@@ -8,6 +8,7 @@
     "export": "slidev export slides.md"
   },
   "dependencies": {
-    "slidev-theme-syv": "*"
+    "slidev-theme-syv": "*",
+    "@syv/slidev-blocks": "*"
   }
 }
