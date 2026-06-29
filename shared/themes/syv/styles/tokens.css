@@ -42,3 +42,17 @@
   /* Fraunces variation axes for display contexts */
   --display-variation: 'opsz' 48, 'WONK' 1;
 }
+
+/* Backward-compat aliases for decks delivered before the preset rebuild.
+   Map the legacy --syv-* names to the new semantic tokens. Resolves under
+   whichever preset is active; under `night` (the default), values match
+   the pre-rebuild theme exactly. Do not remove without coordinating with
+   the four delivered decks. */
+:root {
+  --syv-bg:     var(--bg);
+  --syv-fg:     var(--fg);
+  --syv-muted:  var(--muted);
+  --syv-accent: var(--accent);
+  --syv-rule:   var(--rule);
+  --syv-mono:   var(--font-mono);
+}

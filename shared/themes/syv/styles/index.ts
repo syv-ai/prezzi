@@ -1,3 +1,5 @@
 import '@slidev/client/styles/layouts-base.css'
 import '@slidev/theme-default/styles/layouts.css'
+import './tokens.css'
+import './primitives.css'
 import './layout.css'

@@ -1,17 +1,10 @@
-:root {
-  --syv-bg: #0f1115;
-  --syv-fg: #ffffff;
-  --syv-muted: #9ca3af;
-  --syv-accent: #0d9488; /* teal-600 */
-  --syv-rule: #374151;   /* gray-700 */
-  --syv-mono: 'JetBrains Mono', monospace;
-}
-
-/* Theme-wide dark background + text color for every Slidev layout.
-   Specific layouts can override via their own .slidev-layout.<name> rule. */
+/* Theme-wide background + text color for every Slidev layout.
+   Values come from semantic tokens (see tokens.css).
+   Specific layouts can override via .slidev-layout.<name>. */
 .slidev-layout {
-  background-color: var(--syv-bg);
-  color: var(--syv-fg);
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
 }
 
 /* Slidev's Goto-dialog has a layout bug where the autocomplete list
