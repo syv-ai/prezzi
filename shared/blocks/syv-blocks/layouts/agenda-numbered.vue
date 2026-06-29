@@ -13,11 +13,11 @@ function pad(n: number): string {
     :eyebrow="$frontmatter.eyebrow"
     :source="$frontmatter.source"
   >
-    <div class="agenda-numbered-list">
+    <div class="agenda-numbered-list" :data-cols="$frontmatter.columns || 1">
       <div
         v-for="(item, i) in $frontmatter.items"
         :key="i"
-        class="editorial-row agenda-numbered-row"
+        class="agenda-numbered-row"
       >
         <div class="section-marker tabular agenda-numbered-num">{{ pad(i + 1) }}</div>
         <div>
@@ -32,6 +32,12 @@ function pad(n: number): string {
 <style scoped>
 .agenda-numbered-list {
   width: 100%;
+  display: grid;
+  gap: 1.5rem;
+}
+.agenda-numbered-list[data-cols="2"] {
+  grid-template-columns: 1fr 1fr;
+  column-gap: 3rem;
 }
 .agenda-numbered-row {
   display: grid;
