@@ -37,14 +37,14 @@ import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 }
 .agenda-time-row {
   display: grid;
-  grid-template-columns: 6rem 1fr;
+  grid-template-columns: 8rem 1fr;
   gap: 1.75rem;
   align-items: center;
 }
 .agenda-time-cell {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
-  font-size: 1.5rem;
+  font-size: 2.4rem;
   font-weight: 400;
   line-height: 1;
   letter-spacing: 0.02em;

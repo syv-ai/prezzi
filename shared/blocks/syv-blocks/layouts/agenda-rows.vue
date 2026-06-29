@@ -44,9 +44,10 @@ import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 .agenda-bullet {
   color: var(--accent);
   font-family: var(--font-display);
-  font-size: 2.4rem;
+  font-size: 3.5rem;
   line-height: 1;
   align-self: start;
-  padding-top: 0.15rem;
+  padding-top: 0;
+  margin-top: -0.55rem;
 }
 </style>
