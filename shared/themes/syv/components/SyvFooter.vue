@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import SyvLogo from './SyvLogo.vue'
+
+defineProps<{
+  source?: string
+}>()
 </script>
 
 <template>
   <footer
     v-if="$nav.currentLayout !== 'cover' && $nav.currentLayout !== 'end'"
-    class="absolute bottom-0 left-0 right-0 px-10 py-4 flex justify-between items-center text-xs text-gray-400 font-light tracking-wider"
+    class="syv-footer"
   >
-    <SyvLogo class="h-5 w-auto opacity-90" />
-    <span class="tabular-nums">
-      {{ String($nav.currentPage).padStart(2, '0') }} / {{ String($nav.total).padStart(2, '0') }}
-    </span>
+    <SyvLogo class="syv-footer-logo" />
+    <div class="syv-footer-right">
+      <span v-if="source" class="frame-source">{{ source }}</span>
+      <span class="frame-pagenum">
+        {{ String($nav.currentPage).padStart(2, '0') }} / {{ String($nav.total).padStart(2, '0') }}
+      </span>
+    </div>
   </footer>
 </template>
