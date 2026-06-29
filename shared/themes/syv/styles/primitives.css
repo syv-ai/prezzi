@@ -177,3 +177,51 @@
   hyphens: manual;
   -webkit-hyphens: manual;
 }
+
+/* SlideFrame skeleton. The universal three-zone layout used by every
+   content slide. Title sits at a fixed position at the top of the body;
+   content fills the remaining space and centers itself within.
+   Bottom padding leaves room for the absolutely-positioned SyvFooter. */
+.slide-frame {
+  padding: 4.5rem 5rem 3rem;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.frame-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.frame-title {
+  flex-shrink: 0;
+}
+.frame-title-text {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: 2.25rem;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: var(--fg);
+  font-variation-settings: var(--display-variation);
+}
+.frame-subtitle {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  line-height: 1.4;
+  margin: 0.4rem 0 0;
+  color: var(--muted);
+  font-weight: 400;
+}
+.frame-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+.frame-title + .frame-content {
+  margin-top: 1.5rem;
+}
