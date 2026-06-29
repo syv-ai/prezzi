@@ -1,0 +1,103 @@
+/* Editorial primitives. Used inline in slide markdown.
+   All values reference tokens; classes work in either preset. */
+
+.eyebrow {
+  font-family: var(--font-body);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.display-title {
+  font-family: var(--font-display);
+  font-size: 4.5rem;
+  font-weight: 300;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  font-variation-settings: var(--display-variation);
+}
+
+.section-title {
+  font-family: var(--font-display);
+  font-size: 3rem;
+  font-weight: 300;
+  line-height: 1.08;
+  color: var(--fg);
+  font-variation-settings: var(--display-variation);
+}
+
+.row-title {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 400;
+  line-height: 1.18;
+  color: var(--fg);
+}
+
+.body-prose {
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  line-height: 1.55;
+  color: var(--fg);
+  font-weight: 400;
+}
+
+.body-muted {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.accent { color: var(--accent); }
+.muted  { color: var(--muted); }
+
+.rule-top    { border-top:    1px solid var(--rule); }
+.rule-bottom { border-bottom: 1px solid var(--rule); }
+.rule-left   { border-left:   1px solid var(--rule); }
+
+.editorial-row {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+  border-top: 1px solid var(--rule);
+}
+.editorial-row:last-child {
+  border-bottom: 1px solid var(--rule);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-body);
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  color: var(--muted);
+  font-weight: 500;
+}
+.chip.is-accent {
+  border-color: var(--accent);
+  color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.section-marker {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 3rem;
+  font-weight: 400;
+  color: var(--accent);
+  font-variation-settings: var(--display-variation);
+  letter-spacing: 0.04em;
+}
