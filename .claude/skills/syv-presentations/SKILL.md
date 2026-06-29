@@ -39,7 +39,7 @@ digraph syv_presentations {
 ## Creating a new deck
 
 1. Confirm the slug with the user: `DD-MM-YYYY-<short-kebab>` (the scaffolder enforces this regex). Don't invent it — ask if the date or short name is unclear.
-2. Run: `npm run new -- <slug> "<Title>" "<Optional subtitle>"`. Don't manually copy `_template/` — the script does substitutions you'll miss.
+2. Run: `npm run new -- <slug> "<Title>" "<Optional subtitle>" --preset=paper|night`. The `--preset` flag is required (no default). `paper` = cream/Fraunces editorial style; `night` = dark/teal/Raleway tech-pitch style. See `CONTEXT.md` if unsure which to pick. Don't manually copy `_template/` — the script does substitutions you'll miss.
 3. Run `npm install` at the root. The new workspace isn't linked until you do.
 4. `npm run dev --deck=<slug>` and let the user open the browser. The dev server is the only verification path — there are no tests.
 
@@ -53,6 +53,23 @@ There are two canonical decks. **Read the one that matches the visual baseline y
 - **Light / cream / Fraunces editorial** → `presentations/17-06-2026-example-co-it-1-1/slides.md` + `style.css`. Eyebrows, section letters (A/B/C/D), `rule-left` two-columns, chips, `editorial-row`, `pull-quote`, `display-title`. The `19-06-2026-acme-scan` deck extends the same baseline recolored to navy.
 
 When you need a specific layout pattern, grep the matching canonical deck for an analogous slide and adapt rather than inventing from scratch.
+
+For new decks, prefer the blocks catalogue (below) over hand-rolling slide markup. The canonical decks are the right place to look for slide *patterns* not yet promoted to a block — when you find such a pattern, flag it to the user as a candidate for a new block.
+
+## Blocks catalogue
+
+Pre-built slide layouts ship from `@syv/slidev-blocks`. The catalogue lives at `references/blocks/`. Browse it by family — each family's `index.md` compares its variants so you can pick fast.
+
+Currently shipped:
+
+- **agenda** (`references/blocks/agenda/index.md`) — three variants: `agenda-rows`, `agenda-numbered`, `agenda-time`.
+
+To use a block:
+
+1. Ensure the deck declares the addon in headmatter: `addons: ['@syv/slidev-blocks']`. The template scaffolded by `npm run new` already does.
+2. Set `layout: <variant-name>` on the slide and supply the schema-defined frontmatter fields.
+
+Blocks reference semantic tokens (`--bg`, `--fg`, `--accent`, `--font-display`), so the same layout renders correctly under either preset. Don't override the tokens inline — adjust the theme if the colors are wrong globally.
 
 ## Interactive surfaces (clickable mockups, animated diagrams)
 
@@ -136,7 +153,7 @@ Offer the search explicitly ("I'd want to check the slidev changelog for X — w
 ## Pitfalls
 
 - **`workspace:*` doesn't work.** Use `"*"` for sibling workspace deps. npm 11 errors on the workspace protocol.
-- **5 theme layouts only.** `default`, `cover`, `end`, `two-cols`, `section`. Anything else (`quote`, `fact`, `image-left`, etc.) falls back to `@slidev/theme-default` with a **light background** — visual clash. If a deck needs another layout, add it to the theme.
+- **Limited layout set.** The theme provides: `default`, `cover`, `end`, `two-cols`, `section`. The blocks addon adds the agenda family (`agenda-rows`, `agenda-numbered`, `agenda-time`). Anything else (`quote`, `fact`, `image-left`, etc.) falls back to `@slidev/theme-default` with a light background — visual clash. Add to the theme or `@syv/slidev-blocks` rather than relying on the fallback.
 - **Brand assets via components, not `public/`.** `<SyvLogo />` and `<SyvCustomerLogo name="..." />`. Putting `syv-logo-light.png` in a deck's `public/` works locally but bypasses the theme contract and won't update when the brand changes.
 - **Base CSS imports are load-bearing.** See "Theme extension" above.
 - **`npm install` after scaffolding.** New workspaces aren't picked up until reinstall.
