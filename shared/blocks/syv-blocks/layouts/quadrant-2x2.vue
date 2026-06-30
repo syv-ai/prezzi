@@ -54,7 +54,11 @@ const active = computed<Cell | undefined>(() =>
 <style scoped>
 .quadrant-wrap {
   width: 100%;
-  height: 100%;
+  /* Leave room for the SlideFrame title which sits absolutely at the top
+     of frame-body — the quadrant grid uses 100% of the wrap's height,
+     so we subtract the title's vertical footprint here. */
+  height: calc(100% - 4rem);
+  margin-top: 4rem;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 2.5rem;
