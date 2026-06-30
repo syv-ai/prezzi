@@ -179,23 +179,24 @@
 }
 
 /* SlideFrame skeleton. The universal three-zone layout used by every
-   content slide. Title sits at a fixed position at the top of the body;
-   content fills the remaining space and centers itself within.
+   content slide. The title is positioned absolutely at the top so it
+   does not consume vertical space in the content flow — the content
+   slot centers within the FULL slide body area, giving consistent
+   optical centering regardless of how long the title is.
    Bottom padding leaves room for the absolutely-positioned SyvFooter. */
 .slide-frame {
-  padding: 4.5rem 5rem 3rem;
-  display: flex;
-  flex-direction: column;
+  position: relative;
   height: 100%;
 }
 .frame-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+  position: absolute;
+  inset: 4.5rem 5rem 3rem;
 }
 .frame-title {
-  flex-shrink: 0;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
 }
 .frame-title-text {
   font-family: var(--font-display);
@@ -216,12 +217,10 @@
   font-weight: 400;
 }
 .frame-content {
-  flex: 1;
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
   min-height: 0;
-}
-.frame-title + .frame-content {
-  margin-top: 1.5rem;
 }
