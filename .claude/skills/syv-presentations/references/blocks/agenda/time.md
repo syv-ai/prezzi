@@ -6,8 +6,11 @@ Agenda with clock-time markers in the left column. Use for workshop programs, co
 
 ```yaml
 layout: agenda-time
-title: string                # required
+title: string                # optional — the slide heading
 subtitle: string             # optional
+eyebrow: string              # optional — accent micro-label above the title
+source: string               # optional — footer source line
+columns: 1 | 2               # optional — number of columns (default 1)
 items:                       # required — at least one item
   - time: string             # required — free-form, typically 'HH:MM' (quote it so YAML doesn't parse it as a number)
     title: string            # required

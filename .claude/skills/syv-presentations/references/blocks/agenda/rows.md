@@ -1,17 +1,19 @@
 # agenda-rows
 
-Agenda where each item has an eyebrow tag (not a sequence number or time). Use for categorical breakdowns like *Intro / Main / Wrap-up*.
+Agenda where each item is anchored by an accent bullet. Use for plain ordered-but-untimed lists (themes, sections, talking points).
 
 ## Frontmatter schema
 
 ```yaml
 layout: agenda-rows
-title: string                # required — the slide heading
+title: string                # optional — the slide heading (omit if you want no title row)
 subtitle: string             # optional — short subline below the title
+eyebrow: string              # optional — accent micro-label above the title
+source: string               # optional — footer source line
+columns: 1 | 2               # optional — number of columns (default 1)
 items:                       # required — at least one item
-  - eyebrow: string          # required — a short tag (1–2 words)
-    title: string            # required — the row's main line
-    body: string             # optional — supporting detail (1 sentence)
+  - title: string            # required — the row's main line
+    body: string              # optional — supporting detail (1 sentence)
 ```
 
 ## Example
@@ -21,14 +23,11 @@ items:                       # required — at least one item
 layout: agenda-rows
 title: Dagens program
 items:
-  - eyebrow: Intro
-    title: Hvem er vi og hvad gør vi i dag
+  - title: Hvem er vi og hvad gør vi i dag
     body: 10 minutter med formål og rammer.
-  - eyebrow: Hoveddel
-    title: Det vi vil dykke ned i
+  - title: Det vi vil dykke ned i
     body: Tre konkrete spor med plads til spørgsmål undervejs.
-  - eyebrow: Afslutning
-    title: Næste skridt og opsamling
+  - title: Næste skridt og opsamling
     body: 5 minutter med konkrete take-aways.
 ---
 ```
@@ -36,5 +35,5 @@ items:
 ## Notes
 
 - Works under both `paper` and `night` presets.
-- 3–5 items is the comfortable range; more than 6 and the rows compress visibly.
-- If you want sequence numerals, use `agenda-numbered` instead — don't put `01` / `02` in the eyebrow field.
+- 3–5 items per column is the comfortable range; with `columns: 2` you can fit 6–10 items before it compresses.
+- If you want sequence numerals, use `agenda-numbered`. If you want times, use `agenda-time`.

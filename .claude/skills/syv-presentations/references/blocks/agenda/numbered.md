@@ -6,8 +6,11 @@ Agenda where each item is part of an explicit sequence. The layout renders zero-
 
 ```yaml
 layout: agenda-numbered
-title: string                # required
+title: string                # optional — the slide heading
 subtitle: string             # optional
+eyebrow: string              # optional — accent micro-label above the title
+source: string               # optional — footer source line
+columns: 1 | 2               # optional — number of columns (default 1)
 items:                       # required — at least one item
   - title: string            # required
     body: string             # optional
