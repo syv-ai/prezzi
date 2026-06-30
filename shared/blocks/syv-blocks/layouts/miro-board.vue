@@ -83,12 +83,10 @@ const embedSrc = computed(() => {
   width: 100%;
   height: calc(100% + 56px);
   border: 0;
-  /* Theme adaptation: invert + hue-rotate is the classic dark-mode trick
-     for white-background line content. Line drawings and text become
-     light-on-dark; saturated colors are preserved closer to their
-     original hue. Looks right for architecture diagrams; can read as
-     odd for photo content (none expected on this layout). */
-  filter: invert(1) hue-rotate(180deg);
+  /* --embed-filter resolves per-preset (tokens.css):
+       night → invert(1) hue-rotate(180deg)  (matches dark theme)
+       paper → none                          (cream matches Miro's white) */
+  filter: var(--embed-filter);
 }
 .miro-board-empty {
   width: 100%;

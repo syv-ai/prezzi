@@ -21,6 +21,11 @@
 
   /* Editorial axis defaults (no opsz/WONK on Raleway) */
   --display-variation: normal;
+
+  /* Filter applied to embedded white-background content (e.g. a Miro
+     board iframe) so it reads as light-on-dark under this preset.
+     Under `paper` the embed sits on cream — no filter needed. */
+  --embed-filter: invert(1) hue-rotate(180deg);
 }
 
 :root[data-preset="paper"] {
@@ -41,6 +46,9 @@
 
   /* Fraunces variation axes for display contexts */
   --display-variation: 'opsz' 48, 'WONK' 1;
+
+  /* No filter — the cream background already matches Miro's default white */
+  --embed-filter: none;
 }
 
 /* Backward-compat aliases for decks delivered before the preset rebuild.
