@@ -1,0 +1,79 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+defineOptions({ inheritAttrs: false })
+
+const props = defineProps<{
+  image?: string
+  caption?: string
+  source?: string
+  captionBg?: string
+  captionText?: string
+}>()
+
+const captionStyle = computed(() => ({
+  background: props.captionBg || 'var(--bg)',
+  color: props.captionText || 'var(--fg)',
+}))
+</script>
+
+<template>
+  <div class="slidev-layout image-full-bleed">
+    <img v-if="image" :src="image" class="image-full-bleed-img" :alt="caption || ''" />
+    <div v-else class="image-full-bleed-placeholder">
+      No <code>image</code> supplied.
+    </div>
+    <div v-if="caption" class="image-full-bleed-bar" :style="captionStyle">
+      <div class="image-full-bleed-caption">{{ caption }}</div>
+      <div v-if="source" class="image-full-bleed-source">{{ source }}</div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.image-full-bleed {
+  padding: 0;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+}
+.image-full-bleed-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.image-full-bleed-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.image-full-bleed-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 1.4rem 2.5rem 1.6rem;
+}
+.image-full-bleed-caption {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.3rem;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+}
+.image-full-bleed-source {
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  margin-top: 0.35rem;
+  opacity: 0.7;
+}
+</style>
