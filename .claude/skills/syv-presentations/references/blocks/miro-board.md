@@ -7,16 +7,20 @@ Embeds a public Miro board as a full-bleed live iframe. Use this for architectur
 ```yaml
 layout: miro-board
 board: string                # required — full Miro URL or just the board ID
+title: string                # optional — overlay text in the top-left corner
+source: string               # optional — overlay text next to the page number in the footer
 ```
 
-The slide is the iframe — no title, no subtitle, no footer chrome. If you need a label for the diagram, put a `section-letter` slide immediately before this one.
+The iframe is full-bleed underneath everything. The title and footer (logo + page number + optional source) overlay on top.
 
 ## Example
 
 ```markdown
 ---
 layout: miro-board
+title: Vores arkitektur
 board: https://miro.com/app/board/uXjVHABAuTY=/?share_link_id=737053674933
+source: 'Miro · live'
 ---
 ```
 

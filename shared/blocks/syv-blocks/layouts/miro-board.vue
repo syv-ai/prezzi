@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import SyvFooter from 'slidev-theme-syv/components/SyvFooter.vue'
 
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
   board?: string
+  source?: string
 }>()
 
 // Accepts a full Miro URL (including ?share_link_id=… share tokens) or
@@ -39,6 +41,10 @@ const embedSrc = computed(() => {
         No <code>board</code> supplied.
       </div>
     </div>
+    <div v-if="$frontmatter.title" class="miro-board-overlay-title">
+      {{ $frontmatter.title }}
+    </div>
+    <SyvFooter :source="source" class="miro-board-overlay-footer" />
   </div>
 </template>
 
@@ -100,5 +106,25 @@ const embedSrc = computed(() => {
   font-size: 0.9rem;
   color: var(--muted);
   text-align: center;
+}
+
+/* Overlays live outside the outscale wrapper so they render at the
+   slide's native pixel space (not stretched by the inverse transform). */
+.miro-board-overlay-title {
+  position: absolute;
+  top: 1.6rem;
+  left: 2rem;
+  z-index: 2;
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: 1.4rem;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  font-variation-settings: var(--display-variation);
+  pointer-events: none;
+}
+.miro-board-overlay-footer {
+  z-index: 2;
 }
 </style>
