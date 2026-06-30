@@ -1,7 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 
 defineOptions({ inheritAttrs: false })
+
+const props = defineProps<{
+  outcomes?: string[]
+}>()
+
+const outcomesCols = computed(() => {
+  const n = props.outcomes?.length ?? 0
+  if (n > 10) return 3
+  if (n > 5) return 2
+  return 1
+})
 </script>
 
 <template>
@@ -11,7 +23,7 @@ defineOptions({ inheritAttrs: false })
       <h2 class="case-card-title">{{ $frontmatter.title }}</h2>
       <div class="case-card-grid">
         <div class="case-card-prose" v-html="$frontmatter.prose" />
-        <div class="case-card-checks">
+        <div class="case-card-checks" :style="{ '--cols': outcomesCols }">
           <div
             v-for="(outcome, i) in $frontmatter.outcomes"
             :key="i"
@@ -63,11 +75,11 @@ defineOptions({ inheritAttrs: false })
   color: var(--fg);
 }
 .case-card-checks {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
+  columns: var(--cols, 1);
+  column-gap: 1.8rem;
 }
 .case-card-check {
+  break-inside: avoid;
   font-family: var(--font-body);
   font-size: 0.95rem;
   line-height: 1.4;
@@ -75,6 +87,7 @@ defineOptions({ inheritAttrs: false })
   display: flex;
   align-items: baseline;
   gap: 0.7rem;
+  padding: 0.35rem 0;
 }
 .case-card-mark {
   color: var(--accent);
