@@ -4,26 +4,33 @@ import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 
 defineOptions({ inheritAttrs: false })
 
+// `title` is stripped by Slidev's frontmatterToProps() so we read it from
+// $frontmatter in the template; other fields come through as props normally.
 const props = defineProps<{
   board?: string
-  title?: string
   source?: string
 }>()
 
-// Accepts a full Miro URL or just the board ID. Normalizes to the live-embed
-// URL that Miro serves for public boards. The board must be set to
-// "anyone with the link" for the embed to load without auth.
+// Accepts a full Miro URL (including `?share_link_id=…` share tokens) or
+// just the board ID. Normalizes to the live-embed URL. Query params from
+// the original URL are preserved — share_link_id in particular is required
+// for boards that grant view access via the share link rather than
+// "anyone with link" public visibility.
 const embedSrc = computed(() => {
   const raw = props.board?.trim()
   if (!raw) return ''
   const idMatch = raw.match(/miro\.com\/app\/(?:board|live-embed)\/([^/?]+)/)
   const id = idMatch ? idMatch[1] : raw
-  return `https://miro.com/app/live-embed/${id}/?embedMode=view_only_without_ui&embedAutoplay=true`
+  const queryMatch = raw.match(/\?(.+)$/)
+  const params = new URLSearchParams(queryMatch ? queryMatch[1] : '')
+  if (!params.has('embedMode')) params.set('embedMode', 'view_only_without_ui')
+  if (!params.has('embedAutoplay')) params.set('embedAutoplay', 'true')
+  return `https://miro.com/app/live-embed/${id}/?${params.toString()}`
 })
 </script>
 
 <template>
-  <SlideFrame :title="title" :source="source">
+  <SlideFrame :title="$frontmatter.title" :source="source">
     <div class="miro-board-wrap">
       <iframe
         v-if="embedSrc"
