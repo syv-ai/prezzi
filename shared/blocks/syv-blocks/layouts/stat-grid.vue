@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateRangeCount } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
@@ -8,7 +10,17 @@ const props = defineProps<{
   stats?: Array<{ value: string; caption: string }>
 }>()
 
-const count = computed(() => (props.stats?.length ?? 0))
+const statCount = props.stats?.length ?? 0
+const validationError = validateRangeCount(
+  'stat-grid',
+  'stats',
+  statCount,
+  2,
+  4,
+  'Use stat-hero for a single stat, or split into multiple stat-grid slides.',
+)
+
+const count = computed(() => statCount)
 </script>
 
 <template>
@@ -18,7 +30,8 @@ const count = computed(() => (props.stats?.length ?? 0))
     :eyebrow="$frontmatter.eyebrow"
     :source="$frontmatter.source"
   >
-    <div class="stat-grid" :data-count="count">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="stat-grid" :data-count="count">
       <div
         v-for="(stat, i) in $frontmatter.stats"
         :key="i"

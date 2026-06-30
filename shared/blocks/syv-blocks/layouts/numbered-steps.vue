@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateMaxCount } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
@@ -8,10 +10,12 @@ const props = defineProps<{
   steps?: Array<{ title: string; body?: string }>
 }>()
 
+const stepCount = props.steps?.length ?? 0
+const validationError = validateMaxCount('numbered-steps', 'steps', stepCount, 12)
+
 const cols = computed(() => {
-  const n = props.steps?.length ?? 0
-  if (n > 12) return 3
-  if (n > 6) return 2
+  if (stepCount > 12) return 3
+  if (stepCount > 6) return 2
   return 1
 })
 </script>
@@ -23,7 +27,8 @@ const cols = computed(() => {
     :eyebrow="$frontmatter.eyebrow"
     :source="$frontmatter.source"
   >
-    <div class="numbered-steps-list" :style="{ '--cols': cols }">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="numbered-steps-list" :style="{ '--cols': cols }">
       <div
         v-for="(step, i) in $frontmatter.steps"
         :key="i"

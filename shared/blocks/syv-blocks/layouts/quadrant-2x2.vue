@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateExactCount } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
@@ -12,6 +14,14 @@ const props = defineProps<{
   focus?: string
   cells?: Cell[]
 }>()
+
+const validationError = validateExactCount(
+  'quadrant-2x2',
+  'cells',
+  props.cells?.length ?? 0,
+  4,
+  'The 2×2 matrix needs exactly four cells, ordered top-left, top-right, bottom-left, bottom-right.',
+)
 
 const cells = computed<Cell[]>(() => props.cells ?? [])
 const initialKey = computed(() => props.focus || cells.value[0]?.key || '')
@@ -26,7 +36,8 @@ const active = computed<Cell | undefined>(() =>
     :title="$frontmatter.title"
     :source="$frontmatter.source"
   >
-    <div class="quadrant-wrap">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="quadrant-wrap">
       <div class="quadrant-stage">
         <div class="quadrant-axis-y">{{ axisY }}</div>
         <div class="quadrant-grid">

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateRangeCount } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
@@ -13,7 +15,17 @@ const props = defineProps<{
   }>
 }>()
 
-const count = computed(() => (props.columns?.length ?? 0))
+const colCount = props.columns?.length ?? 0
+const validationError = validateRangeCount(
+  'compare',
+  'columns',
+  colCount,
+  2,
+  4,
+  'Reduce to 2-4 columns or split across slides.',
+)
+
+const count = computed(() => colCount)
 </script>
 
 <template>
@@ -23,7 +35,8 @@ const count = computed(() => (props.columns?.length ?? 0))
     :eyebrow="$frontmatter.eyebrow"
     :source="$frontmatter.source"
   >
-    <div class="compare-grid" :data-count="count">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="compare-grid" :data-count="count">
       <div
         v-for="(col, i) in $frontmatter.columns"
         :key="i"

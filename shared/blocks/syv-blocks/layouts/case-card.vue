@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateMaxCount } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
@@ -8,17 +10,20 @@ const props = defineProps<{
   outcomes?: string[]
 }>()
 
+const outcomeCount = props.outcomes?.length ?? 0
+const validationError = validateMaxCount('case-card', 'outcomes', outcomeCount, 12)
+
 const outcomesCols = computed(() => {
-  const n = props.outcomes?.length ?? 0
-  if (n > 10) return 3
-  if (n > 5) return 2
+  if (outcomeCount > 10) return 3
+  if (outcomeCount > 5) return 2
   return 1
 })
 </script>
 
 <template>
   <SlideFrame :source="$frontmatter.source">
-    <div class="case-card">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="case-card">
       <div v-if="$frontmatter.eyebrow" class="case-card-eyebrow">{{ $frontmatter.eyebrow }}</div>
       <h2 class="case-card-title">{{ $frontmatter.title }}</h2>
       <div class="case-card-grid">

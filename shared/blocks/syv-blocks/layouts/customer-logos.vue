@@ -2,6 +2,8 @@
 import { ref, computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import SyvCustomerLogo from 'slidev-theme-syv/components/SyvCustomerLogo.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateMaxCount } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
@@ -19,6 +21,14 @@ const props = defineProps<{
 }>()
 
 const COLS = 5
+
+const validationError = validateMaxCount(
+  'customer-logos',
+  'cells',
+  props.cells?.length ?? 0,
+  20,
+  `At most ${COLS * 4} cells fit in a 5-column grid. Split across slides.`,
+)
 
 const cells = computed<Cell[]>(() => props.cells ?? [])
 const initialKey = computed(() => props.focus || cells.value[0]?.key || '')
@@ -39,7 +49,8 @@ const isLastRow = (i: number) => i >= lastRowStart.value
     :title="$frontmatter.title"
     :source="$frontmatter.source"
   >
-    <div class="logos-wrap">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="logos-wrap">
       <div class="logos-grid">
         <div
           v-for="(cell, i) in cells"

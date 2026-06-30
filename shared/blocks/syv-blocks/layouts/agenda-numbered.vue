@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateMaxCount } from '../utils/assert-count'
 
 const props = defineProps<{
   items?: Array<{ title: string; body?: string }>
   columns?: number
 }>()
 
+const itemCount = props.items?.length ?? 0
+const validationError = validateMaxCount('agenda-numbered', 'items', itemCount, 12)
+
 const cols = computed(() => {
   if (props.columns) return props.columns
-  const n = props.items?.length ?? 0
-  if (n > 12) return 3
-  if (n > 6) return 2
+  if (itemCount > 12) return 3
+  if (itemCount > 6) return 2
   return 1
 })
 
@@ -27,7 +31,8 @@ function pad(n: number): string {
     :eyebrow="$frontmatter.eyebrow"
     :source="$frontmatter.source"
   >
-    <div class="agenda-numbered-list" :style="{ '--cols': cols }">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="agenda-numbered-list" :style="{ '--cols': cols }">
       <div
         v-for="(item, i) in $frontmatter.items"
         :key="i"
