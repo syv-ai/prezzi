@@ -14,7 +14,6 @@ npm run dev --deck=19-05-2026-acme                              # start dev serv
 npm run export --deck=19-05-2026-acme                           # export deck to PDF (slides-export.pdf, gitignored)
 npm run build --deck=19-05-2026-acme                            # static build
 npm run new -- 12-06-2026-c25-summit "Title" "Optional subtitle"  # scaffold a new deck from _template/
-node scripts/from-miro.mjs board.json --deck=<slug>               # compile a Miro Web SDK board JSON into a deck's slides.md
 ```
 
 There are no tests, lint, or typecheck — slidev decks are visual artifacts. Verification is "run the dev server and look at it."
@@ -40,19 +39,20 @@ Don't trust `npm run build` (which only checks compile) as evidence the slide *l
 
 Output to the session scratchpad (`/private/tmp/claude-*/.../scratchpad/`), not inside `presentations/<slug>/` — gitignore won't catch arbitrary PNG drops there.
 
-## Miro JSON compiler
+## Miro boards in slides
 
-`scripts/from-miro.mjs` ingests a JSON board export and writes a Slidev `slides.md`. The expected input is a wrapped array of slide-spec objects — see the header comment in the script for the schema. Each object becomes one slide; `layout` is required and every other key becomes a frontmatter field. Optional `body` holds raw markdown rendered below the frontmatter.
+To drop a Miro board into a slide as an architecture diagram (or any other live board view), use the `miro-board` layout shipped by `@syv/slidev-blocks`:
 
-The script does no semantic mapping from Miro shapes to Syv blocks — that classification is the Web SDK app's job. The compiler exists so the Miro side can speak our schema directly and the round-trip is YAML-faithful.
-
-```bash
-node scripts/from-miro.mjs board.json --deck <slug>   # writes presentations/<slug>/slides.md
-node scripts/from-miro.mjs board.json --out path.md   # writes to an arbitrary path
-node scripts/from-miro.mjs board.json                 # prints to stdout
+```markdown
+---
+layout: miro-board
+title: Vores arkitektur
+board: https://miro.com/app/board/<board-id>/
+source: 'Miro · live'
+---
 ```
 
-When in doubt about the YAML the compiler produces, run `--out /tmp/foo.md` and inspect — the emitter is a tiny hand-rolled formatter and the failure modes are obvious in the output (e.g. an unquoted time value).
+The `board` field accepts either a full Miro URL (live-embed or board) or just the bare board ID. The layout renders an iframe pointed at Miro's `live-embed/<id>` URL with the chrome stripped. The board must be visibility-set to "anyone with the link" for the embed to load without auth.
 
 ## Architecture
 

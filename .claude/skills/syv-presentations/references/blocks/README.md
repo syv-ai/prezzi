@@ -25,6 +25,7 @@ Per-block schemas extend this set with their own fields (the agenda variants add
 - **section** (`section/index.md`) — chapter break. One variant: `section-letter`.
 - **stat** (`stat/index.md`) — slides centered on a figure. One variant: `stat-hero`.
 - **question** (`question.md`) — single big question for workshop prompts. One block.
+- **miro-board** (`miro-board.md`) — embed a public Miro board as a live iframe (architecture diagrams). One block.
 
 Each family has an `index.md` comparing its variants and a per-variant page with the frontmatter schema and a copy-pasteable example.
 

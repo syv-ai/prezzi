@@ -34,3 +34,7 @@ All agenda variants accept an optional `columns: 1 | 2` frontmatter field for on
 ### question
 
 - `question` — a single big question with an optional hint, for workshop prompts and section anchors.
+
+### miro-board
+
+- `miro-board` — embeds a public Miro board as a live iframe (architecture diagrams etc.). Accepts a board URL or bare ID.

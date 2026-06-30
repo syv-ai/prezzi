@@ -67,6 +67,7 @@ Currently shipped:
 - **section** (`references/blocks/section/index.md`) — chapter break. One variant: `section-letter`.
 - **stat** (`references/blocks/stat/index.md`) — slides centered on a figure. One variant: `stat-hero`.
 - **question** (`references/blocks/question.md`) — workshop prompt or section anchor.
+- **miro-board** (`references/blocks/miro-board.md`) — embed a public Miro board as a live iframe for architecture drawings.
 
 To use a block:
 
