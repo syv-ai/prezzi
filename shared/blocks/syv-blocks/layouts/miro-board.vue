@@ -25,17 +25,19 @@ const embedSrc = computed(() => {
 
 <template>
   <div class="slidev-layout miro-board-layout">
-    <iframe
-      v-if="embedSrc"
-      :src="embedSrc"
-      class="miro-board-frame"
-      loading="lazy"
-      allowfullscreen
-      frameborder="0"
-      scrolling="no"
-    />
-    <div v-else class="miro-board-empty">
-      No <code>board</code> supplied.
+    <div class="miro-board-outscale">
+      <iframe
+        v-if="embedSrc"
+        :src="embedSrc"
+        class="miro-board-frame"
+        loading="lazy"
+        allowfullscreen
+        frameborder="0"
+        scrolling="no"
+      />
+      <div v-else class="miro-board-empty">
+        No <code>board</code> supplied.
+      </div>
     </div>
   </div>
 </template>
@@ -48,13 +50,41 @@ const embedSrc = computed(() => {
   overflow: hidden;
   background: var(--bg);
 }
+
+/*
+  Outscale technique (documented in slidevjs/slidev#1920): Slidev wraps
+  every slide in `transform: scale(--slidev-slide-scale)` to fit the
+  logical 1280×720 canvas into the viewport. That scaling rasterizes the
+  iframe content at canvas pixels and then resamples it for the screen,
+  which is the source of the blur.
+
+  Counter the outer scale on this layout: size the wrapper UP by the
+  same factor and `transform: scale(1 / scale)` it back DOWN. The two
+  transforms cancel — net visual is identical, but the iframe inside
+  now has the *viewport's* pixel budget to render into. Miro renders
+  the board at the higher pixel density, the canvas scale composites
+  over that, the result is crisp.
+
+  Fallback to 1 when the variable is absent so the rule degrades
+  cleanly in tests or non-Slidev hosts.
+*/
+.miro-board-outscale {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% * var(--slidev-slide-scale, 1));
+  height: calc(100% * var(--slidev-slide-scale, 1));
+  transform: scale(calc(1 / var(--slidev-slide-scale, 1)));
+  transform-origin: top left;
+}
+
 .miro-board-frame {
   position: absolute;
   inset: 0;
   width: 100%;
-  /* Height extends by 56px past the slide so Miro's persistent
+  /* Height extends by 56px past the wrapper so Miro's persistent
      "Title | Modified" bar (~56px) moves below the visible area and
-     gets clipped by overflow:hidden on the layout. */
+     gets clipped by overflow:hidden on the outer layout. */
   height: calc(100% + 56px);
   border: 0;
   /* --embed-filter resolves per-preset (tokens.css):
