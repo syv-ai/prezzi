@@ -4,6 +4,7 @@ Chapter breaks between major parts of a deck. A large accent marker (letter or n
 
 | Variant | Marker | Use when |
 |---|---|---|
-| [`section-letter`](letter.md) | A letter or number (you supply) | Anywhere between major sections of the deck |
+| [`section-letter`](letter.md) | A letter or supplied string (you write the marker) | Anywhere between major sections, especially A / B / C chapter schemes |
+| [`section-numbered`](numbered.md) | A numeric `index` you supply, auto-zero-padded to two digits | Numbered chapter schemes (1 → "01") |
 
-If sections are an explicit numbered sequence and you want the layout to generate `01 / 02 / 03` automatically, that's a future variant (`section-numbered`); not shipped yet. For now, write the numerals as the `marker` value.
+Both variants render identically apart from the marker format. Pick `section-numbered` when you want the layout to handle zero-padding for you.
