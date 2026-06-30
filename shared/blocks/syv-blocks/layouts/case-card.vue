@@ -54,7 +54,7 @@ defineOptions({ inheritAttrs: false })
   display: grid;
   grid-template-columns: 1.3fr 1fr;
   gap: 3rem;
-  align-items: start;
+  align-items: center;
 }
 .case-card-prose {
   font-family: var(--font-body);

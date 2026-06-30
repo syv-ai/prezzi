@@ -38,7 +38,7 @@ defineOptions({ inheritAttrs: false })
   display: grid;
   grid-template-columns: 3rem 1fr;
   gap: 1.6rem;
-  align-items: baseline;
+  align-items: center;
 }
 .numbered-steps-num {
   font-family: var(--font-display);
