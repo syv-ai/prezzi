@@ -45,14 +45,6 @@ const embedSrc = computed(() => {
       {{ $frontmatter.title }}
     </div>
     <SyvFooter :source="source" class="miro-board-overlay-footer" />
-    <!-- Hover-detection strip at the bottom of the slide. Cross-origin
-         iframes do not bubble mousemove to the host page, so Slidev's
-         "show nav controls on hover" trigger never fires while the cursor
-         is over the Miro embed. This strip sits above the iframe and
-         catches mouse events in the bottom 3rem so the toolbar appears
-         when the user moves the cursor to the bottom of the slide. Costs
-         3rem of Miro interaction area along the bottom edge. -->
-    <div class="miro-board-hover-strip" />
   </div>
 </template>
 
@@ -134,14 +126,5 @@ const embedSrc = computed(() => {
 }
 .miro-board-overlay-footer {
   z-index: 2;
-}
-.miro-board-hover-strip {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 3rem;
-  z-index: 1;
-  background: transparent;
 }
 </style>
