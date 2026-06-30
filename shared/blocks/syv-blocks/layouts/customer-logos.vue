@@ -20,14 +20,13 @@ const props = defineProps<{
   cells?: Cell[]
 }>()
 
-const COLS = 5
-
+const MAX_CELLS = 20
 const validationError = validateMaxCount(
   'customer-logos',
   'cells',
   props.cells?.length ?? 0,
-  20,
-  `At most ${COLS * 4} cells fit in a 5-column grid. Split across slides.`,
+  MAX_CELLS,
+  `At most ${MAX_CELLS} cells fit while keeping logos readable. Split across slides.`,
 )
 
 const cells = computed<Cell[]>(() => props.cells ?? [])
@@ -36,12 +35,37 @@ const activeKey = ref(initialKey.value)
 const active = computed<Cell | undefined>(() =>
   cells.value.find(c => c.key === activeKey.value)
 )
-const lastRowStart = computed(() => {
-  const total = cells.value.length
-  return total === 0 ? 0 : Math.floor((total - 1) / COLS) * COLS
+
+// Adaptive grid layout. Pick (cols, rows) that maximises cell size while
+// keeping the grid as close to a square as the wrap area allows. The wrap
+// gives the grid ~2/3 of the slide content width and the full content
+// height (≈ 14:10), so the algorithm tries every column count and picks
+// the one with the largest min(W/cols, H/rows). Ties break on the count
+// with the fewest empty cells in the last row.
+const layout = computed(() => {
+  const n = cells.value.length
+  if (n === 0) return { cols: 1, rows: 1 }
+  const W = 14
+  const H = 10
+  let best = { cols: 1, rows: n, size: 0, empty: Number.POSITIVE_INFINITY }
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols)
+    const size = Math.min(W / cols, H / rows)
+    const empty = cols * rows - n
+    if (size > best.size || (size === best.size && empty < best.empty)) {
+      best = { cols, rows, size, empty }
+    }
+  }
+  return best
 })
-const isLastCol = (i: number) => (i + 1) % COLS === 0 || i === cells.value.length - 1
-const isLastRow = (i: number) => i >= lastRowStart.value
+
+const isLastCol = (i: number) =>
+  (i + 1) % layout.value.cols === 0 || i === cells.value.length - 1
+const isLastRow = (i: number) => {
+  const total = cells.value.length
+  const lastRowStart = Math.floor((total - 1) / layout.value.cols) * layout.value.cols
+  return i >= lastRowStart
+}
 </script>
 
 <template>
@@ -51,7 +75,10 @@ const isLastRow = (i: number) => i >= lastRowStart.value
   >
     <BlockError v-if="validationError" :message="validationError" />
     <div v-else class="logos-wrap">
-      <div class="logos-grid">
+      <div
+        class="logos-grid"
+        :style="{ '--cols': layout.cols, '--rows': layout.rows }"
+      >
         <div
           v-for="(cell, i) in cells"
           :key="cell.key"
@@ -85,20 +112,28 @@ const isLastRow = (i: number) => i >= lastRowStart.value
 <style scoped>
 .logos-wrap {
   width: 100%;
+  /* Reserve the SlideFrame title's vertical footprint (title sits absolutely
+     at the top of frame-body — same pattern as quadrant-2x2). */
+  height: calc(100% - 4rem);
+  margin-top: 4rem;
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 2.5rem;
   align-items: center;
 }
 .logos-grid {
-  width: 100%;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 0;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  grid-template-rows: repeat(var(--rows), 1fr);
+  /* The grid scales to the largest size that fits both axes while
+     maintaining cols/rows aspect — cells stay square automatically. */
+  aspect-ratio: calc(var(--cols)) / calc(var(--rows));
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0 auto;
   border: 1px solid var(--rule);
 }
 .logos-cell {
-  aspect-ratio: 1 / 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -110,12 +145,8 @@ const isLastRow = (i: number) => i >= lastRowStart.value
 }
 .logos-cell.is-last-col { border-right: 0; }
 .logos-cell.is-last-row { border-bottom: 0; }
-.logos-cell:hover {
-  background: var(--accent-soft);
-}
-.logos-cell.is-active {
-  background: var(--accent-soft);
-}
+.logos-cell:hover { background: var(--accent-soft); }
+.logos-cell.is-active { background: var(--accent-soft); }
 .logos-cell-img {
   max-width: 80%;
   max-height: 60%;
