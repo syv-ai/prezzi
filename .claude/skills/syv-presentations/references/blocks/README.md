@@ -11,23 +11,34 @@ All content layouts use `<SlideFrame>` from the theme for the universal slide ch
 
 Universal frontmatter fields available on every content block:
 
-- `title?` — sits at the top of the body (only for layouts that pass it through to SlideFrame; agenda variants do, section / stat / question render their own headlines in the content slot)
+- `title?` — sits at the top of the body (only for layouts that pass it through to SlideFrame; agenda/stat/compare/case-card do, section / pull-quote / question / quadrant render their own headlines in the content slot or have no title)
 - `subtitle?` — directly under the title
 - `eyebrow?` — accent micro-label above the title
 - `source?` — rendered in the footer next to the page number
 
-Per-block schemas extend this set with their own fields (the agenda variants add `items` and `columns`, stat-hero adds `value` and `caption`, etc.).
+Per-block schemas extend this set with their own fields.
 
 ## Families
 
 - **agenda** (`agenda/index.md`) — three variants: `agenda-rows`, `agenda-numbered`, `agenda-time`.
-- **cover** (`cover/index.md`) — opening slide. One variant: `cover-classic`.
-- **section** (`section/index.md`) — chapter break. One variant: `section-letter`.
-- **stat** (`stat/index.md`) — slides centered on a figure. One variant: `stat-hero`.
-- **question** (`question.md`) — single big question for workshop prompts. One block.
-- **miro-board** (`miro-board.md`) — embed a public Miro board as a live iframe (architecture diagrams). One block.
+- **cover** (`cover/index.md`) — opening slide. Variants: `cover-classic`, `cover-centered`.
+- **section** (`section/index.md`) — chapter break. Variants: `section-letter`, `section-numbered`.
+- **stat** (`stat/index.md`) — slides centered on a figure. Variants: `stat-hero`, `stat-grid`, `stat-prose`.
+- **question** (`question.md`) — single big question for workshop prompts.
+- **pull-quote** (`pull-quote.md`) — big quote with attribution.
+- **case-card** (`case-card.md`) — customer case study with prose + outcomes.
+- **compare** (`compare.md`) — 2/3/4 concepts side-by-side.
+- **numbered-steps** (`numbered-steps.md`) — ordered process list.
+- **image-full-bleed** (`image-full-bleed.md`) — full-bleed image + optional caption bar.
+- **quadrant-2x2** (`quadrant-2x2.md`) — interactive 2×2 decision frame.
+- **customer-logos** (`customer-logos.md`) — interactive logo grid.
+- **miro-board** (`miro-board.md`) — embed a public Miro board as a live iframe (architecture diagrams).
 
-Each family has an `index.md` comparing its variants and a per-variant page with the frontmatter schema and a copy-pasteable example.
+Each family with multiple variants has an `index.md` comparing them and a per-variant page; single-block families have a flat page in this directory.
+
+## Interactive blocks
+
+`quadrant-2x2` and `customer-logos` hold state in a Vue `ref` inside the layout file (initialized from frontmatter `focus`). Click-to-switch reacts immediately. State does not persist across slide navigation — every visit re-mounts the layout and re-reads `focus`. PNG exports capture the initial-focus state only.
 
 ## Soft hyphens for compound words
 
