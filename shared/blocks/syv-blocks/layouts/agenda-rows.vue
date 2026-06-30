@@ -15,7 +15,7 @@ import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
         :key="i"
         class="agenda-row"
       >
-        <div class="agenda-bullet">&bull;</div>
+        <div class="agenda-bullet" />
         <div>
           <div class="row-title">{{ item.title }}</div>
           <div v-if="item.body" class="body-muted mt-2">{{ item.body }}</div>
@@ -42,12 +42,11 @@ import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
   align-items: baseline;
 }
 .agenda-bullet {
-  color: var(--accent);
-  font-family: var(--font-display);
-  font-size: 3.5rem;
-  line-height: 1;
+  width: 1.25rem;
+  height: 1.25rem;
+  background: var(--accent);
+  border-radius: 50%;
   align-self: start;
-  padding-top: 0;
-  margin-top: -0.55rem;
+  margin-top: 0.55rem;
 }
 </style>
