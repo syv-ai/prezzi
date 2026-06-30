@@ -5,20 +5,20 @@ defineOptions({ inheritAttrs: false })
 </script>
 
 <template>
-  <SlideFrame
-    :title="$frontmatter.title"
-    :eyebrow="$frontmatter.eyebrow"
-    :source="$frontmatter.source"
-  >
-    <div class="case-card-grid">
-      <div class="case-card-prose" v-html="$frontmatter.prose" />
-      <div class="case-card-checks">
-        <div
-          v-for="(outcome, i) in $frontmatter.outcomes"
-          :key="i"
-          class="case-card-check"
-        >
-          <span class="case-card-mark">✓</span>{{ outcome }}
+  <SlideFrame :source="$frontmatter.source">
+    <div class="case-card">
+      <div v-if="$frontmatter.eyebrow" class="case-card-eyebrow">{{ $frontmatter.eyebrow }}</div>
+      <h2 class="case-card-title">{{ $frontmatter.title }}</h2>
+      <div class="case-card-grid">
+        <div class="case-card-prose" v-html="$frontmatter.prose" />
+        <div class="case-card-checks">
+          <div
+            v-for="(outcome, i) in $frontmatter.outcomes"
+            :key="i"
+            class="case-card-check"
+          >
+            <span class="case-card-mark">✓</span>{{ outcome }}
+          </div>
         </div>
       </div>
     </div>
@@ -26,8 +26,31 @@ defineOptions({ inheritAttrs: false })
 </template>
 
 <style scoped>
-.case-card-grid {
+.case-card {
   width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.case-card-eyebrow {
+  font-family: var(--font-body);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--accent);
+  margin-bottom: 0.7rem;
+}
+.case-card-title {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-size: 2.25rem;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  margin: 0 0 2rem;
+  color: var(--fg);
+  font-variation-settings: var(--display-variation);
+}
+.case-card-grid {
   display: grid;
   grid-template-columns: 1.3fr 1fr;
   gap: 3rem;

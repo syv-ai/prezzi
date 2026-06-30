@@ -48,11 +48,13 @@ const active = computed<Cell | undefined>(() =>
           <span v-else class="logos-cell-text">{{ cell.label }}</span>
         </div>
       </div>
-      <div class="logos-panel">
-        <div class="logos-panel-eb">Projekt</div>
-        <div class="logos-panel-title">{{ active?.title || active?.label }}</div>
-        <div class="logos-panel-body">{{ active?.body }}</div>
-      </div>
+      <Transition name="fade" mode="out-in">
+        <div :key="active?.key" class="logos-panel">
+          <div class="logos-panel-eb">Projekt</div>
+          <div class="logos-panel-title">{{ active?.title || active?.label }}</div>
+          <div class="logos-panel-body">{{ active?.body }}</div>
+        </div>
+      </Transition>
     </div>
   </SlideFrame>
 </template>
@@ -61,18 +63,19 @@ const active = computed<Cell | undefined>(() =>
 .logos-wrap {
   width: 100%;
   display: grid;
-  grid-template-columns: 1fr 16rem;
-  gap: 2rem;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 2.5rem;
   align-items: center;
 }
 .logos-grid {
+  width: 100%;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 0;
   border: 1px solid var(--rule);
 }
 .logos-cell {
-  aspect-ratio: 5 / 3;
+  aspect-ratio: 1 / 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -80,7 +83,7 @@ const active = computed<Cell | undefined>(() =>
   cursor: pointer;
   border-right: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
-  transition: background 0.15s ease;
+  transition: background 0.25s ease;
 }
 .logos-cell:nth-child(5n) { border-right: 0; }
 .logos-cell:nth-last-child(-n + 5) { border-bottom: 0; }
@@ -101,6 +104,7 @@ const active = computed<Cell | undefined>(() =>
   font-size: 0.85rem;
   color: var(--muted);
   text-align: center;
+  transition: color 0.25s ease;
 }
 .logos-cell.is-active .logos-cell-text {
   color: var(--accent);
@@ -134,5 +138,14 @@ const active = computed<Cell | undefined>(() =>
   font-size: 0.9rem;
   line-height: 1.5;
   color: var(--fg);
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.25s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }
 </style>

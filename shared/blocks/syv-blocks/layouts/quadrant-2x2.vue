@@ -27,22 +27,26 @@ const active = computed<Cell | undefined>(() =>
     :source="$frontmatter.source"
   >
     <div class="quadrant-wrap">
-      <div class="quadrant-axis-y">{{ axisY }}</div>
-      <div class="quadrant-grid">
-        <div
-          v-for="cell in cells"
-          :key="cell.key"
-          class="quadrant-cell"
-          :class="{ 'is-active': cell.key === activeKey }"
-          @click="activeKey = cell.key"
-        >{{ cell.label }}</div>
+      <div class="quadrant-stage">
+        <div class="quadrant-axis-y">{{ axisY }}</div>
+        <div class="quadrant-grid">
+          <div
+            v-for="cell in cells"
+            :key="cell.key"
+            class="quadrant-cell"
+            :class="{ 'is-active': cell.key === activeKey }"
+            @click="activeKey = cell.key"
+          >{{ cell.label }}</div>
+        </div>
+        <div class="quadrant-axis-x">{{ axisX }}</div>
       </div>
-      <div class="quadrant-axis-x">{{ axisX }}</div>
-      <div class="quadrant-panel">
-        <div class="quadrant-panel-eb">Fokus</div>
-        <div class="quadrant-panel-title">{{ active?.title }}</div>
-        <div class="quadrant-panel-body">{{ active?.body }}</div>
-      </div>
+      <Transition name="fade" mode="out-in">
+        <div :key="active?.key" class="quadrant-panel">
+          <div class="quadrant-panel-eb">Fokus</div>
+          <div class="quadrant-panel-title">{{ active?.title }}</div>
+          <div class="quadrant-panel-body">{{ active?.body }}</div>
+        </div>
+      </Transition>
     </div>
   </SlideFrame>
 </template>
@@ -50,11 +54,19 @@ const active = computed<Cell | undefined>(() =>
 <style scoped>
 .quadrant-wrap {
   width: 100%;
+  height: 100%;
   display: grid;
-  grid-template-columns: 1.6rem 1fr 1fr 1.4fr;
+  grid-template-columns: auto 1fr;
+  gap: 2.5rem;
+  align-items: center;
+}
+.quadrant-stage {
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  display: grid;
+  grid-template-columns: 1.6rem 1fr;
   grid-template-rows: 1fr 1.6rem;
-  gap: 0.8rem 1.2rem;
-  align-items: stretch;
+  gap: 0.8rem 1rem;
 }
 .quadrant-axis-y {
   grid-column: 1;
@@ -71,7 +83,7 @@ const active = computed<Cell | undefined>(() =>
   justify-content: center;
 }
 .quadrant-grid {
-  grid-column: 2 / span 2;
+  grid-column: 2;
   grid-row: 1;
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -91,7 +103,7 @@ const active = computed<Cell | undefined>(() =>
   border-right: 1px solid var(--rule);
   border-bottom: 1px solid var(--rule);
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.25s ease, color 0.25s ease;
 }
 .quadrant-cell:nth-child(2) { border-right: 0; }
 .quadrant-cell:nth-child(3),
@@ -106,7 +118,7 @@ const active = computed<Cell | undefined>(() =>
   font-weight: 500;
 }
 .quadrant-axis-x {
-  grid-column: 2 / span 2;
+  grid-column: 2;
   grid-row: 2;
   font-family: var(--font-body);
   font-size: 0.75rem;
@@ -116,9 +128,6 @@ const active = computed<Cell | undefined>(() =>
   text-align: center;
 }
 .quadrant-panel {
-  grid-column: 4;
-  grid-row: 1;
-  padding-left: 1rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -145,5 +154,14 @@ const active = computed<Cell | undefined>(() =>
   font-size: 0.95rem;
   line-height: 1.5;
   color: var(--fg);
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.25s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }
 </style>
