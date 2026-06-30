@@ -221,6 +221,7 @@
   flex-direction: column;
   justify-content: center;
   min-height: 0;
+  overflow: hidden;
 }
 .frame-title + .frame-content {
   margin-top: 1.5rem;

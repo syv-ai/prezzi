@@ -18,12 +18,20 @@ const props = defineProps<{
   cells?: Cell[]
 }>()
 
+const COLS = 5
+
 const cells = computed<Cell[]>(() => props.cells ?? [])
 const initialKey = computed(() => props.focus || cells.value[0]?.key || '')
 const activeKey = ref(initialKey.value)
 const active = computed<Cell | undefined>(() =>
   cells.value.find(c => c.key === activeKey.value)
 )
+const lastRowStart = computed(() => {
+  const total = cells.value.length
+  return total === 0 ? 0 : Math.floor((total - 1) / COLS) * COLS
+})
+const isLastCol = (i: number) => (i + 1) % COLS === 0 || i === cells.value.length - 1
+const isLastRow = (i: number) => i >= lastRowStart.value
 </script>
 
 <template>
@@ -34,10 +42,14 @@ const active = computed<Cell | undefined>(() =>
     <div class="logos-wrap">
       <div class="logos-grid">
         <div
-          v-for="cell in cells"
+          v-for="(cell, i) in cells"
           :key="cell.key"
           class="logos-cell"
-          :class="{ 'is-active': cell.key === activeKey }"
+          :class="{
+            'is-active': cell.key === activeKey,
+            'is-last-col': isLastCol(i),
+            'is-last-row': isLastRow(i),
+          }"
           @click="activeKey = cell.key"
         >
           <SyvCustomerLogo
@@ -85,8 +97,8 @@ const active = computed<Cell | undefined>(() =>
   border-bottom: 1px solid var(--rule);
   transition: background 0.25s ease;
 }
-.logos-cell:nth-child(5n) { border-right: 0; }
-.logos-cell:nth-last-child(-n + 5) { border-bottom: 0; }
+.logos-cell.is-last-col { border-right: 0; }
+.logos-cell.is-last-row { border-bottom: 0; }
 .logos-cell:hover {
   background: var(--accent-soft);
 }

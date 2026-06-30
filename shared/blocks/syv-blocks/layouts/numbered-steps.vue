@@ -32,7 +32,7 @@ defineOptions({ inheritAttrs: false })
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 1.2rem;
+  gap: 0.85rem;
 }
 .numbered-steps-row {
   display: grid;
@@ -43,7 +43,7 @@ defineOptions({ inheritAttrs: false })
 .numbered-steps-num {
   font-family: var(--font-display);
   font-weight: 300;
-  font-size: 2.2rem;
+  font-size: 2rem;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
@@ -53,15 +53,15 @@ defineOptions({ inheritAttrs: false })
 .numbered-steps-title {
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: 1.4rem;
+  font-size: 1.3rem;
   line-height: 1.15;
   color: var(--fg);
 }
 .numbered-steps-desc {
   font-family: var(--font-body);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   line-height: 1.4;
   color: var(--muted);
-  margin-top: 0.25rem;
+  margin-top: 0.2rem;
 }
 </style>
