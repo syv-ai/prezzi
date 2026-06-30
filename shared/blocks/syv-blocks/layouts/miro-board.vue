@@ -79,10 +79,22 @@ const embedSrc = computed(() => {
 }
 .miro-board-frame {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: calc(100% + 56px);
+  top: 0;
+  left: 0;
+  /* Render the iframe at 2× the wrapper size and scale it back down.
+     The iframe is given 2× the CSS pixels to lay out in, so Miro renders
+     the board at 2× resolution; CSS scale(0.5) brings it back to the
+     intended visual size. Net effect: 4× the rendered pixel area,
+     which stays crisp when Slidev's outer transform scales the slide
+     canvas up to fit the viewport.
+
+     height extends by 112 raw px (= 56 visual after scale) so Miro's
+     persistent footer bar moves below the wrapper and gets clipped. */
+  width: 200%;
+  height: calc(200% + 112px);
   border: 0;
+  transform: scale(0.5);
+  transform-origin: top left;
   /* --embed-filter resolves per-preset (tokens.css):
        night → invert(1) hue-rotate(180deg)  (matches dark theme)
        paper → none                          (cream matches Miro's white) */
