@@ -20,6 +20,25 @@ There are no tests, lint, or typecheck — slidev decks are visual artifacts. Ve
 
 The `--deck=<slug>` mechanic relies on npm's `npm_config_<name>` env vars and prints a deprecation warning. Works on npm 11; will need a wrapper script when npm 12 lands.
 
+## Seeing the slides (Claude)
+
+You can't open a browser, but Slidev can render each slide to PNG via the already-installed `playwright-chromium`:
+
+```bash
+cd presentations/<slug> && npx slidev export slides.md --format png --output <out-dir>
+```
+
+Produces `<out-dir>/1.png`, `2.png`, … at 2560×1440 (the 1280×720 canvas at 2x). Read the PNGs with the Read tool — image files render visually. ~3s per render once dependencies are warm.
+
+Use this whenever:
+- the user reports a visual bug ("the bullets look wrong", "items aren't centered")
+- you're iterating on rem values, spacing, or alignment in a layout
+- before declaring a block-layout task complete
+
+Don't trust `npm run build` (which only checks compile) as evidence the slide *looks right*. Render and look.
+
+Output to the session scratchpad (`/private/tmp/claude-*/.../scratchpad/`), not inside `presentations/<slug>/` — gitignore won't catch arbitrary PNG drops there.
+
 ## Architecture
 
 **Workspaces are wired by two globs in root `package.json`:** `shared/themes/*` (theme packages) and `presentations/[!_]*` (decks; the `[!_]` excludes `_template/`). Run `npm install` from the root after adding a deck or the workspace link won't exist.
