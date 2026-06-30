@@ -63,6 +63,10 @@ Pre-built slide layouts ship from `@syv/slidev-blocks`. The catalogue lives at `
 Currently shipped:
 
 - **agenda** (`references/blocks/agenda/index.md`) — three variants: `agenda-rows`, `agenda-numbered`, `agenda-time`.
+- **cover** (`references/blocks/cover/index.md`) — opening slide. One variant: `cover-classic`.
+- **section** (`references/blocks/section/index.md`) — chapter break. One variant: `section-letter`.
+- **stat** (`references/blocks/stat/index.md`) — slides centered on a figure. One variant: `stat-hero`.
+- **question** (`references/blocks/question.md`) — workshop prompt or section anchor.
 
 To use a block:
 
@@ -127,6 +131,7 @@ When adding to `shared/themes/syv/`:
 - **Inline emphasis via colored spans, not bold.** Convention from acme's README. Use `<span class="text-teal-400">…</span>` for emphasis.
 - **Speaker notes are direction, not script.** Look at acme's `<!-- … -->` blocks: they read like director's notes ("Hold det kort", "Lad logoerne tale"). Match that tone if you author notes.
 - **No marketing fluff.** Replace adjectives with numbers, examples, or proof. If you can't, leave the line out.
+- **Soft hyphens for long compound words.** Danish nouns like `markedsstørrelse` and `infrastruktur` overflow narrow columns. Drop `&shy;` (or the literal U+00AD character) inside the word at a sensible break point: `markeds&shy;størrelse`. The break only activates when the column forces it; otherwise the soft hyphen is invisible. Works everywhere because the theme applies `hyphens: manual` globally.
 
 If the user pushes for content outside this voice (e.g., English deck, longer prose), follow their lead — these are defaults, not rules.
 
@@ -153,7 +158,7 @@ Offer the search explicitly ("I'd want to check the slidev changelog for X — w
 ## Pitfalls
 
 - **`workspace:*` doesn't work.** Use `"*"` for sibling workspace deps. npm 11 errors on the workspace protocol.
-- **Limited layout set.** The theme provides: `default`, `cover`, `end`, `two-cols`, `section`. The blocks addon adds the agenda family (`agenda-rows`, `agenda-numbered`, `agenda-time`). Anything else (`quote`, `fact`, `image-left`, etc.) falls back to `@slidev/theme-default` with a light background — visual clash. Add to the theme or `@syv/slidev-blocks` rather than relying on the fallback.
+- **Limited layout set.** The theme provides: `default`, `cover`, `end`, `two-cols`, `section`. The blocks addon adds the agenda family (`agenda-rows`, `agenda-numbered`, `agenda-time`), `cover-classic`, `section-letter`, `stat-hero`, and `question`. Anything else (`quote`, `fact`, `image-left`, etc.) falls back to `@slidev/theme-default` with a light background — visual clash. Add to the theme or `@syv/slidev-blocks` rather than relying on the fallback.
 - **Brand assets via components, not `public/`.** `<SyvLogo />` and `<SyvCustomerLogo name="..." />`. Putting `syv-logo-light.png` in a deck's `public/` works locally but bypasses the theme contract and won't update when the brand changes.
 - **Base CSS imports are load-bearing.** See "Theme extension" above.
 - **`npm install` after scaffolding.** New workspaces aren't picked up until reinstall.
