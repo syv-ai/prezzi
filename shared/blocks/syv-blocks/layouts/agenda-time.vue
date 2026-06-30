@@ -1,5 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+
+const props = defineProps<{
+  items?: Array<{ time: string; title: string; body?: string }>
+  columns?: number
+}>()
+
+const cols = computed(() => {
+  if (props.columns) return props.columns
+  const n = props.items?.length ?? 0
+  if (n > 12) return 3
+  if (n > 6) return 2
+  return 1
+})
 </script>
 
 <template>
@@ -9,7 +23,7 @@ import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
     :eyebrow="$frontmatter.eyebrow"
     :source="$frontmatter.source"
   >
-    <div class="agenda-time-list" :data-cols="$frontmatter.columns || 1">
+    <div class="agenda-time-list" :style="{ '--cols': cols }">
       <div
         v-for="(item, i) in $frontmatter.items"
         :key="i"
@@ -28,18 +42,16 @@ import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 <style scoped>
 .agenda-time-list {
   width: 100%;
-  display: grid;
-  gap: 1.5rem;
-}
-.agenda-time-list[data-cols="2"] {
-  grid-template-columns: 1fr 1fr;
+  columns: var(--cols, 1);
   column-gap: 3rem;
 }
 .agenda-time-row {
+  break-inside: avoid;
   display: grid;
   grid-template-columns: 8rem 1fr;
   gap: 1.75rem;
   align-items: center;
+  padding: 0.6rem 0;
 }
 .agenda-time-cell {
   font-family: var(--font-display);

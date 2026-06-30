@@ -1,5 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+
+const props = defineProps<{
+  items?: Array<{ title: string; body?: string }>
+  columns?: number
+}>()
+
+const cols = computed(() => {
+  if (props.columns) return props.columns
+  const n = props.items?.length ?? 0
+  if (n > 12) return 3
+  if (n > 6) return 2
+  return 1
+})
 
 function pad(n: number): string {
   return String(n).padStart(2, '0')
@@ -13,7 +27,7 @@ function pad(n: number): string {
     :eyebrow="$frontmatter.eyebrow"
     :source="$frontmatter.source"
   >
-    <div class="agenda-numbered-list" :data-cols="$frontmatter.columns || 1">
+    <div class="agenda-numbered-list" :style="{ '--cols': cols }">
       <div
         v-for="(item, i) in $frontmatter.items"
         :key="i"
@@ -32,18 +46,16 @@ function pad(n: number): string {
 <style scoped>
 .agenda-numbered-list {
   width: 100%;
-  display: grid;
-  gap: 1.5rem;
-}
-.agenda-numbered-list[data-cols="2"] {
-  grid-template-columns: 1fr 1fr;
+  columns: var(--cols, 1);
   column-gap: 3rem;
 }
 .agenda-numbered-row {
+  break-inside: avoid;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 2rem;
   align-items: center;
+  padding: 0.6rem 0;
 }
 .agenda-numbered-num {
   align-self: center;
