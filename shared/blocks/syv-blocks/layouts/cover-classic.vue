@@ -53,13 +53,10 @@ import SyvLogo from 'slidev-theme-syv/components/SyvLogo.vue'
   font-size: 1rem;
   color: var(--subtitle);
 }
-/* The two brand assets have different aspect ratios (night wordmark is
-   wide, paper mark is portrait) — a fixed height renders them at very
-   different visual sizes. Box-fit instead: the logo maximises inside a
-   bounded box and object-fit keeps its aspect, so both presets read at
-   comparable scale. */
+/* Both brand assets are trimmed to the same aspect, so a plain height
+   renders identically under either preset. */
 .cover-classic-logo {
-  width: 60%;
-  height: 55%;
+  height: 8rem;
+  width: auto;
 }
 </style>
