@@ -36,7 +36,8 @@ defineOptions({ inheritAttrs: false })
   font-size: 1rem;
   line-height: 1.45;
   margin-top: 1.5rem;
-  max-width: 56%;
+  /* Caption should visually track the width of the number above it. */
+  max-width: min(28ch, 40%);
   color: var(--fg);
 }
 </style>

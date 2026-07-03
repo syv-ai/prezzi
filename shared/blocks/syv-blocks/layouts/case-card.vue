@@ -24,7 +24,7 @@ const outcomesCols = computed(() => {
   <SlideFrame :source="$frontmatter.source">
     <BlockError v-if="validationError" :message="validationError" />
     <div v-else class="case-card">
-      <div v-if="$frontmatter.eyebrow" class="case-card-eyebrow">{{ $frontmatter.eyebrow }}</div>
+      <div v-if="$frontmatter.eyebrow" class="frame-eyebrow">{{ $frontmatter.eyebrow }}</div>
       <h2 class="case-card-title">{{ $frontmatter.title }}</h2>
       <div class="case-card-grid">
         <div class="case-card-prose" v-html="$frontmatter.prose" />
@@ -48,22 +48,13 @@ const outcomesCols = computed(() => {
   display: flex;
   flex-direction: column;
 }
-.case-card-eyebrow {
-  font-family: var(--font-body);
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--accent);
-  margin-bottom: 0.7rem;
-}
 .case-card-title {
   font-family: var(--font-display);
   font-weight: 300;
   font-size: 2.25rem;
   line-height: 1.1;
   letter-spacing: -0.01em;
-  margin: 0 0 2rem;
+  margin: 0 0 3rem;
   color: var(--fg);
   font-variation-settings: var(--display-variation);
 }
