@@ -48,7 +48,7 @@ Editorial CSS classes for inline use in slide markdown. Defined in `styles/primi
 | `.display-title` | 4.5rem display-weight heading in `--font-display`, with `--display-variation` |
 | `.section-title` | 3rem display-weight subheading |
 | `.row-title` | 1.75rem heading suitable for list rows |
-| `.body-prose` | 1.05rem body text in `--font-body`, full-color |
+| `.body-prose` | 1.15rem body text in `--font-body`, full-color |
 | `.body-muted` | 0.95rem body text in `--muted` |
 | `.tabular` | `font-variant-numeric: tabular-nums` |
 | `.accent` | Color = `--accent` |

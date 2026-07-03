@@ -47,7 +47,7 @@
 
 .body-prose {
   font-family: var(--font-body);
-  font-size: 1.05rem;
+  font-size: 1.15rem;
   line-height: 1.55;
   color: var(--fg);
   font-weight: 400;
@@ -122,7 +122,7 @@
   align-items: center;
 }
 .syv-footer-logo {
-  height: 1rem;
+  height: 1.6rem;
   width: auto;
   opacity: 0.92;
   object-fit: contain;
