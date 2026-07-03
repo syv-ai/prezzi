@@ -1,6 +1,6 @@
 # case-card
 
-Real customer example. Accent eyebrow above the title; prose left; an aside column right that adapts to what the case has — an image, key stats, check-mark outcomes, or any combination. Source line in the footer.
+Real customer example, composed as horizontal bands: eyebrow + title, then prose (with the image beside it when one is given), then a stats band, then a check-mark outcomes band. Every band beyond the prose is optional and collapses when absent. Source line in the footer.
 
 ## Frontmatter schema
 
@@ -38,9 +38,9 @@ source: 'Kilde · Region Nord Pilotrapport Q1 2026'
 
 ## Notes
 
-- The aside column stacks whatever is present in a fixed order: image, then stats, then outcomes. With none of the three, the prose sits alone at reading width.
+- Bands stack in a fixed order: prose (+ image right, when given), stats, outcomes. Absent bands collapse — image, stats and outcomes are all optional.
 - `prose` accepts inline HTML so you can highlight phrases with `<span class="accent">…</span>`.
-- Outcomes are best at 3 items; past 5 they flow into two columns, past 10 three. Max 12.
+- Outcomes flow into up to four columns across the full width, so even 8-12 items stay two or three rows deep. Max 12.
 - Stats max out at 3 — a larger set belongs on a `stat-grid` slide.
 - The check marks (`✓`) are layout-rendered — do not type them into the outcome strings.
 - Source goes in the footer.

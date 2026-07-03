@@ -19,15 +19,9 @@ const validationError =
   validateMaxCount('case-card', 'outcomes', outcomeCount, 12) ??
   validateMaxCount('case-card', 'stats', statCount, 3, 'Move larger stat sets to a stat-grid slide.')
 
-// Aside column: image, stats and outcomes stack right of the prose, in
-// that order. With none of them, the prose sits alone at reading width.
-const hasAside = computed(() => Boolean(props.image || statCount || outcomeCount))
-
-const outcomesCols = computed(() => {
-  if (outcomeCount > 10) return 3
-  if (outcomeCount > 5) return 2
-  return 1
-})
+// Outcomes flow into a shallow full-width band: up to four columns so
+// even long lists stay two or three rows deep.
+const outcomesCols = computed(() => Math.min(4, outcomeCount))
 </script>
 
 <template>
@@ -36,30 +30,28 @@ const outcomesCols = computed(() => {
     <div v-else class="case-card">
       <div v-if="$frontmatter.eyebrow" class="frame-eyebrow">{{ $frontmatter.eyebrow }}</div>
       <h2 class="case-card-title">{{ $frontmatter.title }}</h2>
-      <div class="case-card-grid" :class="{ 'has-aside': hasAside }">
+      <div class="case-card-main" :class="{ 'has-image': $frontmatter.image }">
         <div class="body-prose case-card-prose" v-html="$frontmatter.prose" />
-        <div v-if="hasAside" class="case-card-aside">
-          <img
-            v-if="$frontmatter.image"
-            :src="$frontmatter.image"
-            class="case-card-img"
-            alt=""
-          />
-          <div v-if="statCount" class="case-card-stats">
-            <div v-for="(stat, i) in $frontmatter.stats" :key="i" class="case-card-stat">
-              <div class="case-card-stat-num">{{ stat.value }}</div>
-              <div v-if="stat.caption" class="case-card-stat-cap">{{ stat.caption }}</div>
-            </div>
-          </div>
-          <div v-if="outcomeCount" class="case-card-checks" :style="{ '--cols': outcomesCols }">
-            <div
-              v-for="(outcome, i) in $frontmatter.outcomes"
-              :key="i"
-              class="case-card-check"
-            >
-              <span class="case-card-mark">✓</span>{{ outcome }}
-            </div>
-          </div>
+        <img
+          v-if="$frontmatter.image"
+          :src="$frontmatter.image"
+          class="case-card-img"
+          alt=""
+        />
+      </div>
+      <div v-if="statCount" class="case-card-stats">
+        <div v-for="(stat, i) in $frontmatter.stats" :key="i" class="case-card-stat">
+          <div class="case-card-stat-num">{{ stat.value }}</div>
+          <div v-if="stat.caption" class="case-card-stat-cap">{{ stat.caption }}</div>
+        </div>
+      </div>
+      <div v-if="outcomeCount" class="case-card-checks" :style="{ '--cols': outcomesCols }">
+        <div
+          v-for="(outcome, i) in $frontmatter.outcomes"
+          :key="i"
+          class="case-card-check"
+        >
+          <span class="case-card-mark">✓</span>{{ outcome }}
         </div>
       </div>
     </div>
@@ -67,6 +59,9 @@ const outcomesCols = computed(() => {
 </template>
 
 <style scoped>
+/* Banded composition: headline, then prose (image beside it when
+   given), then a stats band, then an outcomes band. Absent bands
+   simply collapse, so the image and every other section is optional. */
 .case-card {
   width: 100%;
   max-height: 100%;
@@ -84,42 +79,32 @@ const outcomesCols = computed(() => {
   color: var(--fg);
   font-variation-settings: var(--display-variation);
 }
-.case-card-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  /* Definite row so the aside can cap and shrink instead of overflowing
-     the slide when image + stats + outcomes stack up. */
-  grid-template-rows: minmax(0, 1fr);
+.case-card-main {
   min-height: 0;
+}
+.case-card-main.has-image {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
   gap: 3rem;
   align-items: center;
 }
-.case-card-grid.has-aside {
-  grid-template-columns: 1.3fr 1fr;
-}
 .case-card-prose {
   max-width: 62ch;
-}
-.case-card-aside {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2rem;
-  min-height: 0;
-  max-height: 100%;
 }
 .case-card-img {
   width: 100%;
   aspect-ratio: 16 / 10;
   object-fit: cover;
   border: 1px solid var(--rule);
-  /* The image yields height first when the aside is tight. */
-  flex: 0 1 auto;
+  /* Yields height first when the bands below need the room. */
   min-height: 0;
+  max-height: 100%;
 }
 .case-card-stats {
   display: flex;
-  gap: 2.5rem;
+  gap: 3.5rem;
+  margin-top: 2.5rem;
 }
 .case-card-stat-num {
   font-family: var(--font-display);
@@ -140,7 +125,8 @@ const outcomesCols = computed(() => {
 }
 .case-card-checks {
   columns: var(--cols, 1);
-  column-gap: 1.8rem;
+  column-gap: 2.5rem;
+  margin-top: 2.5rem;
 }
 .case-card-check {
   break-inside: avoid;
