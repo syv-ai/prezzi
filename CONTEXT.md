@@ -49,7 +49,7 @@ A group of related block variants centered on a single concept (e.g. `agenda`). 
 
 ## variant
 
-A single block within a family. Example: the `agenda` family ships three variants — `agenda-time`, `agenda-numbered`, `agenda-rows`. Each variant is its own Slidev layout file, internally self-contained (no shared Vue components between siblings).
+A single block within a family. Example: the `agenda` family ships two variants — `agenda-time`, `agenda-numbered`. Each variant is its own Slidev layout file, internally self-contained (no shared Vue components between siblings).
 
 ## strict parity
 

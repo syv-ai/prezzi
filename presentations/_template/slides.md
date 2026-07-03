@@ -31,17 +31,14 @@ subtitle: __TEMPLATE_SUBTITLE__
 ---
 
 ---
-layout: agenda-rows
+layout: agenda-numbered
 title: Dagens program
 items:
-  - eyebrow: Intro
-    title: Hvem er vi og hvad gør vi i dag
+  - title: Hvem er vi og hvad gør vi i dag
     body: 10 minutter med formål og rammer.
-  - eyebrow: Hoveddel
-    title: Det vi vil dykke ned i
+  - title: Det vi vil dykke ned i
     body: Tre konkrete spor med plads til spørgsmål undervejs.
-  - eyebrow: Afslutning
-    title: Næste skridt og opsamling
+  - title: Næste skridt og opsamling
     body: 5 minutter med konkrete take-aways.
 ---
 
