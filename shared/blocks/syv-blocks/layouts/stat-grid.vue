@@ -15,9 +15,9 @@ const validationError = validateRangeCount(
   'stat-grid',
   'stats',
   statCount,
-  2,
+  1,
   4,
-  'Use stat-hero for a single stat, or split into multiple stat-grid slides.',
+  'Split into multiple stat-grid slides.',
 )
 
 const count = computed(() => statCount)
@@ -52,6 +52,7 @@ const count = computed(() => statCount)
   align-items: start;
   text-align: center;
 }
+.stat-grid[data-count="1"] { grid-template-columns: 1fr; }
 .stat-grid[data-count="2"] { grid-template-columns: repeat(2, 1fr); }
 .stat-grid[data-count="3"] { grid-template-columns: repeat(3, 1fr); }
 .stat-grid[data-count="4"] { grid-template-columns: repeat(4, 1fr); }
@@ -71,6 +72,7 @@ const count = computed(() => statCount)
   color: var(--accent);
   font-variation-settings: var(--display-variation);
 }
+.stat-grid[data-count="1"] .stat-grid-num { font-size: 8rem; line-height: 0.9; }
 .stat-grid[data-count="3"] .stat-grid-num { font-size: 4rem; }
 .stat-grid[data-count="4"] .stat-grid-num { font-size: 3.25rem; }
 
@@ -81,5 +83,13 @@ const count = computed(() => statCount)
   margin-top: 0.9rem;
   max-width: 72%;
   color: var(--fg);
+}
+/* Single stat is the hero composition: bigger caption tracking the
+   number's width. */
+.stat-grid[data-count="1"] .stat-grid-cap {
+  font-size: 1rem;
+  line-height: 1.45;
+  margin-top: 1.5rem;
+  max-width: min(28ch, 40%);
 }
 </style>
