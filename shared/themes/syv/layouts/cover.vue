@@ -15,7 +15,7 @@ import SyvLogo from '../components/SyvLogo.vue'
         <div
           v-if="$frontmatter.subtitle"
           class="mt-6 text-3xl font-light"
-          style="color: var(--muted); font-family: var(--font-display);"
+          style="color: var(--subtitle); font-family: var(--font-display);"
         >
           {{ $frontmatter.subtitle }}
         </div>

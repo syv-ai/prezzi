@@ -7,6 +7,7 @@
   /* Surfaces */
   --bg: #0f1115;
   --fg: #ffffff;
+  --subtitle: #d1d5db;    /* gray-300 — subtitles read as content, not chrome */
   --muted: #9ca3af;       /* gray-400 */
   --rule: #374151;        /* gray-700 */
 
@@ -32,6 +33,7 @@
   /* Surfaces */
   --bg: #f4f0e6;          /* cream */
   --fg: #1a1714;          /* ink */
+  --subtitle: #4d4438;    /* between ink and muted — subtitles read as content */
   --muted: #6b6357;
   --rule: #d6cdb8;
 

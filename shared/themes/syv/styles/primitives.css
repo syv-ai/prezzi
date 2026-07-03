@@ -1,13 +1,21 @@
 /* Editorial primitives. Used inline in slide markdown.
    All values reference tokens; classes work in either preset. */
 
-.eyebrow {
+/* Eyebrow scale. ONE size and tracking for every micro-label in the
+   system — .eyebrow, .chip-tag and .frame-eyebrow share it. Muted by
+   default; combine with .accent (or use chip-tag/frame-eyebrow, which
+   are accent-reserved) for the accent variant. */
+.eyebrow,
+.chip-tag,
+.frame-eyebrow {
   font-family: var(--font-body);
   text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 0.7rem;
-  color: var(--muted);
+  letter-spacing: 0.16em;
+  font-size: 0.78rem;
   font-weight: 500;
+}
+.eyebrow {
+  color: var(--muted);
 }
 
 .display-title {
@@ -140,13 +148,9 @@
 }
 
 /* Chip-tag: no-border accent label. Used as the eyebrow tag on cover slides
-   and anywhere a small "type" label is needed. */
+   and anywhere a small "type" label is needed. Sizing comes from the shared
+   eyebrow scale above. */
 .chip-tag {
-  font-family: var(--font-body);
-  font-size: 0.7rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  font-weight: 500;
   color: var(--accent);
 }
 .chip-tag.is-solid {
@@ -156,15 +160,10 @@
   color: var(--bg);
 }
 
-/* Frame-eyebrow: accent micro-label sitting directly above a title inside
-   the SlideFrame's title zone. Visually similar to .chip-tag but reserved
-   for the slot in the SlideFrame title row. */
+/* Frame-eyebrow: accent micro-label sitting directly above a title —
+   in the SlideFrame title zone, or wherever a block renders its own
+   headline. Sizing comes from the shared eyebrow scale above. */
 .frame-eyebrow {
-  font-family: var(--font-body);
-  font-size: 0.78rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  font-weight: 500;
   color: var(--accent);
   margin-bottom: 0.7rem;
 }
@@ -213,7 +212,7 @@
   font-size: 0.95rem;
   line-height: 1.4;
   margin: 0.4rem 0 0;
-  color: var(--muted);
+  color: var(--subtitle);
   font-weight: 400;
 }
 .frame-content {
@@ -223,4 +222,14 @@
   flex-direction: column;
   justify-content: center;
   min-height: 0;
+}
+
+/* Frame-fill: wrap for blocks whose content fills the body height under
+   the SlideFrame title (quadrant-2x2, customer-logos). Reserves the
+   title's vertical footprint and leaves breathing room above and below
+   the content instead of letting it span edge to edge. */
+.frame-fill {
+  width: 100%;
+  height: calc(100% - 8.5rem);
+  margin-top: 4.5rem;
 }

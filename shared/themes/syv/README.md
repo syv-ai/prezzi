@@ -26,7 +26,8 @@ Semantic CSS variables defined per-preset. Reference these — never raw colors 
 |---|---|---|---|
 | `--bg` | Background of every layout | `#f4f0e6` (cream) | `#0f1115` (charcoal) |
 | `--fg` | Foreground text | `#1a1714` (ink) | `#ffffff` |
-| `--muted` | De-emphasised text, captions | `#6b6357` | `#9ca3af` (gray-400) |
+| `--subtitle` | Subtitles under a title — read as content, brighter than `--muted` | `#4d4438` | `#d1d5db` (gray-300) |
+| `--muted` | De-emphasised text, captions, row bodies | `#6b6357` | `#9ca3af` (gray-400) |
 | `--rule` | Dividers, borders | `#d6cdb8` | `#374151` (gray-700) |
 | `--accent` | Emphasis color, accent numbers | `#b95433` (terracotta) | `#0d9488` (teal-600) |
 | `--accent-soft` | Accent backgrounds (chips) | terracotta @ 12% | teal @ 15% |
@@ -43,7 +44,7 @@ Editorial CSS classes for inline use in slide markdown. Defined in `styles/primi
 
 | Class | Effect |
 |---|---|
-| `.eyebrow` | Small uppercase tagged label (0.7rem, letter-spaced) in `--muted` |
+| `.eyebrow` | Small uppercase micro-label in `--muted`. ONE eyebrow scale (0.78rem / 0.16em tracking) shared with `.chip-tag` and `.frame-eyebrow`. Combine with `.accent` for the accent variant. |
 | `.display-title` | 4.5rem display-weight heading in `--font-display`, with `--display-variation` |
 | `.section-title` | 3rem display-weight subheading |
 | `.row-title` | 1.75rem heading suitable for list rows |
@@ -56,8 +57,9 @@ Editorial CSS classes for inline use in slide markdown. Defined in `styles/primi
 | `.editorial-row` | Vertical rhythm + top-rule, for stacked list rows |
 | `.chip` (+ `.chip.is-accent`) | Pill-shaped tag for status/category labels |
 | `.section-marker` | Big tabular accent numeral / letter for section dividers |
-| `.chip-tag` | No-border accent label. Use for cover chips, section markers in prose. `.chip-tag.is-solid` for emphasised solid-pill variant. |
-| `.frame-eyebrow` | Accent micro-label sitting directly above a title inside the SlideFrame's title zone. |
+| `.chip-tag` | No-border accent label on the shared eyebrow scale. Use for cover chips, section markers in prose. `.chip-tag.is-solid` for emphasised solid-pill variant. |
+| `.frame-eyebrow` | Accent micro-label sitting directly above a title — in the SlideFrame's title zone or a block's own headline. Shared eyebrow scale. |
+| `.frame-fill` | Wrap for blocks that fill the body height under the SlideFrame title (`quadrant-2x2`, `customer-logos`). Reserves the title's footprint and leaves breathing room top and bottom. |
 | `hyphens: manual` (global) | Author-placed `&shy;` inside long compound words activates a break only when the word would otherwise overflow. |
 
 ## Brand chrome and SlideFrame
