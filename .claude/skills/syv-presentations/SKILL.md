@@ -81,6 +81,8 @@ To use a block:
 1. Ensure the deck declares the addon in headmatter: `addons: ['@syv/slidev-blocks']`. The template scaffolded by `npm run new` already does.
 2. Set `layout: <variant-name>` on the slide and supply the schema-defined frontmatter fields.
 
+**The cover goes in the headmatter, not a separate slide.** Slidev treats the headmatter block as slide 1's frontmatter — authoring the cover as its own second slide leaves a blank `default`-layout page at the front of the deck. Put `layout: cover-classic` (or `cover-centered`), `chip`, and `subtitle` directly in the headmatter; the deck-level `title` doubles as the cover title.
+
 Blocks reference semantic tokens (`--bg`, `--fg`, `--accent`, `--font-display`), so the same layout renders correctly under either preset. Don't override the tokens inline — adjust the theme if the colors are wrong globally.
 
 ## Interactive surfaces (clickable mockups, animated diagrams)

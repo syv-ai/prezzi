@@ -39,7 +39,7 @@ cells:
 
 ## Notes
 
-- Grid is 5 columns wide. Best at exactly 5 or 10 cells; other counts leave empty cells in the last row.
+- The grid picks the (cols, rows) shape that maximises square cell size for the count — any count up to 20 works. A partial last row is padded with empty placeholder cells so the frame stays intact; they draw borders but are not clickable.
 - Each cell renders the customer logo asset via `<SyvCustomerLogo name="<logo>">` when `logo` is set; otherwise it falls back to the `label` text. Useful for placeholder slides where not every customer has an approved logo file yet.
 - `--embed-filter` is applied to logo images so white-background placeholders stay legible under `night`.
 - Same `focus` semantics as `quadrant-2x2`: the matching cell is highlighted on load.
