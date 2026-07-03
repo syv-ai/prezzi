@@ -23,11 +23,17 @@ import SyvLogo from 'slidev-theme-syv/components/SyvLogo.vue'
 }
 .cover-classic-grid {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr 1fr;
   align-items: center;
   height: 100%;
   padding: 0 5rem;
   gap: 4rem;
+}
+.cover-classic-right {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .cover-classic-chip {
   margin-bottom: 1.1rem;
@@ -45,10 +51,15 @@ import SyvLogo from 'slidev-theme-syv/components/SyvLogo.vue'
 .cover-classic-sub {
   font-family: var(--font-body);
   font-size: 1rem;
-  color: var(--muted);
+  color: var(--subtitle);
 }
+/* The two brand assets have different aspect ratios (night wordmark is
+   wide, paper mark is portrait) — a fixed height renders them at very
+   different visual sizes. Box-fit instead: the logo maximises inside a
+   bounded box and object-fit keeps its aspect, so both presets read at
+   comparable scale. */
 .cover-classic-logo {
-  height: 4.5rem;
-  width: auto;
+  width: 60%;
+  height: 55%;
 }
 </style>
