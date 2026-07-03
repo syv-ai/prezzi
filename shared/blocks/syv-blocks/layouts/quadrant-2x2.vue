@@ -86,7 +86,7 @@ const active = computed<Cell | undefined>(() =>
   font-size: 0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--fg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -103,7 +103,7 @@ const active = computed<Cell | undefined>(() =>
 .quadrant-cell {
   font-family: var(--font-body);
   font-size: 0.95rem;
-  color: var(--muted);
+  color: var(--fg);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -119,7 +119,7 @@ const active = computed<Cell | undefined>(() =>
 .quadrant-cell:nth-child(4) { border-bottom: 0; }
 .quadrant-cell:nth-child(4) { border-right: 0; }
 .quadrant-cell:hover {
-  color: var(--fg);
+  background: var(--accent-soft);
 }
 .quadrant-cell.is-active {
   background: var(--accent-soft);
@@ -133,7 +133,7 @@ const active = computed<Cell | undefined>(() =>
   font-size: 0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--fg);
   text-align: center;
 }
 .quadrant-panel {
