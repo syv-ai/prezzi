@@ -5,6 +5,7 @@ defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
   image?: string
+  fit?: 'cover' | 'contain'
   caption?: string
   source?: string
   captionBg?: string
@@ -19,7 +20,13 @@ const captionStyle = computed(() => ({
 
 <template>
   <div class="slidev-layout image-full-bleed">
-    <img v-if="image" :src="image" class="image-full-bleed-img" :alt="caption || ''" />
+    <img
+      v-if="image"
+      :src="image"
+      class="image-full-bleed-img"
+      :class="{ 'is-contain': fit === 'contain' }"
+      :alt="caption || ''"
+    />
     <div v-else class="image-full-bleed-placeholder">
       No <code>image</code> supplied.
     </div>
@@ -45,6 +52,13 @@ const captionStyle = computed(() => ({
   height: 100%;
   object-fit: cover;
   display: block;
+}
+/* fit: contain — show the full image letterboxed on --bg instead of
+   cropping it to fill the slide. Leaves room above the caption bar. */
+.image-full-bleed-img.is-contain {
+  object-fit: contain;
+  height: calc(100% - 5rem);
+  padding: 2rem 2.5rem 0;
 }
 .image-full-bleed-placeholder {
   position: absolute;
