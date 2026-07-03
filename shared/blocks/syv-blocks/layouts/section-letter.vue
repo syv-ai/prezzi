@@ -46,7 +46,7 @@ defineOptions({ inheritAttrs: false })
 .section-letter-sub {
   font-family: var(--font-body);
   font-size: 1rem;
-  color: var(--muted);
+  color: var(--subtitle);
   margin-top: 1.2rem;
 }
 </style>

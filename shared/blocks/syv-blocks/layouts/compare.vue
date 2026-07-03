@@ -43,7 +43,7 @@ const count = computed(() => colCount)
         class="compare-col"
         :class="{ 'has-rule': i > 0 }"
       >
-        <div class="compare-eb" :class="{ accent: col.accent }">{{ col.eyebrow }}</div>
+        <div class="eyebrow compare-eb" :class="{ accent: col.accent }">{{ col.eyebrow }}</div>
         <h3 class="compare-title">{{ col.title }}</h3>
         <div class="compare-body" v-html="col.body" />
       </div>
@@ -76,16 +76,7 @@ const count = computed(() => colCount)
   border-left: 1px solid var(--rule);
 }
 .compare-eb {
-  font-family: var(--font-body);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 0.7rem;
-  color: var(--muted);
-  font-weight: 500;
   margin-bottom: 0.6rem;
-}
-.compare-eb.accent {
-  color: var(--accent);
 }
 .compare-title {
   font-family: var(--font-display);

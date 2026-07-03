@@ -47,7 +47,7 @@
 .cover-centered-sub {
   font-family: var(--font-body);
   font-size: 1rem;
-  color: var(--muted);
+  color: var(--subtitle);
 }
 .cover-centered-mark {
   position: absolute;
