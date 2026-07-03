@@ -59,13 +59,20 @@ const layout = computed(() => {
   return best
 })
 
-const isLastCol = (i: number) =>
-  (i + 1) % layout.value.cols === 0 || i === cells.value.length - 1
-const isLastRow = (i: number) => {
-  const total = cells.value.length
-  const lastRowStart = Math.floor((total - 1) / layout.value.cols) * layout.value.cols
-  return i >= lastRowStart
-}
+// Pad the grid to cols × rows with empty placeholder cells so a partial
+// last row still draws its full frame (borders come from the cells).
+type GridCell = Partial<Cell> & { key: string; empty?: boolean }
+const gridCells = computed<GridCell[]>(() => {
+  const total = layout.value.cols * layout.value.rows
+  const padded: GridCell[] = [...cells.value]
+  for (let i = cells.value.length; i < total; i++) {
+    padded.push({ key: `empty-${i}`, empty: true })
+  }
+  return padded
+})
+
+const isLastCol = (i: number) => (i + 1) % layout.value.cols === 0
+const isLastRow = (i: number) => i >= (layout.value.rows - 1) * layout.value.cols
 </script>
 
 <template>
@@ -74,33 +81,34 @@ const isLastRow = (i: number) => {
     :source="$frontmatter.source"
   >
     <BlockError v-if="validationError" :message="validationError" />
-    <div v-else class="logos-wrap">
+    <div v-else class="frame-fill logos-wrap">
       <div
         class="logos-grid"
         :style="{ '--cols': layout.cols, '--rows': layout.rows }"
       >
         <div
-          v-for="(cell, i) in cells"
+          v-for="(cell, i) in gridCells"
           :key="cell.key"
           class="logos-cell"
           :class="{
+            'is-empty': cell.empty,
             'is-active': cell.key === activeKey,
             'is-last-col': isLastCol(i),
             'is-last-row': isLastRow(i),
           }"
-          @click="activeKey = cell.key"
+          @click="!cell.empty && (activeKey = cell.key)"
         >
           <SyvCustomerLogo
             v-if="cell.logo"
             :name="cell.logo"
             class="logos-cell-img"
           />
-          <span v-else class="logos-cell-text">{{ cell.label }}</span>
+          <span v-else-if="!cell.empty" class="logos-cell-text">{{ cell.label }}</span>
         </div>
       </div>
       <Transition name="fade" mode="out-in">
         <div :key="active?.key" class="logos-panel">
-          <div class="logos-panel-eb">Projekt</div>
+          <div class="eyebrow accent logos-panel-eb">Projekt</div>
           <div class="logos-panel-title">{{ active?.title || active?.label }}</div>
           <div class="logos-panel-body">{{ active?.body }}</div>
         </div>
@@ -111,26 +119,27 @@ const isLastRow = (i: number) => {
 
 <style scoped>
 .logos-wrap {
-  width: 100%;
-  /* Reserve the SlideFrame title's vertical footprint (title sits absolutely
-     at the top of frame-body — same pattern as quadrant-2x2). */
-  height: calc(100% - 4rem);
-  margin-top: 4rem;
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  /* Definite row so the grid's max-height: 100% has something to resolve
+     against — an auto row would grow with the aspect-ratio box instead
+     of capping it. */
+  grid-template-rows: minmax(0, 100%);
   gap: 2.5rem;
   align-items: center;
 }
 .logos-grid {
   display: grid;
-  grid-template-columns: repeat(var(--cols), 1fr);
-  grid-template-rows: repeat(var(--rows), 1fr);
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
   /* The grid scales to the largest size that fits both axes while
-     maintaining cols/rows aspect — cells stay square automatically. */
+     maintaining cols/rows aspect — cells stay square automatically.
+     place-self keeps width/height auto (no stretch) so the aspect box
+     resolves inside BOTH max constraints instead of overflowing. */
   aspect-ratio: calc(var(--cols)) / calc(var(--rows));
   max-width: 100%;
   max-height: 100%;
-  margin: 0 auto;
+  place-self: center;
   border: 1px solid var(--rule);
 }
 .logos-cell {
@@ -145,7 +154,8 @@ const isLastRow = (i: number) => {
 }
 .logos-cell.is-last-col { border-right: 0; }
 .logos-cell.is-last-row { border-bottom: 0; }
-.logos-cell:hover { background: var(--accent-soft); }
+.logos-cell.is-empty { cursor: default; }
+.logos-cell:not(.is-empty):hover { background: var(--accent-soft); }
 .logos-cell.is-active { background: var(--accent-soft); }
 .logos-cell-img {
   max-width: 80%;
@@ -171,12 +181,6 @@ const isLastRow = (i: number) => {
   padding-left: 1rem;
 }
 .logos-panel-eb {
-  font-family: var(--font-body);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 0.7rem;
-  color: var(--accent);
-  font-weight: 500;
   margin-bottom: 0.6rem;
 }
 .logos-panel-title {

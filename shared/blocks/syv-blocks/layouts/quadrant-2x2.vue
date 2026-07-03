@@ -37,7 +37,7 @@ const active = computed<Cell | undefined>(() =>
     :source="$frontmatter.source"
   >
     <BlockError v-if="validationError" :message="validationError" />
-    <div v-else class="quadrant-wrap">
+    <div v-else class="frame-fill quadrant-wrap">
       <div class="quadrant-stage">
         <div class="quadrant-axis-y">{{ axisY }}</div>
         <div class="quadrant-grid">
@@ -53,7 +53,7 @@ const active = computed<Cell | undefined>(() =>
       </div>
       <Transition name="fade" mode="out-in">
         <div :key="active?.key" class="quadrant-panel">
-          <div class="quadrant-panel-eb">Fokus</div>
+          <div class="eyebrow accent quadrant-panel-eb">Fokus</div>
           <div class="quadrant-panel-title">{{ active?.title }}</div>
           <div class="quadrant-panel-body">{{ active?.body }}</div>
         </div>
@@ -64,12 +64,6 @@ const active = computed<Cell | undefined>(() =>
 
 <style scoped>
 .quadrant-wrap {
-  width: 100%;
-  /* Leave room for the SlideFrame title which sits absolutely at the top
-     of frame-body — the quadrant grid uses 100% of the wrap's height,
-     so we subtract the title's vertical footprint here. */
-  height: calc(100% - 4rem);
-  margin-top: 4rem;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 2.5rem;
@@ -148,12 +142,6 @@ const active = computed<Cell | undefined>(() =>
   justify-content: center;
 }
 .quadrant-panel-eb {
-  font-family: var(--font-body);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 0.7rem;
-  color: var(--accent);
-  font-weight: 500;
   margin-bottom: 0.6rem;
 }
 .quadrant-panel-title {
