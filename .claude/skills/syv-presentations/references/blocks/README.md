@@ -20,10 +20,10 @@ Per-block schemas extend this set with their own fields.
 
 ## Families
 
-- **agenda** (`agenda/index.md`) — three variants: `agenda-rows`, `agenda-numbered`, `agenda-time`.
+- **agenda** (`agenda/index.md`) — two variants: `agenda-numbered`, `agenda-time`.
 - **cover** (`cover/index.md`) — opening slide. Variants: `cover-classic`, `cover-centered`.
 - **section** (`section/index.md`) — chapter break. Variants: `section-letter`, `section-numbered`.
-- **stat** (`stat/index.md`) — slides centered on a figure. Variants: `stat-hero`, `stat-grid`, `stat-prose`.
+- **stat** (`stat/index.md`) — slides centered on a figure. Variants: `stat-grid` (1-4 stats; a single stat is the hero composition), `stat-prose`.
 - **question** (`question.md`) — single big question for workshop prompts.
 - **pull-quote** (`pull-quote.md`) — big quote with attribution.
 - **case-card** (`case-card.md`) — customer case study with prose + outcomes.

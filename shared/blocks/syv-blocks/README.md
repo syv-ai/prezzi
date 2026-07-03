@@ -13,7 +13,6 @@ All content layouts use `<SlideFrame>` from `slidev-theme-syv` for the universal
 
 ### agenda family
 
-- `agenda-rows` — agenda with accent-bullet rows, no leading numerals.
 - `agenda-numbered` — agenda with large tabular-accent index numerals (01/02/03).
 - `agenda-time` — agenda with `HH:MM` time markers in the left column.
 
@@ -31,8 +30,7 @@ All agenda variants accept an optional `columns: 1 | 2` frontmatter field for on
 
 ### stat family
 
-- `stat-hero` — one large stat with a caption below, centered.
-- `stat-grid` — 2/3/4 stats in a row; numeral size adapts to count.
+- `stat-grid` — 1-4 stats in a row; numeral size adapts to count. A single stat renders as the centered hero composition.
 - `stat-prose` — one big stat left, prose paragraph right.
 
 ### question

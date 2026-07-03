@@ -62,10 +62,10 @@ Pre-built slide layouts ship from `@syv/slidev-blocks`. The catalogue lives at `
 
 Currently shipped:
 
-- **agenda** (`references/blocks/agenda/index.md`) — three variants: `agenda-rows`, `agenda-numbered`, `agenda-time`.
+- **agenda** (`references/blocks/agenda/index.md`) — two variants: `agenda-numbered`, `agenda-time`.
 - **cover** (`references/blocks/cover/index.md`) — opening slide. Variants: `cover-classic`, `cover-centered`.
 - **section** (`references/blocks/section/index.md`) — chapter break. Variants: `section-letter`, `section-numbered`.
-- **stat** (`references/blocks/stat/index.md`) — slides centered on a figure. Variants: `stat-hero`, `stat-grid`, `stat-prose`.
+- **stat** (`references/blocks/stat/index.md`) — slides centered on a figure. Variants: `stat-grid` (1-4 stats; a single stat is the hero composition), `stat-prose`.
 - **question** (`references/blocks/question.md`) — workshop prompt or section anchor.
 - **pull-quote** (`references/blocks/pull-quote.md`) — big quote with attribution.
 - **case-card** (`references/blocks/case-card.md`) — customer case study with prose + outcomes.
@@ -168,7 +168,7 @@ Offer the search explicitly ("I'd want to check the slidev changelog for X — w
 ## Pitfalls
 
 - **`workspace:*` doesn't work.** Use `"*"` for sibling workspace deps. npm 11 errors on the workspace protocol.
-- **Limited layout set.** The theme provides: `default`, `cover`, `end`, `two-cols`, `section`. The blocks addon adds the agenda family, the cover family (`cover-classic`, `cover-centered`), the section family (`section-letter`, `section-numbered`), the stat family (`stat-hero`, `stat-grid`, `stat-prose`), `question`, `pull-quote`, `case-card`, `compare`, `numbered-steps`, `image-full-bleed`, the two interactive blocks (`quadrant-2x2`, `customer-logos`), and `miro-board`. Anything else (`fact`, `image-left`, etc.) falls back to `@slidev/theme-default` with a light background — visual clash. Add to the theme or `@syv/slidev-blocks` rather than relying on the fallback.
+- **Limited layout set.** The theme provides: `default`, `cover`, `end`, `two-cols`, `section`. The blocks addon adds the agenda family, the cover family (`cover-classic`, `cover-centered`), the section family (`section-letter`, `section-numbered`), the stat family (`stat-grid`, `stat-prose`), `question`, `pull-quote`, `case-card`, `compare`, `numbered-steps`, `image-full-bleed`, the two interactive blocks (`quadrant-2x2`, `customer-logos`), and `miro-board`. Anything else (`fact`, `image-left`, etc.) falls back to `@slidev/theme-default` with a light background — visual clash. Add to the theme or `@syv/slidev-blocks` rather than relying on the fallback.
 - **Brand assets via components, not `public/`.** `<SyvLogo />` and `<SyvCustomerLogo name="..." />`. Putting `syv-logo-light.png` in a deck's `public/` works locally but bypasses the theme contract and won't update when the brand changes.
 - **Base CSS imports are load-bearing.** See "Theme extension" above.
 - **`npm install` after scaffolding.** New workspaces aren't picked up until reinstall.
