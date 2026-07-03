@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import BlockError from '../components/BlockError.vue'
 import { validateMaxCount } from '../utils/assert-count'
+import { rowPadding } from '../utils/list-density'
 
 const props = defineProps<{
   items?: Array<{ title: string; body?: string }>
@@ -18,6 +19,7 @@ const cols = computed(() => {
   if (itemCount > 6) return 2
   return 1
 })
+const rowPad = computed(() => rowPadding(itemCount, cols.value))
 </script>
 
 <template>
@@ -28,7 +30,7 @@ const cols = computed(() => {
     :source="$frontmatter.source"
   >
     <BlockError v-if="validationError" :message="validationError" />
-    <div v-else class="agenda-rows-list" :style="{ '--cols': cols }">
+    <div v-else class="agenda-rows-list" :style="{ '--cols': cols, '--row-pad': rowPad }">
       <div
         v-for="(item, i) in $frontmatter.items"
         :key="i"
@@ -56,7 +58,7 @@ const cols = computed(() => {
   grid-template-columns: auto 1fr;
   gap: 1.1rem;
   align-items: baseline;
-  padding: 0.6rem 0;
+  padding: var(--row-pad, 0.6rem) 0;
 }
 .agenda-bullet {
   width: 1.25rem;
