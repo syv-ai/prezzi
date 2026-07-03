@@ -59,20 +59,11 @@ const layout = computed(() => {
   return best
 })
 
-// Pad the grid to cols × rows with empty placeholder cells so a partial
-// last row still draws its full frame (borders come from the cells).
-type GridCell = Partial<Cell> & { key: string; empty?: boolean }
-const gridCells = computed<GridCell[]>(() => {
-  const total = layout.value.cols * layout.value.rows
-  const padded: GridCell[] = [...cells.value]
-  for (let i = cells.value.length; i < total; i++) {
-    padded.push({ key: `empty-${i}`, empty: true })
-  }
-  return padded
-})
-
-const isLastCol = (i: number) => (i + 1) % layout.value.cols === 0
-const isLastRow = (i: number) => i >= (layout.value.rows - 1) * layout.value.cols
+// Each cell owns its right + bottom border; first row/column add top and
+// left. The outline follows the content, so a partial last row ends the
+// frame at the last real cell — trailing empty grid space draws nothing.
+const isFirstCol = (i: number) => i % layout.value.cols === 0
+const isFirstRow = (i: number) => i < layout.value.cols
 </script>
 
 <template>
@@ -87,23 +78,22 @@ const isLastRow = (i: number) => i >= (layout.value.rows - 1) * layout.value.col
         :style="{ '--cols': layout.cols, '--rows': layout.rows }"
       >
         <div
-          v-for="(cell, i) in gridCells"
+          v-for="(cell, i) in cells"
           :key="cell.key"
           class="logos-cell"
           :class="{
-            'is-empty': cell.empty,
             'is-active': cell.key === activeKey,
-            'is-last-col': isLastCol(i),
-            'is-last-row': isLastRow(i),
+            'is-first-col': isFirstCol(i),
+            'is-first-row': isFirstRow(i),
           }"
-          @click="!cell.empty && (activeKey = cell.key)"
+          @click="activeKey = cell.key"
         >
           <SyvCustomerLogo
             v-if="cell.logo"
             :name="cell.logo"
             class="logos-cell-img"
           />
-          <span v-else-if="!cell.empty" class="logos-cell-text">{{ cell.label }}</span>
+          <span v-else class="logos-cell-text">{{ cell.label }}</span>
         </div>
       </div>
       <Transition name="fade" mode="out-in">
@@ -140,7 +130,6 @@ const isLastRow = (i: number) => i >= (layout.value.rows - 1) * layout.value.col
   max-width: 100%;
   max-height: 100%;
   place-self: center;
-  border: 1px solid var(--rule);
 }
 .logos-cell {
   display: flex;
@@ -152,10 +141,9 @@ const isLastRow = (i: number) => i >= (layout.value.rows - 1) * layout.value.col
   border-bottom: 1px solid var(--rule);
   transition: background 0.25s ease;
 }
-.logos-cell.is-last-col { border-right: 0; }
-.logos-cell.is-last-row { border-bottom: 0; }
-.logos-cell.is-empty { cursor: default; }
-.logos-cell:not(.is-empty):hover { background: var(--accent-soft); }
+.logos-cell.is-first-col { border-left: 1px solid var(--rule); }
+.logos-cell.is-first-row { border-top: 1px solid var(--rule); }
+.logos-cell:hover { background: var(--accent-soft); }
 .logos-cell.is-active { background: var(--accent-soft); }
 .logos-cell-img {
   max-width: 80%;

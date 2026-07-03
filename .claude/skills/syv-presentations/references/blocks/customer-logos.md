@@ -39,7 +39,7 @@ cells:
 
 ## Notes
 
-- The grid picks the (cols, rows) shape that maximises square cell size for the count — any count up to 20 works. A partial last row is padded with empty placeholder cells so the frame stays intact; they draw borders but are not clickable.
+- The grid picks the (cols, rows) shape that maximises square cell size for the count — any count up to 20 works. On a partial last row the frame follows the content: the outline ends at the last real cell and the empty grid space draws nothing.
 - Each cell renders the customer logo asset via `<SyvCustomerLogo name="<logo>">` when `logo` is set; otherwise it falls back to the `label` text. Useful for placeholder slides where not every customer has an approved logo file yet.
 - `--embed-filter` is applied to logo images so white-background placeholders stay legible under `night`.
 - Same `focus` semantics as `quadrant-2x2`: the matching cell is highlighted on load.
