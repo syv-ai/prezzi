@@ -16,7 +16,7 @@ defineOptions({ inheritAttrs: false })
         <div class="stat-prose-num">{{ $frontmatter.value }}</div>
         <div class="stat-prose-cap">{{ $frontmatter.caption }}</div>
       </div>
-      <div class="stat-prose-body" v-html="$frontmatter.prose" />
+      <div class="body-prose" v-html="$frontmatter.prose" />
     </div>
   </SlideFrame>
 </template>
@@ -50,11 +50,5 @@ defineOptions({ inheritAttrs: false })
   margin-top: 0.8rem;
   max-width: 70%;
   color: var(--muted);
-}
-.stat-prose-body {
-  font-family: var(--font-body);
-  font-size: 1.05rem;
-  line-height: 1.55;
-  color: var(--fg);
 }
 </style>
