@@ -42,3 +42,12 @@ columns:
 - Use `accent: true` on at most one column — it's the "answer" you're guiding the audience to.
 - `body` accepts inline HTML for inline accent spans and soft hyphens (`&shy;`).
 - Eyebrows are short tags (1–2 words). For numbered sequences (Niveau 1 / 2 / 3) keep them consistent across columns.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `columns[].eyebrow` 30
+- `columns[].title` 40
+- `columns[].body` 300
+- frame fields: `title` 90 · `subtitle` 160 · `eyebrow` 60 · `source` 80

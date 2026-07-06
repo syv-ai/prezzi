@@ -29,3 +29,12 @@ role: Head of Operations, Harbour Group
 - The attribution bar (short accent rule) appears only when `attribution` is set.
 - The role line appears only when `role` is set, indented to align under the name.
 - Keep the quote under ~140 characters — longer than that and the typography starts to crowd.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `quote` 240
+- `attribution` 50
+- `role` 70
+- `source` 80

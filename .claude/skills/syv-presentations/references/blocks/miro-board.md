@@ -52,3 +52,10 @@ The iframe content renders at Slidev's canvas CSS pixels (default 1280 wide). Th
 ### Export caveats
 
 Exporting a deck with this layout to PDF or PNG captures whatever the iframe loaded at export time. If you need an immutable rendering — or you can't make the board public — take a screenshot of the board and use a `default`-layout slide with an image instead.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `title` 90
+- `source` 80

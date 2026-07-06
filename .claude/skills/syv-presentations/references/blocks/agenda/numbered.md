@@ -37,3 +37,11 @@ items:
 - Numerals are tabular-figure aligned and rendered in the accent color (`var(--accent)`).
 - 3–6 items is comfortable; beyond that consider splitting across two slides.
 - If your sequence has more semantic weight (e.g. discrete phases with their own subtitles), promote each phase to its own slide instead of forcing them into one numbered agenda.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `items[].title` 60
+- `items[].body` 150
+- frame fields: `title` 90 · `subtitle` 160 · `eyebrow` 60 · `source` 80

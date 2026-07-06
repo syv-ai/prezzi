@@ -28,3 +28,11 @@ subtitle: the client · 19. juni 2026
 - No footer is shown on cover slides.
 - Use middle-dots (`·`) for separators in the subtitle. Never em-dashes.
 - Brand spelling is `Syv.ai`.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `chip` 40
+- `title` 90
+- `subtitle` 100

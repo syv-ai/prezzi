@@ -55,3 +55,13 @@ cells:
 - `focus` initializes the active cell on load. If unset, the first cell wins. If the `focus` key doesn't match any cell, the panel is empty until the user clicks something.
 - Clicking a cell during a live presentation switches the focus — useful for walking the audience through the four quadrants in any order.
 - This is an interactive block; static PNG exports show only the initial-focus state.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `axisX` / `axisY` 40
+- `cells[].label` 40
+- `cells[].title` 60
+- `cells[].body` 300
+- frame fields: `title` 90 · `subtitle` 160 · `eyebrow` 60 · `source` 80

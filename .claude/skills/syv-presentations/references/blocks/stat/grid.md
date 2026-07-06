@@ -38,3 +38,11 @@ stats:
 - Numeral size: 8rem at 1 stat, 5rem at 2, 4rem at 3, 3.25rem at 4. The grid clamps the caption so it never bleeds past the number above.
 - Use a 4-stat grid sparingly — the captions get tight. Three is the sweet spot.
 - Quote `+30%` and `3–7%` in YAML so the parser doesn't misread them.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `stats[].value` 8
+- `stats[].caption` 120 (200 when there is a single hero stat)
+- frame fields: `title` 90 · `subtitle` 160 · `eyebrow` 60 · `source` 80

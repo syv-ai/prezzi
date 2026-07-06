@@ -32,3 +32,10 @@ source: 'Skærmbillede · 24. maj 2026'
 - Omit `caption` to show the image with nothing overlaid.
 - The caption bar defaults to the preset's background color so it blends with the rest of the deck. Override with `captionBg`/`captionText` for accent treatments (e.g. teal bar with white text under `night`).
 - No page-number footer is shown on this layout — the caption bar replaces it visually.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `caption` 200
+- `source` 80

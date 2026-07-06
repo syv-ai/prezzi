@@ -18,6 +18,12 @@ Universal frontmatter fields available on every content block:
 
 Per-block schemas extend this set with their own fields.
 
+## Content bounds
+
+Every block validates its frontmatter at render time — array counts (e.g. 2-4 `columns`) **and text lengths**. Exceeding a bound replaces the slide with a visible block-validation error banner (also `console.error`ed), so overruns can't ship silently. Text limits count visible characters: HTML tags (accent spans), soft hyphens, and entities are free.
+
+Shared bounds for the SlideFrame pass-through fields: `title` 90 · `subtitle` 160 · `eyebrow` 60 · `source` 80. Blocks that render their own headline use the same numbers where they apply (sections and covers are tighter — see each block's "Text limits" section).
+
 ## Families
 
 - **agenda** (`agenda/index.md`) — two variants: `agenda-numbered`, `agenda-time`.

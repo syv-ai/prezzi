@@ -44,3 +44,15 @@ source: 'Kilde · Region Nord Pilotrapport Q1 2026'
 - Stats max out at 3 — a larger set belongs on a `stat-grid` slide.
 - The check marks (`✓`) are layout-rendered — do not type them into the outcome strings.
 - Source goes in the footer.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `title` 90
+- `eyebrow` 60
+- `source` 80
+- `prose` 700
+- `outcomes[]` 70 each
+- `stats[].value` 8
+- `stats[].caption` 70

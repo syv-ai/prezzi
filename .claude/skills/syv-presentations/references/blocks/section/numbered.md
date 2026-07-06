@@ -29,3 +29,11 @@ subtitle: Fra opdagelse til drift.
 - The marker is in the accent color in the display typeface.
 - Visually identical to `section-letter` except for the marker format.
 - Footer is shown (logo + page number).
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `title` 90
+- `subtitle` 140
+- `source` 80

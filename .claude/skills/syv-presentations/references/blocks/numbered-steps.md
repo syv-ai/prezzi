@@ -37,3 +37,11 @@ steps:
 - Numerals are derived from the array index — don't include them in the step titles.
 - 3–5 steps is the sweet spot; more than 6 and the rows compress past readability.
 - Step titles are short imperative phrases ending in a period. Body lines are one sentence each.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `steps[].title` 70
+- `steps[].body` 180
+- frame fields: `title` 90 · `subtitle` 160 · `eyebrow` 60 · `source` 80

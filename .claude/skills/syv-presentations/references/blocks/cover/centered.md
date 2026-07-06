@@ -30,3 +30,12 @@ author: nicolai b. thomsen
 - No footer is shown on cover slides.
 - Use middle-dots (`·`) for separators. Never em-dashes.
 - Brand spelling is `Syv.ai`.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `chip` 40
+- `title` 90
+- `subtitle` 100
+- `author` 60

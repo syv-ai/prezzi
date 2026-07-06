@@ -44,3 +44,12 @@ cells:
 - `--embed-filter` is applied to logo images so white-background placeholders stay legible under `night`.
 - Same `focus` semantics as `quadrant-2x2`: the matching cell is highlighted on load.
 - Click-to-switch only works in live presentation; static exports show the initial-focus state.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `cells[].label` 40
+- `cells[].title` 60
+- `cells[].body` 300
+- frame fields: `title` 90 · `subtitle` 160 · `eyebrow` 60 · `source` 80

@@ -29,3 +29,12 @@ subtitle: Tre eksempler fra det sidste kvartal.
 - Footer is shown (logo + page number).
 - Section dividers do not use SlideFrame's title-zone; the title is part of the centered group with the marker.
 - The layout sets `inheritAttrs: false` so unhandled frontmatter keys (like `subtitle`) do not leak into SlideFrame's title-zone via Vue 3 attribute fallthrough.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `marker` 2
+- `title` 90
+- `subtitle` 140
+- `source` 80

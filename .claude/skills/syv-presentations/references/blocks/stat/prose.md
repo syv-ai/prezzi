@@ -32,3 +32,12 @@ source: 'Kilde · Syv kundeundersøgelse 2026'
 - `prose` accepts inline HTML so you can highlight a phrase with `<span class="accent">…</span>`.
 - The caption under the figure is clamped narrow (max-width 70%) so it does not bleed past the number above.
 - Source goes in the footer, not floating bottom-right.
+
+## Text limits
+
+Visible characters (HTML tags and soft hyphens don't count). Exceeding a limit renders the block-validation error banner instead of the slide.
+
+- `value` 8
+- `caption` 120
+- `prose` 1200
+- frame fields: `title` 90 · `subtitle` 160 · `eyebrow` 60 · `source` 80
