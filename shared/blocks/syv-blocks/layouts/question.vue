@@ -1,12 +1,26 @@
 <script setup lang="ts">
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateFrameText, validateMaxLength } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
+
+const props = defineProps<{
+  eyebrow?: string
+  question?: string
+  hint?: string
+}>()
+
+const validationError =
+  validateFrameText('question', props) ??
+  validateMaxLength('question', 'question', props.question, 200) ??
+  validateMaxLength('question', 'hint', props.hint, 160)
 </script>
 
 <template>
   <SlideFrame :eyebrow="$frontmatter.eyebrow">
-    <div class="question-content">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="question-content">
       <h2 class="question-text">{{ $frontmatter.question }}</h2>
       <div v-if="$frontmatter.hint" class="question-hint">{{ $frontmatter.hint }}</div>
     </div>

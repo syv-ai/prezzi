@@ -1,7 +1,25 @@
 <script setup lang="ts">
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateFrameText, validateMaxLength } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
+
+const props = defineProps<{
+  title?: string
+  subtitle?: string
+  eyebrow?: string
+  source?: string
+  value?: string
+  caption?: string
+  prose?: string
+}>()
+
+const validationError =
+  validateFrameText('stat-prose', props) ??
+  validateMaxLength('stat-prose', 'value', props.value, 8) ??
+  validateMaxLength('stat-prose', 'caption', props.caption, 120) ??
+  validateMaxLength('stat-prose', 'prose', props.prose, 1200)
 </script>
 
 <template>
@@ -11,7 +29,8 @@ defineOptions({ inheritAttrs: false })
     :eyebrow="$frontmatter.eyebrow"
     :source="$frontmatter.source"
   >
-    <div class="stat-prose-grid">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="stat-prose-grid">
       <div class="stat-prose-stat">
         <div class="stat-prose-num">{{ $frontmatter.value }}</div>
         <div class="stat-prose-cap">{{ $frontmatter.caption }}</div>

@@ -1,6 +1,6 @@
-// Defensive validators for block frontmatter arrays.
+// Defensive validators for block frontmatter (array counts and text lengths).
 // These return an error string when content exceeds (or falls short of)
-// what the layout can render, or `null` when the count is valid. Blocks
+// what the layout can render, or `null` when the content is valid. Blocks
 // use the returned string with <BlockError> to render a visible error
 // banner on the slide — visible during PNG export, in `npm run dev`, and
 // in the bundled deck. Throwing here would silently break the slide
@@ -57,5 +57,64 @@ export function validateRangeCount(
   if (actual >= min && actual <= max) return null
   return emit(
     `${blockName} requires between ${min} and ${max} \`${fieldName}\`; got ${actual}.${hint ? ' ' + hint : ''}`,
+  )
+}
+
+// Length bounds measure what the audience reads: HTML tags (accent spans),
+// soft hyphens, and entities don't count against the budget.
+function visibleLength(text: string): number {
+  return text
+    .replace(/<[^>]*>/g, '')
+    .replace(/&shy;|­/g, '')
+    .replace(/&[a-z]+;|&#\d+;/gi, 'x')
+    .length
+}
+
+function lengthHint(): string {
+  return 'Tighten the copy or split the content across slides.'
+}
+
+export function validateMaxLength(
+  blockName: string,
+  fieldName: string,
+  text: string | undefined,
+  max: number,
+  hint?: string,
+): string | null {
+  if (text == null) return null
+  const actual = visibleLength(String(text))
+  if (actual <= max) return null
+  return emit(
+    `${blockName} \`${fieldName}\` fits at most ${max} characters; got ${actual}. ${hint ?? lengthHint()}`,
+  )
+}
+
+export function validateEachMaxLength(
+  blockName: string,
+  fieldName: string,
+  texts: Array<string | undefined> | undefined,
+  max: number,
+  hint?: string,
+): string | null {
+  if (!texts) return null
+  for (let i = 0; i < texts.length; i++) {
+    const err = validateMaxLength(blockName, `${fieldName}[${i}]`, texts[i], max, hint)
+    if (err) return err
+  }
+  return null
+}
+
+// Shared bounds for the SlideFrame-owned fields most blocks pass through.
+// Blocks that render their own headline (case-card, sections, covers) call
+// validateMaxLength directly with the same numbers where they apply.
+export function validateFrameText(
+  blockName: string,
+  fm: { title?: string; subtitle?: string; eyebrow?: string; source?: string },
+): string | null {
+  return (
+    validateMaxLength(blockName, 'title', fm.title, 90) ??
+    validateMaxLength(blockName, 'subtitle', fm.subtitle, 160) ??
+    validateMaxLength(blockName, 'eyebrow', fm.eyebrow, 60) ??
+    validateMaxLength(blockName, 'source', fm.source, 80)
   )
 }

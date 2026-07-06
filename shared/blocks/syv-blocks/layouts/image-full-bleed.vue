@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import BlockError from '../components/BlockError.vue'
+import { validateMaxLength } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
@@ -12,6 +14,10 @@ const props = defineProps<{
   captionText?: string
 }>()
 
+const validationError =
+  validateMaxLength('image-full-bleed', 'caption', props.caption, 200) ??
+  validateMaxLength('image-full-bleed', 'source', props.source, 80)
+
 const captionStyle = computed(() => ({
   background: props.captionBg || 'var(--bg)',
   color: props.captionText || 'var(--fg)',
@@ -20,20 +26,23 @@ const captionStyle = computed(() => ({
 
 <template>
   <div class="slidev-layout image-full-bleed">
-    <img
-      v-if="image"
-      :src="image"
-      class="image-full-bleed-img"
-      :class="{ 'is-contain': fit === 'contain' }"
-      :alt="caption || ''"
-    />
-    <div v-else class="image-full-bleed-placeholder">
-      No <code>image</code> supplied.
-    </div>
-    <div v-if="caption" class="image-full-bleed-bar" :style="captionStyle">
-      <div class="image-full-bleed-caption">{{ caption }}</div>
-      <div v-if="source" class="image-full-bleed-source">{{ source }}</div>
-    </div>
+    <BlockError v-if="validationError" :message="validationError" />
+    <template v-else>
+      <img
+        v-if="image"
+        :src="image"
+        class="image-full-bleed-img"
+        :class="{ 'is-contain': fit === 'contain' }"
+        :alt="caption || ''"
+      />
+      <div v-else class="image-full-bleed-placeholder">
+        No <code>image</code> supplied.
+      </div>
+      <div v-if="caption" class="image-full-bleed-bar" :style="captionStyle">
+        <div class="image-full-bleed-caption">{{ caption }}</div>
+        <div v-if="source" class="image-full-bleed-source">{{ source }}</div>
+      </div>
+    </template>
   </div>
 </template>
 

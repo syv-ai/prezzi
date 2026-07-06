@@ -1,12 +1,28 @@
 <script setup lang="ts">
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateMaxLength } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
+
+const props = defineProps<{
+  marker?: string
+  title?: string
+  subtitle?: string
+  source?: string
+}>()
+
+const validationError =
+  validateMaxLength('section-letter', 'marker', props.marker, 2) ??
+  validateMaxLength('section-letter', 'title', props.title, 90) ??
+  validateMaxLength('section-letter', 'subtitle', props.subtitle, 140) ??
+  validateMaxLength('section-letter', 'source', props.source, 80)
 </script>
 
 <template>
   <SlideFrame :source="$frontmatter.source">
-    <div class="section-letter-content">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="section-letter-content">
       <div class="section-letter-marker">{{ $frontmatter.marker }}</div>
       <h1 class="section-letter-title">{{ $frontmatter.title }}</h1>
       <div v-if="$frontmatter.subtitle" class="section-letter-sub">{{ $frontmatter.subtitle }}</div>

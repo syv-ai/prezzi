@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import SyvFooter from 'slidev-theme-syv/components/SyvFooter.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateMaxLength } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
   board?: string
   source?: string
+  title?: string
 }>()
+
+const validationError =
+  validateMaxLength('miro-board', 'title', props.title, 90) ??
+  validateMaxLength('miro-board', 'source', props.source, 80)
 
 // Accepts a full Miro URL (including ?share_link_id=… share tokens) or
 // just the board ID. Normalizes to the live-embed URL while preserving
@@ -27,7 +34,8 @@ const embedSrc = computed(() => {
 
 <template>
   <div class="slidev-layout miro-board-layout">
-    <div class="miro-board-outscale">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="miro-board-outscale">
       <iframe
         v-if="embedSrc"
         :src="embedSrc"

@@ -2,26 +2,35 @@
 import { ref, computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import BlockError from '../components/BlockError.vue'
-import { validateExactCount } from '../utils/assert-count'
+import { validateEachMaxLength, validateExactCount, validateFrameText, validateMaxLength } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
 type Cell = { key: string; label: string; title: string; body: string }
 
 const props = defineProps<{
+  title?: string
+  source?: string
   axisX?: string
   axisY?: string
   focus?: string
   cells?: Cell[]
 }>()
 
-const validationError = validateExactCount(
-  'quadrant-2x2',
-  'cells',
-  props.cells?.length ?? 0,
-  4,
-  'The 2×2 matrix needs exactly four cells, ordered top-left, top-right, bottom-left, bottom-right.',
-)
+const validationError =
+  validateExactCount(
+    'quadrant-2x2',
+    'cells',
+    props.cells?.length ?? 0,
+    4,
+    'The 2×2 matrix needs exactly four cells, ordered top-left, top-right, bottom-left, bottom-right.',
+  ) ??
+  validateFrameText('quadrant-2x2', props) ??
+  validateMaxLength('quadrant-2x2', 'axisX', props.axisX, 40) ??
+  validateMaxLength('quadrant-2x2', 'axisY', props.axisY, 40) ??
+  validateEachMaxLength('quadrant-2x2', 'cells.label', props.cells?.map(c => c.label), 40) ??
+  validateEachMaxLength('quadrant-2x2', 'cells.title', props.cells?.map(c => c.title), 60) ??
+  validateEachMaxLength('quadrant-2x2', 'cells.body', props.cells?.map(c => c.body), 300)
 
 const cells = computed<Cell[]>(() => props.cells ?? [])
 const initialKey = computed(() => props.focus || cells.value[0]?.key || '')

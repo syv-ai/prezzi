@@ -2,23 +2,32 @@
 import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import BlockError from '../components/BlockError.vue'
-import { validateRangeCount } from '../utils/assert-count'
+import { validateEachMaxLength, validateFrameText, validateRangeCount } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
+  title?: string
+  subtitle?: string
+  eyebrow?: string
+  source?: string
   stats?: Array<{ value: string; caption: string }>
 }>()
 
 const statCount = props.stats?.length ?? 0
-const validationError = validateRangeCount(
-  'stat-grid',
-  'stats',
-  statCount,
-  1,
-  4,
-  'Split into multiple stat-grid slides.',
-)
+const validationError =
+  validateRangeCount(
+    'stat-grid',
+    'stats',
+    statCount,
+    1,
+    4,
+    'Split into multiple stat-grid slides.',
+  ) ??
+  validateFrameText('stat-grid', props) ??
+  validateEachMaxLength('stat-grid', 'stats.value', props.stats?.map(s => s.value), 8) ??
+  // The single-stat hero has room for a longer caption than the 2-4 grid.
+  validateEachMaxLength('stat-grid', 'stats.caption', props.stats?.map(s => s.caption), statCount === 1 ? 200 : 120)
 
 const count = computed(() => statCount)
 </script>

@@ -2,11 +2,14 @@
 import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import BlockError from '../components/BlockError.vue'
-import { validateMaxCount } from '../utils/assert-count'
+import { validateEachMaxLength, validateFrameText, validateMaxCount, validateMaxLength } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
+  title?: string
+  eyebrow?: string
+  source?: string
   prose?: string
   image?: string
   stats?: Array<{ value: string; caption?: string }>
@@ -17,7 +20,12 @@ const outcomeCount = props.outcomes?.length ?? 0
 const statCount = props.stats?.length ?? 0
 const validationError =
   validateMaxCount('case-card', 'outcomes', outcomeCount, 12) ??
-  validateMaxCount('case-card', 'stats', statCount, 3, 'Move larger stat sets to a stat-grid slide.')
+  validateMaxCount('case-card', 'stats', statCount, 3, 'Move larger stat sets to a stat-grid slide.') ??
+  validateFrameText('case-card', props) ??
+  validateMaxLength('case-card', 'prose', props.prose, 700) ??
+  validateEachMaxLength('case-card', 'outcomes', props.outcomes, 70) ??
+  validateEachMaxLength('case-card', 'stats.value', props.stats?.map(s => s.value), 8) ??
+  validateEachMaxLength('case-card', 'stats.caption', props.stats?.map(s => s.caption), 70)
 
 // Outcomes flow into a shallow full-width band: up to four columns so
 // even long lists stay two or three rows deep.

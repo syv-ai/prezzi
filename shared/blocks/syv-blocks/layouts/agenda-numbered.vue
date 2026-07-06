@@ -2,16 +2,24 @@
 import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import BlockError from '../components/BlockError.vue'
-import { validateMaxCount } from '../utils/assert-count'
+import { validateEachMaxLength, validateFrameText, validateMaxCount } from '../utils/assert-count'
 import { rowPadding } from '../utils/list-density'
 
 const props = defineProps<{
+  title?: string
+  subtitle?: string
+  eyebrow?: string
+  source?: string
   items?: Array<{ title: string; body?: string }>
   columns?: number
 }>()
 
 const itemCount = props.items?.length ?? 0
-const validationError = validateMaxCount('agenda-numbered', 'items', itemCount, 12)
+const validationError =
+  validateMaxCount('agenda-numbered', 'items', itemCount, 12) ??
+  validateFrameText('agenda-numbered', props) ??
+  validateEachMaxLength('agenda-numbered', 'items.title', props.items?.map(i => i.title), 60) ??
+  validateEachMaxLength('agenda-numbered', 'items.body', props.items?.map(i => i.body), 150)
 
 const cols = computed(() => {
   if (props.columns) return props.columns

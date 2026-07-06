@@ -1,10 +1,24 @@
 <script setup lang="ts">
 import SyvLogo from 'slidev-theme-syv/components/SyvLogo.vue'
+import BlockError from '../components/BlockError.vue'
+import { validateMaxLength } from '../utils/assert-count'
+
+const props = defineProps<{
+  chip?: string
+  title?: string
+  subtitle?: string
+}>()
+
+const validationError =
+  validateMaxLength('cover-classic', 'chip', props.chip, 40) ??
+  validateMaxLength('cover-classic', 'title', props.title, 90) ??
+  validateMaxLength('cover-classic', 'subtitle', props.subtitle, 100)
 </script>
 
 <template>
   <div class="slidev-layout cover-classic">
-    <div class="cover-classic-grid">
+    <BlockError v-if="validationError" :message="validationError" />
+    <div v-else class="cover-classic-grid">
       <div class="cover-classic-left">
         <div v-if="$frontmatter.chip" class="chip-tag cover-classic-chip">{{ $frontmatter.chip }}</div>
         <h1 class="cover-classic-title">{{ $frontmatter.title }}</h1>

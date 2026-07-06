@@ -2,11 +2,15 @@
 import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import BlockError from '../components/BlockError.vue'
-import { validateRangeCount } from '../utils/assert-count'
+import { validateEachMaxLength, validateFrameText, validateRangeCount } from '../utils/assert-count'
 
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
+  title?: string
+  subtitle?: string
+  eyebrow?: string
+  source?: string
   columns?: Array<{
     eyebrow: string
     title: string
@@ -16,14 +20,19 @@ const props = defineProps<{
 }>()
 
 const colCount = props.columns?.length ?? 0
-const validationError = validateRangeCount(
-  'compare',
-  'columns',
-  colCount,
-  2,
-  4,
-  'Reduce to 2-4 columns or split across slides.',
-)
+const validationError =
+  validateRangeCount(
+    'compare',
+    'columns',
+    colCount,
+    2,
+    4,
+    'Reduce to 2-4 columns or split across slides.',
+  ) ??
+  validateFrameText('compare', props) ??
+  validateEachMaxLength('compare', 'columns.eyebrow', props.columns?.map(c => c.eyebrow), 30) ??
+  validateEachMaxLength('compare', 'columns.title', props.columns?.map(c => c.title), 40) ??
+  validateEachMaxLength('compare', 'columns.body', props.columns?.map(c => c.body), 300)
 
 const count = computed(() => colCount)
 </script>
