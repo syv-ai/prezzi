@@ -354,18 +354,43 @@ function replaceEnumValue(value: string) {
   const line = lineAt(text, ta.selectionStart ?? 0)
   const newLine = `${currentKey.value}: ${value}`
   let out = text.slice(0, line.start) + newLine + text.slice(line.end)
-  const caret = line.start + newLine.length
+  let caret = line.start + newLine.length
   if (currentKey.value === 'layout') {
     // Switching layout scaffolds every field the new layout defines that the
     // frontmatter doesn't already have, right below the layout line. Existing
     // keys are left as-is — leftovers stay flagged so you can remove them.
     const added = scaffoldMissingFields(out, value)
     if (added) out = `${out.slice(0, caret)}\n${added}${out.slice(caret)}`
-    // …and give each existing array item the new layout's missing sub-fields
-    // (e.g. agenda-numbered → agenda-time adds `time:` to every item).
+    // …give each existing array item the new layout's missing sub-fields
+    // (e.g. agenda-numbered → agenda-time adds `time:` to every item)…
     out = addMissingItemFields(out, value)
+    // …and drop leftover fields that don't fit the new layout but are empty
+    // (nothing to lose); non-empty leftovers stay flagged for you to review.
+    out = removeEmptyDisallowed(out, value)
+    // The above may shift lines; re-anchor the caret to the layout line.
+    const m = out.match(/^layout:[^\n]*/m)
+    if (m) caret = out.indexOf(m[0]) + m[0].length
   }
   setValue(out, caret)
+}
+
+// Remove top-level frontmatter keys that are not a field on `layout`, are not
+// Slidev meta, and carry no value — so switching cleans up empty leftovers
+// while keeping any that still hold content.
+function removeEmptyDisallowed(text: string, layout: string): string {
+  const specs = blockSchema[layout]
+  const fm = specs && frontmatterRange(text)
+  if (!specs || !fm) return text
+  const drop = frontmatterEntries(text, fm[0], fm[1]).filter(
+    e => e.key !== 'layout' && !SLIDEV_META.has(e.key)
+      && !specs.some(f => f.name === e.key) && !e.hasValue,
+  )
+  if (!drop.length) return text
+  let out = text
+  for (const r of drop.map(e => keyRange(text, e.offset)).sort((a, b) => b.from - a.from)) {
+    out = out.slice(0, r.from) + out.slice(r.to)
+  }
+  return out
 }
 
 // Empty `name: ` scaffolds for the layout's fields not already present, in
