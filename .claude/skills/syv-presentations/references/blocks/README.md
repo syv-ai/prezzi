@@ -29,7 +29,7 @@ Shared bounds for the SlideFrame pass-through fields: `title` 90 · `subtitle` 1
 - **agenda** (`agenda/index.md`) — two variants: `agenda-numbered`, `agenda-time`.
 - **cover** (`cover/index.md`) — opening slide. Variants: `cover-classic`, `cover-centered`.
 - **section** (`section/index.md`) — chapter break. Variants: `section-letter`, `section-numbered`.
-- **stat** (`stat/index.md`) — slides centered on a figure. Variants: `stat-grid` (1-4 stats; a single stat is the hero composition), `stat-prose`.
+- **stat** (`stat/index.md`) — slides centered on a figure. Variants: `stat-grid` (1-8 stats; 1-4 in one row, 5-8 wrap to two rows; a single stat is the hero composition), `stat-prose`.
 - **question** (`question.md`) — single big question for workshop prompts.
 - **pull-quote** (`pull-quote.md`) — big quote with attribution.
 - **case-card** (`case-card.md`) — customer case study with prose + outcomes.

@@ -30,7 +30,7 @@ All agenda variants accept an optional `columns: 1 | 2` frontmatter field for on
 
 ### stat family
 
-- `stat-grid` — 1-4 stats in a row; numeral size adapts to count. A single stat renders as the centered hero composition.
+- `stat-grid` — 1-8 stats; 1-4 in a single row, 5-8 wrap onto two balanced rows with partial rows centered; numeral size adapts to row width. A single stat renders as the centered hero composition.
 - `stat-prose` — one big stat left, prose paragraph right.
 
 ### question
