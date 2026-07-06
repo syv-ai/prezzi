@@ -32,12 +32,25 @@ interface RosterRow {
   line?: number // buffer offset of the existing key line (present/empty/disallowed)
 }
 
-// Per-slide Slidev frontmatter keys that are valid on any layout — never flagged
-// as "not a field", so built-in meta doesn't read as an error.
+// Slidev's own frontmatter keys — both per-slide directives and deck headmatter
+// (which merges into slide 1's frontmatter) — are never flagged as "not a
+// field", so built-in config (theme, fonts, aspectRatio, …) and per-slide
+// directives don't read as errors. `image` is deliberately omitted: it is a
+// real block field we do want flagged when it is a leftover after switching.
 const SLIDEV_META = new Set([
-  'layout', 'class', 'clicks', 'clicksStart', 'transition', 'name', 'level',
-  'hide', 'hideInToc', 'routeAlias', 'disabled', 'preload', 'zoom',
-  'background', 'dragPos', 'src', 'title',
+  // per-slide directives
+  'layout', 'class', 'clicks', 'clicksStart', 'overviewClicks', 'transition',
+  'name', 'level', 'hide', 'hideInToc', 'routeAlias', 'disabled', 'preload',
+  'zoom', 'background', 'dragPos', 'src', 'title', 'glowSeed',
+  // deck headmatter / config
+  'theme', 'themeConfig', 'addons', 'titleTemplate', 'info', 'author',
+  'keywords', 'favicon', 'colorSchema', 'aspectRatio', 'canvasWidth',
+  'lineNumbers', 'drawings', 'defaults', 'download', 'exportFilename', 'export',
+  'highlighter', 'twoslash', 'monaco', 'monacoTypesSource',
+  'monacoTypesAdditionalPackages', 'monacoRunAdditionalDeps', 'fonts',
+  'selectable', 'record', 'css', 'wakeLock', 'routerMode', 'remoteAssets',
+  'contextMenu', 'overviewSnapshots', 'presenter', 'mdc', 'editor', 'seoMeta',
+  'htmlAttrs',
 ])
 
 const visible = ref(false)
