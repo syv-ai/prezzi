@@ -115,6 +115,20 @@ function lineNumberAt(text: string, pos: number): number {
   return n
 }
 
+// Walking up from an indented line, the nearest top-level (indent-0) key that
+// is an array field — the array whose items the indented line belongs to.
+function enclosingArrayField(text: string, lineStart: number, specs: FieldSpec[]): FieldSpec | undefined {
+  let pos = lineStart - 1
+  while (pos >= 0) {
+    const l = lineAt(text, pos)
+    const m = l.text.match(/^([A-Za-z0-9_]+):/) // indent-0 key
+    if (m) return specs.find(f => f.name === m[1] && f.type === 'array')
+    if (l.start === 0) break
+    pos = l.start - 1
+  }
+  return undefined
+}
+
 // Top-level frontmatter keys with their buffer offset and whether they carry a
 // value — an inline scalar, or indented children (an array/map). An empty or
 // blank/quoted-empty inline value counts as "no value" (not activated).
@@ -156,7 +170,8 @@ function recompute() {
   const specs = blockSchema[name]
 
   const line = lineAt(text, pos)
-  const km = line.text.match(/^(\s*)([A-Za-z0-9_]+):(.*)$/)
+  // Optional `- ` handles the first line of a YAML array item (`- time: …`).
+  const km = line.text.match(/^(\s*)(?:-\s*)?([A-Za-z0-9_]+):(.*)$/)
 
   let next: Mode | null = null
   fieldDisallowed.value = false
@@ -188,10 +203,21 @@ function recompute() {
       // Slidev meta keys (class, transition, …) → stay hidden.
     }
   }
+  else if (km && km[1] !== '') {
+    // Indented line: a sub-field of the nearest enclosing array field.
+    const parent = enclosingArrayField(text, line.start, specs)
+    const sub = parent?.items?.find(i => i.name === km[2])
+    if (sub) {
+      next = 'field'
+      activeField.value = sub
+      currentKey.value = km[2]
+      currentValue.value = km[3].trim().replace(/^["']|["']$/g, '')
+    }
+    // Unknown sub-field / non-array parent → stay hidden.
+  }
   else if (line.text.trim() === '') {
     next = 'list' // blank line: the field roster
   }
-  // Indented / array-item / non-key lines: hidden in v1 (top-level only).
 
   if (!next) return hide()
 
