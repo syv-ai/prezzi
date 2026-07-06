@@ -4,8 +4,8 @@
 // the caret; when it sits in a block's frontmatter it shows, at the caret:
 //   - field mode: the focused field's type / required / char-limit, and — for an
 //     enum — a clickable list of allowed values with the current one marked. The
-//     layout: line is an enum too, switching the block. A key that is not a field
-//     on the current layout (e.g. a leftover after switching) is flagged in red.
+//     layout: line is an enum too; switching scaffolds the new layout's fields
+//     and flags any leftover key that is not a field on it in red.
 //   - list mode (blank line): the block's full field roster — present fields
 //     active, absent/empty ones dimmed, required-but-missing flagged, and any
 //     frontmatter key that does not belong on the layout listed in red. Click a
@@ -262,7 +262,27 @@ function replaceEnumValue(value: string) {
   const text = ta.value
   const line = lineAt(text, ta.selectionStart ?? 0)
   const newLine = `${currentKey.value}: ${value}`
-  setValue(text.slice(0, line.start) + newLine + text.slice(line.end), line.start + newLine.length)
+  let out = text.slice(0, line.start) + newLine + text.slice(line.end)
+  const caret = line.start + newLine.length
+  if (currentKey.value === 'layout') {
+    // Switching layout scaffolds every field the new layout defines that the
+    // frontmatter doesn't already have, right below the layout line. Existing
+    // keys are left as-is — leftovers stay flagged so you can remove them.
+    const added = scaffoldMissingFields(out, value)
+    if (added) out = `${out.slice(0, caret)}\n${added}${out.slice(caret)}`
+  }
+  setValue(out, caret)
+}
+
+// Empty `name: ` scaffolds for the layout's fields not already present, in
+// schema order, joined as lines (no leading/trailing newline).
+function scaffoldMissingFields(text: string, layout: string): string {
+  const specs = blockSchema[layout]
+  if (!specs) return ''
+  const fm = frontmatterRange(text)
+  if (!fm) return ''
+  const present = new Set(frontmatterEntries(text, fm[0], fm[1]).map(e => e.key))
+  return specs.filter(s => !present.has(s.name)).map(s => `${s.name}: `).join('\n')
 }
 
 function insertFieldScaffold(name: string) {
