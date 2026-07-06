@@ -44,8 +44,9 @@ const rowPad = computed(() => rowPadding(itemCount, cols.value))
         v-for="(item, i) in $frontmatter.items"
         :key="i"
         class="agenda-time-row"
+        :class="{ 'no-time': !item.time }"
       >
-        <div class="agenda-time-cell">{{ item.time }}</div>
+        <div v-if="item.time" class="agenda-time-cell">{{ item.time }}</div>
         <div>
           <div class="row-title">{{ item.title }}</div>
           <div v-if="item.body" class="body-muted mt-2">{{ item.body }}</div>
@@ -68,6 +69,10 @@ const rowPad = computed(() => rowPadding(itemCount, cols.value))
   gap: 1.75rem;
   align-items: center;
   padding: var(--row-pad, 0.6rem) 0;
+}
+.agenda-time-row.no-time {
+  grid-template-columns: 1fr;
+  gap: 0;
 }
 .agenda-time-cell {
   font-family: var(--font-display);

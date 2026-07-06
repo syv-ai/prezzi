@@ -34,7 +34,7 @@ const validationError =
     <div v-else class="stat-prose-grid">
       <div class="stat-prose-stat">
         <div class="stat-prose-num">{{ $frontmatter.value }}</div>
-        <div class="stat-prose-cap">{{ $frontmatter.caption }}</div>
+        <div v-if="$frontmatter.caption" class="stat-prose-cap">{{ $frontmatter.caption }}</div>
       </div>
       <div class="body-prose" v-html="$frontmatter.prose" />
     </div>
