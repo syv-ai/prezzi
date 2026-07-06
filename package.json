@@ -11,7 +11,8 @@
     "dev": "npm run dev -w presentations/$npm_config_deck",
     "build": "npm run build -w presentations/$npm_config_deck",
     "export": "npm run export -w presentations/$npm_config_deck",
-    "new": "node scripts/new-deck.mjs"
+    "new": "node scripts/new-deck.mjs",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@slidev/cli": "^0.49.0",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@iconify-json/carbon": "^1.1.0",
+    "patch-package": "^8.0.1",
     "playwright-chromium": "^1.60.0"
   }
 }

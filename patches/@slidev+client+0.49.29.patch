@@ -1,0 +1,13 @@
+diff --git a/node_modules/@slidev/client/internals/SideEditor.vue b/node_modules/@slidev/client/internals/SideEditor.vue
+index f672657..838b247 100644
+--- a/node_modules/@slidev/client/internals/SideEditor.vue
++++ b/node_modules/@slidev/client/internals/SideEditor.vue
+@@ -37,7 +37,7 @@ async function save() {
+   dirty.value = false
+ 
+   let frontmatterRaw: string | undefined
+-  const contentOnly = content.value.trim().replace(/^---\n([\s\S]*?)\n---\n/, (_, f) => {
++  const contentOnly = content.value.trim().replace(/^---\n([\s\S]*?)\n---(?:\n|$)/, (_, f) => {
+     frontmatterRaw = f
+     return ''
+   })
