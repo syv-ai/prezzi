@@ -63,6 +63,7 @@ const rows = computed<Array<string | RosterRow>>(() => {
   return []
 })
 const interactive = computed(() => rows.value.length > 0)
+const disallowedCount = computed(() => fields.value.filter(f => f.status === 'disallowed').length)
 
 // ---- parsing -------------------------------------------------------------
 
@@ -153,7 +154,7 @@ function recompute() {
         // Present but not a field on this layout — flag it, don't hide.
         next = 'field'
         fieldDisallowed.value = true
-        activeField.value = { name: key, type: 'string', note: 'Remove it, or switch the layout.' }
+        activeField.value = { name: key, type: 'string', note: 'Not a field on this layout.' }
         currentKey.value = key
         currentValue.value = ''
       }
@@ -301,6 +302,66 @@ function choose(index: number) {
   else insertFieldScaffold(row.name) // truly absent field: scaffold it
 }
 
+// ---- removal --------------------------------------------------------------
+
+// The full line range of a top-level key, including any indented children (an
+// array/map value) and its trailing newline.
+function keyRange(text: string, offset: number): { from: number, to: number } {
+  const startLine = lineAt(text, offset)
+  let end = startLine.end
+  let i = end + 1
+  while (i <= text.length) {
+    const nl = text.indexOf('\n', i)
+    const lineEnd = nl === -1 ? text.length : nl
+    if (/^\s+\S/.test(text.slice(i, lineEnd))) { end = lineEnd; i = lineEnd + 1 }
+    else break
+  }
+  return { from: startLine.start, to: Math.min(end + 1, text.length) }
+}
+
+function removeKeyAt(offset: number) {
+  const ta = bound
+  if (!ta) return
+  const r = keyRange(ta.value, offset)
+  const c = ta.selectionStart ?? 0
+  // Keep the caret put: shift it left if it sat after the removed block, land
+  // it at the block start if it sat inside it.
+  const caret = c >= r.to ? c - (r.to - r.from) : c <= r.from ? c : r.from
+  setValue(ta.value.slice(0, r.from) + ta.value.slice(r.to), caret)
+}
+
+// Remove the key on the caret's line (from the disallowed-field popover).
+function removeCurrentKey() {
+  const ta = bound
+  if (!ta) return
+  removeKeyAt(lineAt(ta.value, ta.selectionStart ?? 0).start)
+}
+
+// Remove every frontmatter key that does not belong on the current layout.
+function removeAllDisallowed() {
+  const ta = bound
+  if (!ta) return
+  const text = ta.value
+  const fm = frontmatterRange(text)
+  if (!fm) return
+  const name = layoutName(text.slice(fm[0], fm[1]))
+  if (!name) return
+  const specs = blockSchema[name] ?? []
+  const disallowed = frontmatterEntries(text, fm[0], fm[1]).filter(
+    e => e.key !== 'layout' && !SLIDEV_META.has(e.key) && !specs.some(f => f.name === e.key),
+  )
+  if (!disallowed.length) return
+  const c = ta.selectionStart ?? 0
+  const ranges = disallowed.map(e => keyRange(text, e.offset)).sort((a, b) => b.from - a.from)
+  let out = text
+  let removedBeforeCaret = 0
+  for (const r of ranges) {
+    out = out.slice(0, r.from) + out.slice(r.to)
+    if (r.to <= c) removedBeforeCaret += r.to - r.from
+  }
+  setValue(out, Math.max(0, c - removedBeforeCaret))
+}
+
 // ---- events --------------------------------------------------------------
 
 function onKeydown(e: KeyboardEvent) {
@@ -406,6 +467,7 @@ onBeforeUnmount(() => {
             <span class="val">{{ opt }}</span>
           </li>
         </ul>
+        <div v-if="fieldDisallowed" class="action" @click="removeCurrentKey">✕ remove field</div>
         <div v-if="activeField.note" class="note" :class="{ bad: fieldDisallowed }">{{ activeField.note }}</div>
       </template>
 
@@ -424,12 +486,18 @@ onBeforeUnmount(() => {
             <span class="fname">{{ f.name }}</span>
             <span class="rmeta">
               <span v-if="f.type" class="ftype">{{ f.type }}</span>
-              <span v-if="f.status === 'disallowed'" class="badtag">not here</span>
+              <template v-if="f.status === 'disallowed'">
+                <span class="badtag">not here</span>
+                <button class="rm" title="Remove field" @click.stop="removeKeyAt(f.line!)">✕</button>
+              </template>
               <span v-else-if="f.status === 'missing' && f.required" class="misstag">missing</span>
               <span v-else-if="f.status === 'present' && f.required" class="freq">req</span>
             </span>
           </li>
         </ul>
+        <div v-if="disallowedCount > 0" class="action" @click="removeAllDisallowed">
+          ✕ remove {{ disallowedCount }} field{{ disallowedCount > 1 ? 's' : '' }} not on this layout
+        </div>
       </template>
     </div>
   </Teleport>
@@ -499,4 +567,22 @@ onBeforeUnmount(() => {
   color: #a6a6ad;
 }
 .note.bad { color: #f0a35e; }
+.rm {
+  border: none;
+  background: transparent;
+  color: #f16d6d;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+  padding: 0 0.15rem;
+}
+.rm:hover { color: #ff9a9a; }
+.action {
+  margin-top: 0.35rem;
+  padding: 0.2rem 0.3rem;
+  border-radius: 0.25rem;
+  color: #f16d6d;
+  cursor: pointer;
+}
+.action:hover { background: rgba(241, 109, 109, 0.14); }
 </style>
