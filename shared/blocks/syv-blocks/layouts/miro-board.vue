@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import SyvFooter from 'slidev-theme-syv/components/SyvFooter.vue'
 import BlockError from '../components/BlockError.vue'
 import { validateMaxLength } from '../utils/assert-count'
+import { fieldMax } from '../editor/schema'
 
 defineOptions({ inheritAttrs: false })
 
@@ -13,8 +14,8 @@ const props = defineProps<{
 }>()
 
 const validationError =
-  validateMaxLength('miro-board', 'title', props.title, 90) ??
-  validateMaxLength('miro-board', 'source', props.source, 80)
+  validateMaxLength('miro-board', 'title', props.title, fieldMax('miro-board', 'title')) ??
+  validateMaxLength('miro-board', 'source', props.source, fieldMax('miro-board', 'source'))
 
 // Accepts a full Miro URL (including ?share_link_id=… share tokens) or
 // just the board ID. Normalizes to the live-embed URL while preserving

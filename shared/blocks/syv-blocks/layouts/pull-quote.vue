@@ -2,6 +2,7 @@
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import BlockError from '../components/BlockError.vue'
 import { validateFrameText, validateMaxLength } from '../utils/assert-count'
+import { fieldMax } from '../editor/schema'
 
 defineOptions({ inheritAttrs: false })
 
@@ -14,9 +15,9 @@ const props = defineProps<{
 
 const validationError =
   validateFrameText('pull-quote', props) ??
-  validateMaxLength('pull-quote', 'quote', props.quote, 240) ??
-  validateMaxLength('pull-quote', 'attribution', props.attribution, 50) ??
-  validateMaxLength('pull-quote', 'role', props.role, 70)
+  validateMaxLength('pull-quote', 'quote', props.quote, fieldMax('pull-quote', 'quote')) ??
+  validateMaxLength('pull-quote', 'attribution', props.attribution, fieldMax('pull-quote', 'attribution')) ??
+  validateMaxLength('pull-quote', 'role', props.role, fieldMax('pull-quote', 'role'))
 </script>
 
 <template>

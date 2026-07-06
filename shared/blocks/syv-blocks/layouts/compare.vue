@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import BlockError from '../components/BlockError.vue'
 import { validateEachMaxLength, validateFrameText, validateRangeCount } from '../utils/assert-count'
+import { itemMax } from '../editor/schema'
 
 defineOptions({ inheritAttrs: false })
 
@@ -30,9 +31,9 @@ const validationError =
     'Reduce to 2-4 columns or split across slides.',
   ) ??
   validateFrameText('compare', props) ??
-  validateEachMaxLength('compare', 'columns.eyebrow', props.columns?.map(c => c.eyebrow), 30) ??
-  validateEachMaxLength('compare', 'columns.title', props.columns?.map(c => c.title), 40) ??
-  validateEachMaxLength('compare', 'columns.body', props.columns?.map(c => c.body), 300)
+  validateEachMaxLength('compare', 'columns.eyebrow', props.columns?.map(c => c.eyebrow), itemMax('compare', 'columns', 'eyebrow')) ??
+  validateEachMaxLength('compare', 'columns.title', props.columns?.map(c => c.title), itemMax('compare', 'columns', 'title')) ??
+  validateEachMaxLength('compare', 'columns.body', props.columns?.map(c => c.body), itemMax('compare', 'columns', 'body'))
 
 const count = computed(() => colCount)
 </script>

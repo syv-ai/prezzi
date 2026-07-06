@@ -4,6 +4,7 @@ import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import SyvCustomerLogo from 'slidev-theme-syv/components/SyvCustomerLogo.vue'
 import BlockError from '../components/BlockError.vue'
 import { validateEachMaxLength, validateFrameText, validateMaxCount } from '../utils/assert-count'
+import { itemMax } from '../editor/schema'
 
 defineOptions({ inheritAttrs: false })
 
@@ -34,9 +35,9 @@ const validationError =
     `At most ${MAX_CELLS} cells fit while keeping logos readable. Split across slides.`,
   ) ??
   validateFrameText('customer-logos', props) ??
-  validateEachMaxLength('customer-logos', 'cells.label', props.cells?.map(c => c.label), 40) ??
-  validateEachMaxLength('customer-logos', 'cells.title', props.cells?.map(c => c.title), 60) ??
-  validateEachMaxLength('customer-logos', 'cells.body', props.cells?.map(c => c.body), 300)
+  validateEachMaxLength('customer-logos', 'cells.label', props.cells?.map(c => c.label), itemMax('customer-logos', 'cells', 'label')) ??
+  validateEachMaxLength('customer-logos', 'cells.title', props.cells?.map(c => c.title), itemMax('customer-logos', 'cells', 'title')) ??
+  validateEachMaxLength('customer-logos', 'cells.body', props.cells?.map(c => c.body), itemMax('customer-logos', 'cells', 'body'))
 
 const cells = computed<Cell[]>(() => props.cells ?? [])
 const initialKey = computed(() => props.focus || cells.value[0]?.key || '')

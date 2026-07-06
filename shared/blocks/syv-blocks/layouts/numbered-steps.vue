@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import BlockError from '../components/BlockError.vue'
 import { validateEachMaxLength, validateFrameText, validateMaxCount } from '../utils/assert-count'
+import { itemMax } from '../editor/schema'
 import { rowPadding } from '../utils/list-density'
 
 defineOptions({ inheritAttrs: false })
@@ -19,8 +20,8 @@ const stepCount = props.steps?.length ?? 0
 const validationError =
   validateMaxCount('numbered-steps', 'steps', stepCount, 12) ??
   validateFrameText('numbered-steps', props) ??
-  validateEachMaxLength('numbered-steps', 'steps.title', props.steps?.map(s => s.title), 70) ??
-  validateEachMaxLength('numbered-steps', 'steps.body', props.steps?.map(s => s.body), 180)
+  validateEachMaxLength('numbered-steps', 'steps.title', props.steps?.map(s => s.title), itemMax('numbered-steps', 'steps', 'title')) ??
+  validateEachMaxLength('numbered-steps', 'steps.body', props.steps?.map(s => s.body), itemMax('numbered-steps', 'steps', 'body'))
 
 const cols = computed(() => {
   if (stepCount > 12) return 3

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import BlockError from '../components/BlockError.vue'
 import { validateMaxLength } from '../utils/assert-count'
+import { fieldMax } from '../editor/schema'
 
 defineOptions({ inheritAttrs: false })
 
@@ -15,8 +16,8 @@ const props = defineProps<{
 }>()
 
 const validationError =
-  validateMaxLength('image-full-bleed', 'caption', props.caption, 200) ??
-  validateMaxLength('image-full-bleed', 'source', props.source, 80)
+  validateMaxLength('image-full-bleed', 'caption', props.caption, fieldMax('image-full-bleed', 'caption')) ??
+  validateMaxLength('image-full-bleed', 'source', props.source, fieldMax('image-full-bleed', 'source'))
 
 const captionStyle = computed(() => ({
   background: props.captionBg || 'var(--bg)',

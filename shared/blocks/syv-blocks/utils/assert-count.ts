@@ -8,6 +8,8 @@
 // instead. We also `console.error` so the failure is visible in the
 // browser dev tools.
 
+import { fieldMax } from '../editor/schema'
+
 const PREFIX = '[@syv/slidev-blocks]'
 
 function defaultHint(): string {
@@ -78,10 +80,10 @@ export function validateMaxLength(
   blockName: string,
   fieldName: string,
   text: string | undefined,
-  max: number,
+  max: number | undefined,
   hint?: string,
 ): string | null {
-  if (text == null) return null
+  if (text == null || max == null) return null
   const actual = visibleLength(String(text))
   if (actual <= max) return null
   return emit(
@@ -93,10 +95,10 @@ export function validateEachMaxLength(
   blockName: string,
   fieldName: string,
   texts: Array<string | undefined> | undefined,
-  max: number,
+  max: number | undefined,
   hint?: string,
 ): string | null {
-  if (!texts) return null
+  if (!texts || max == null) return null
   for (let i = 0; i < texts.length; i++) {
     const err = validateMaxLength(blockName, `${fieldName}[${i}]`, texts[i], max, hint)
     if (err) return err
@@ -106,15 +108,18 @@ export function validateEachMaxLength(
 
 // Shared bounds for the SlideFrame-owned fields most blocks pass through.
 // Blocks that render their own headline (case-card, sections, covers) call
-// validateMaxLength directly with the same numbers where they apply.
+// validateMaxLength directly. Limits come from the block's schema entry, so
+// each number lives once in editor/schema.ts. A frame field absent from a
+// block's schema yields no limit (fieldMax → undefined) and is skipped — which
+// is correct, since that block doesn't render the field.
 export function validateFrameText(
   blockName: string,
   fm: { title?: string; subtitle?: string; eyebrow?: string; source?: string },
 ): string | null {
   return (
-    validateMaxLength(blockName, 'title', fm.title, 90) ??
-    validateMaxLength(blockName, 'subtitle', fm.subtitle, 160) ??
-    validateMaxLength(blockName, 'eyebrow', fm.eyebrow, 60) ??
-    validateMaxLength(blockName, 'source', fm.source, 80)
+    validateMaxLength(blockName, 'title', fm.title, fieldMax(blockName, 'title')) ??
+    validateMaxLength(blockName, 'subtitle', fm.subtitle, fieldMax(blockName, 'subtitle')) ??
+    validateMaxLength(blockName, 'eyebrow', fm.eyebrow, fieldMax(blockName, 'eyebrow')) ??
+    validateMaxLength(blockName, 'source', fm.source, fieldMax(blockName, 'source'))
   )
 }

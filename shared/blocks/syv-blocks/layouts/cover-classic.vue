@@ -2,6 +2,7 @@
 import SyvLogo from 'slidev-theme-syv/components/SyvLogo.vue'
 import BlockError from '../components/BlockError.vue'
 import { validateMaxLength } from '../utils/assert-count'
+import { fieldMax } from '../editor/schema'
 
 const props = defineProps<{
   chip?: string
@@ -10,9 +11,9 @@ const props = defineProps<{
 }>()
 
 const validationError =
-  validateMaxLength('cover-classic', 'chip', props.chip, 40) ??
-  validateMaxLength('cover-classic', 'title', props.title, 90) ??
-  validateMaxLength('cover-classic', 'subtitle', props.subtitle, 100)
+  validateMaxLength('cover-classic', 'chip', props.chip, fieldMax('cover-classic', 'chip')) ??
+  validateMaxLength('cover-classic', 'title', props.title, fieldMax('cover-classic', 'title')) ??
+  validateMaxLength('cover-classic', 'subtitle', props.subtitle, fieldMax('cover-classic', 'subtitle'))
 </script>
 
 <template>

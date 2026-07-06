@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
 import BlockError from '../components/BlockError.vue'
 import { validateEachMaxLength, validateFrameText, validateRangeCount } from '../utils/assert-count'
+import { itemMax, itemMaxAlt } from '../editor/schema'
 
 defineOptions({ inheritAttrs: false })
 
@@ -25,9 +26,9 @@ const validationError =
     'Beyond eight, split into multiple stat-grid slides.',
   ) ??
   validateFrameText('stat-grid', props) ??
-  validateEachMaxLength('stat-grid', 'stats.value', props.stats?.map(s => s.value), 8) ??
+  validateEachMaxLength('stat-grid', 'stats.value', props.stats?.map(s => s.value), itemMax('stat-grid', 'stats', 'value')) ??
   // The single-stat hero has room for a longer caption than the multi-stat grid.
-  validateEachMaxLength('stat-grid', 'stats.caption', props.stats?.map(s => s.caption), statCount === 1 ? 200 : 120)
+  validateEachMaxLength('stat-grid', 'stats.caption', props.stats?.map(s => s.caption), statCount === 1 ? itemMaxAlt('stat-grid', 'stats', 'caption') : itemMax('stat-grid', 'stats', 'caption'))
 
 const count = computed(() => statCount)
 // Columns per row. 1-4 stay a single row; 5-8 wrap to two balanced rows

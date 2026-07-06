@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import BlockError from '../components/BlockError.vue'
 import { validateMaxLength } from '../utils/assert-count'
+import { fieldMax } from '../editor/schema'
 
 const props = defineProps<{
   chip?: string
@@ -10,10 +11,10 @@ const props = defineProps<{
 }>()
 
 const validationError =
-  validateMaxLength('cover-centered', 'chip', props.chip, 40) ??
-  validateMaxLength('cover-centered', 'title', props.title, 90) ??
-  validateMaxLength('cover-centered', 'subtitle', props.subtitle, 100) ??
-  validateMaxLength('cover-centered', 'author', props.author, 60)
+  validateMaxLength('cover-centered', 'chip', props.chip, fieldMax('cover-centered', 'chip')) ??
+  validateMaxLength('cover-centered', 'title', props.title, fieldMax('cover-centered', 'title')) ??
+  validateMaxLength('cover-centered', 'subtitle', props.subtitle, fieldMax('cover-centered', 'subtitle')) ??
+  validateMaxLength('cover-centered', 'author', props.author, fieldMax('cover-centered', 'author'))
 </script>
 
 <template>
