@@ -31,7 +31,8 @@ subtitle: __TEMPLATE_SUBTITLE__
 ---
 
 ---
-layout: agenda-numbered
+layout: agenda
+numbered: true
 title: Dagens program
 items:
   - title: Hvem er vi og hvad gør vi i dag

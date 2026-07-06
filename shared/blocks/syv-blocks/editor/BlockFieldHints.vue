@@ -362,7 +362,7 @@ function replaceEnumValue(value: string) {
     const added = scaffoldMissingFields(out, value)
     if (added) out = `${out.slice(0, caret)}\n${added}${out.slice(caret)}`
     // …give each existing array item the new layout's missing sub-fields
-    // (e.g. agenda-numbered → agenda-time adds `time:` to every item)…
+    // (e.g. switching to agenda adds `marker:` to every item)…
     out = addMissingItemFields(out, value)
     // …and drop leftover fields that don't fit the new layout but are empty
     // (nothing to lose); non-empty leftovers stay flagged for you to review.
@@ -405,8 +405,8 @@ function scaffoldMissingFields(text: string, layout: string): string {
 }
 
 // For each top-level array field the new layout defines, add its missing
-// sub-fields to every existing item (e.g. `time:` when switching to
-// agenda-time). Existing sub-fields and values are left untouched; missing
+// sub-fields to every existing item (e.g. `marker:` when switching to
+// agenda). Existing sub-fields and values are left untouched; missing
 // ones are inserted (schema order) right after each item's `- ` line.
 function addMissingItemFields(text: string, layout: string): string {
   const specs = blockSchema[layout]

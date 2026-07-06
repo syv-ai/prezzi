@@ -33,34 +33,19 @@ export interface FieldSpec {
 }
 
 export const blockSchema: Record<string, FieldSpec[]> = {
-  'agenda-numbered': [
+  'agenda': [
     { name: 'title', type: 'string', max: 90 },
     { name: 'subtitle', type: 'string', max: 160 },
     { name: 'eyebrow', type: 'string', max: 60 },
     { name: 'source', type: 'string', max: 80 },
+    { name: 'numbered', type: 'boolean', note: 'Auto-number rows 01, 02, 03… (reorder-safe). Overrides per-item markers.' },
     { name: 'columns', type: 'number', note: 'Force column count; auto (5 per column, up to 3) if omitted' },
     {
       name: 'items',
       type: 'array',
       note: 'Up to 15 rows (5 per column, up to 3 columns)',
       items: [
-        { name: 'title', type: 'string', required: true, max: 60 },
-        { name: 'body', type: 'string', max: 150 },
-      ],
-    },
-  ],
-  'agenda-time': [
-    { name: 'title', type: 'string', max: 90 },
-    { name: 'subtitle', type: 'string', max: 160 },
-    { name: 'eyebrow', type: 'string', max: 60 },
-    { name: 'source', type: 'string', max: 80 },
-    { name: 'columns', type: 'number', note: 'Force column count; auto (5 per column, up to 3) if omitted' },
-    {
-      name: 'items',
-      type: 'array',
-      note: 'Up to 15 rows (5 per column, up to 3 columns)',
-      items: [
-        { name: 'time', type: 'string', required: true, max: 12 },
+        { name: 'marker', type: 'string', max: 16, note: 'Optional left label — a time (09:30), a range, a letter. Empty collapses the row full-width. Ignored when numbered.' },
         { name: 'title', type: 'string', required: true, max: 60 },
         { name: 'body', type: 'string', max: 150 },
       ],

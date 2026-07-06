@@ -45,11 +45,11 @@ addons:
 
 ## family
 
-A group of related block variants centered on a single concept (e.g. `agenda`). The catalog (in the `syv-presentations` skill) groups blocks by family; layout names in Slidev are flat with hyphens.
+A group of related block variants centered on a single concept (e.g. `cover`). The catalog (in the `syv-presentations` skill) groups blocks by family; layout names in Slidev are flat with hyphens.
 
 ## variant
 
-A single block within a family. Example: the `agenda` family ships two variants — `agenda-time`, `agenda-numbered`. Each variant is its own Slidev layout file, internally self-contained (no shared Vue components between siblings).
+A single block within a family. Example: the `cover` family ships two variants — `cover-classic`, `cover-centered`. Each variant is its own Slidev layout file, internally self-contained (no shared Vue components between siblings).
 
 ## strict parity
 

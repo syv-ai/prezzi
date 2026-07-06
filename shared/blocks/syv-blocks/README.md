@@ -11,10 +11,9 @@ All content layouts use `<SlideFrame>` from `slidev-theme-syv` for the universal
 
 ## Shipped layouts
 
-### agenda family
+### agenda
 
-- `agenda-numbered` — agenda with large tabular-accent index numerals (01/02/03).
-- `agenda-time` — agenda with `HH:MM` time markers in the left column.
+- `agenda` — one layout, three modes via the per-item `marker`: type a time (`09:30`) for a schedule, set `numbered: true` for auto `01/02/03` numerals, or omit the marker for a plain list (markerless rows collapse full-width). Markers render tabular-accent in the left column.
 
 All agenda variants accept an optional `columns: 1 | 2` frontmatter field for one- or two-column layouts.
 

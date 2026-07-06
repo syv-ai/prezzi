@@ -62,7 +62,7 @@ Pre-built slide layouts ship from `@syv/slidev-blocks`. The catalogue lives at `
 
 Currently shipped:
 
-- **agenda** (`references/blocks/agenda/index.md`) — two variants: `agenda-numbered`, `agenda-time`.
+- **agenda** (`references/blocks/agenda/index.md`) — one layout, three modes (schedule / numbered / plain) via the per-item marker and `numbered`.
 - **cover** (`references/blocks/cover/index.md`) — opening slide. Variants: `cover-classic`, `cover-centered`.
 - **section** (`references/blocks/section/index.md`) — chapter break. Variants: `section-letter`, `section-numbered`.
 - **stat** (`references/blocks/stat/index.md`) — slides centered on a figure. Variants: `stat-grid` (1-8 stats; 1-4 in one row, 5-8 wrap to two rows; a single stat is the hero composition), `stat-prose`.
