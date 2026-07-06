@@ -13,7 +13,7 @@
 // All edits go through the textarea's own `input` event, so ShikiEditor's
 // v-model and SideEditor's autosave run unchanged. Dev-server only.
 
-import { ref, computed, watch, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onBeforeUnmount, nextTick, getCurrentInstance } from 'vue'
 import { blockSchema, type FieldSpec } from './schema'
 import { getCaretPosition } from './caret'
 
@@ -56,6 +56,12 @@ const popEl = ref<HTMLElement | null>(null)
 let bound: HTMLTextAreaElement | null = null
 let blurTimer: ReturnType<typeof setTimeout> | undefined
 
+// Editor-text decorations: a stylesheet, scoped to this editor via a class on
+// the textarea's container, recolours disallowed frontmatter lines red. The
+// scope class is unique per component instance (Vue's instance uid).
+const scopeId = `syv-hints-${getCurrentInstance()?.uid ?? 0}`
+let styleEl: HTMLStyleElement | null = null
+
 // Rows the keyboard/click can act on: enum options, or the field roster.
 const rows = computed<Array<string | RosterRow>>(() => {
   if (mode.value === 'field' && activeField.value?.enum) return activeField.value.enum
@@ -86,6 +92,14 @@ function lineAt(text: string, pos: number): { start: number, end: number, text: 
   let end = text.indexOf('\n', pos)
   if (end === -1) end = text.length
   return { start, end, text: text.slice(start, end) }
+}
+
+// 1-based source line number containing `pos` — matches the Shiki editor's
+// `.line:nth-child(N)`, where the opening `---` is line 1.
+function lineNumberAt(text: string, pos: number): number {
+  let n = 1
+  for (let i = 0; i < pos && i < text.length; i++) if (text[i] === '\n') n++
+  return n
 }
 
 // Top-level frontmatter keys with their buffer offset and whether they carry a
@@ -205,6 +219,44 @@ function buildRoster(specs: FieldSpec[], entries: ReturnType<typeof frontmatterE
     roster.push({ name: e.key, type: '', status: 'disallowed', line: e.offset })
   }
   return roster
+}
+
+// ---- editor-text decorations ---------------------------------------------
+
+function ensureStyleEl() {
+  if (styleEl || typeof document === 'undefined') return
+  styleEl = document.createElement('style')
+  styleEl.setAttribute('data-syv-hints', scopeId)
+  document.head.appendChild(styleEl)
+}
+
+// Recolour every disallowed frontmatter line (a leftover key and its indented
+// children) red, in this editor only. Recomputed on content change; the rules
+// are position-based so they survive Shiki re-rendering the highlighted DOM.
+function updateDecorations() {
+  const ta = bound
+  if (!ta || !styleEl) return
+  const text = ta.value
+  const fm = frontmatterRange(text)
+  const name = fm && layoutName(text.slice(fm[0], fm[1]))
+  if (!fm || !name || !blockSchema[name]) { styleEl.textContent = ''; return }
+  const specs = blockSchema[name]
+  const disallowed = frontmatterEntries(text, fm[0], fm[1]).filter(
+    e => e.key !== 'layout' && !SLIDEV_META.has(e.key) && !specs.some(f => f.name === e.key),
+  )
+  const lineNos = new Set<number>()
+  for (const e of disallowed) {
+    const r = keyRange(text, e.offset)
+    const from = lineNumberAt(text, r.from)
+    const to = lineNumberAt(text, Math.max(r.from, r.to - 1))
+    for (let n = from; n <= to; n++) lineNos.add(n)
+  }
+  if (!lineNos.size) { styleEl.textContent = ''; return }
+  const sel = [...lineNos].flatMap(n => [
+    `.${scopeId} .line:nth-child(${n})`,
+    `.${scopeId} .line:nth-child(${n}) span`,
+  ]).join(',')
+  styleEl.textContent = `${sel}{color:#f16d6d!important}`
 }
 
 function clampHighlight() {
@@ -411,6 +463,8 @@ function onBlur() { blurTimer = setTimeout(hide, 150) }
 function onFocus() { clearTimeout(blurTimer); recompute() }
 
 function bind(ta: HTMLTextAreaElement) {
+  ta.parentElement?.classList.add(scopeId)
+  ensureStyleEl()
   ta.addEventListener('focus', onFocus)
   ta.addEventListener('blur', onBlur)
   ta.addEventListener('keyup', onCaretMove)
@@ -418,9 +472,11 @@ function bind(ta: HTMLTextAreaElement) {
   ta.addEventListener('select', onCaretMove)
   ta.addEventListener('scroll', onCaretMove)
   ta.addEventListener('keydown', onKeydown)
+  updateDecorations()
 }
 function unbind(ta: HTMLTextAreaElement | null) {
   if (!ta) return
+  ta.parentElement?.classList.remove(scopeId)
   ta.removeEventListener('focus', onFocus)
   ta.removeEventListener('blur', onBlur)
   ta.removeEventListener('keyup', onCaretMove)
@@ -436,8 +492,12 @@ watch(
   { immediate: true },
 )
 
-// External content changes (undo, autosave rewrites) reposition/refresh.
-watch(() => props.content, () => { if (visible.value) nextTick(recompute) })
+// External content changes (typing, undo, autosave rewrites, slide switches)
+// refresh both the popover and the red-line decorations.
+watch(() => props.content, () => nextTick(() => {
+  updateDecorations()
+  if (visible.value) recompute()
+}))
 
 // Keep the highlighted row in view when the list scrolls (e.g. 17 layouts).
 watch([highlight, visible], () => {
@@ -451,6 +511,8 @@ if (typeof window !== 'undefined') window.addEventListener('resize', onWindowCha
 onBeforeUnmount(() => {
   unbind(bound)
   clearTimeout(blurTimer)
+  styleEl?.remove()
+  styleEl = null
   if (typeof window !== 'undefined') window.removeEventListener('resize', onWindowChange)
 })
 </script>
