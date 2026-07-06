@@ -17,16 +17,15 @@ const props = defineProps<{
 
 const itemCount = props.items?.length ?? 0
 const validationError =
-  validateMaxCount('agenda-numbered', 'items', itemCount, 12) ??
+  validateMaxCount('agenda-numbered', 'items', itemCount, 15) ??
   validateFrameText('agenda-numbered', props) ??
   validateEachMaxLength('agenda-numbered', 'items.title', props.items?.map(i => i.title), itemMax('agenda-numbered', 'items', 'title')) ??
   validateEachMaxLength('agenda-numbered', 'items.body', props.items?.map(i => i.body), itemMax('agenda-numbered', 'items', 'body'))
 
 const cols = computed(() => {
   if (props.columns) return props.columns
-  if (itemCount > 12) return 3
-  if (itemCount > 6) return 2
-  return 1
+  // At most five items per column, up to three columns.
+  return Math.min(3, Math.ceil(itemCount / 5)) || 1
 })
 const rowPad = computed(() => rowPadding(itemCount, cols.value))
 
@@ -43,7 +42,7 @@ function pad(n: number): string {
     :source="$frontmatter.source"
   >
     <BlockError v-if="validationError" :message="validationError" />
-    <div v-else class="agenda-numbered-list" :style="{ '--cols': cols, '--row-pad': rowPad }">
+    <div v-else class="frame-fill agenda-numbered-list" :style="{ '--cols': cols, '--row-pad': rowPad }">
       <div
         v-for="(item, i) in $frontmatter.items"
         :key="i"

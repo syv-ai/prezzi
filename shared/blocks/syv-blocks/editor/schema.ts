@@ -38,11 +38,11 @@ export const blockSchema: Record<string, FieldSpec[]> = {
     { name: 'subtitle', type: 'string', max: 160 },
     { name: 'eyebrow', type: 'string', max: 60 },
     { name: 'source', type: 'string', max: 80 },
-    { name: 'columns', type: 'number', note: 'Force column count; auto by item count if omitted' },
+    { name: 'columns', type: 'number', note: 'Force column count; auto (5 per column, up to 3) if omitted' },
     {
       name: 'items',
       type: 'array',
-      note: 'Up to 12 rows',
+      note: 'Up to 15 rows (5 per column, up to 3 columns)',
       items: [
         { name: 'title', type: 'string', required: true, max: 60 },
         { name: 'body', type: 'string', max: 150 },
@@ -54,11 +54,11 @@ export const blockSchema: Record<string, FieldSpec[]> = {
     { name: 'subtitle', type: 'string', max: 160 },
     { name: 'eyebrow', type: 'string', max: 60 },
     { name: 'source', type: 'string', max: 80 },
-    { name: 'columns', type: 'number', note: 'Force column count; auto by item count if omitted' },
+    { name: 'columns', type: 'number', note: 'Force column count; auto (5 per column, up to 3) if omitted' },
     {
       name: 'items',
       type: 'array',
-      note: 'Up to 12 rows',
+      note: 'Up to 15 rows (5 per column, up to 3 columns)',
       items: [
         { name: 'time', type: 'string', required: true, max: 12 },
         { name: 'title', type: 'string', required: true, max: 60 },
