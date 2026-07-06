@@ -361,6 +361,9 @@ function replaceEnumValue(value: string) {
     // keys are left as-is — leftovers stay flagged so you can remove them.
     const added = scaffoldMissingFields(out, value)
     if (added) out = `${out.slice(0, caret)}\n${added}${out.slice(caret)}`
+    // …and give each existing array item the new layout's missing sub-fields
+    // (e.g. agenda-numbered → agenda-time adds `time:` to every item).
+    out = addMissingItemFields(out, value)
   }
   setValue(out, caret)
 }
@@ -374,6 +377,56 @@ function scaffoldMissingFields(text: string, layout: string): string {
   if (!fm) return ''
   const present = new Set(frontmatterEntries(text, fm[0], fm[1]).map(e => e.key))
   return specs.filter(s => !present.has(s.name)).map(s => `${s.name}: `).join('\n')
+}
+
+// For each top-level array field the new layout defines, add its missing
+// sub-fields to every existing item (e.g. `time:` when switching to
+// agenda-time). Existing sub-fields and values are left untouched; missing
+// ones are inserted (schema order) right after each item's `- ` line.
+function addMissingItemFields(text: string, layout: string): string {
+  const specs = blockSchema[layout]
+  const fm = specs && frontmatterRange(text)
+  if (!specs || !fm) return text
+  const arrays = new Map(specs.filter(s => s.type === 'array' && s.items?.length).map(s => [s.name, s]))
+  if (!arrays.size) return text
+
+  const before = text.slice(0, fm[0])
+  const after = text.slice(fm[1])
+  const lines = text.slice(fm[0], fm[1]).split('\n')
+  const isTopKey = (l: string) => /^[A-Za-z0-9_]+:/.test(l)
+  const out: string[] = []
+
+  let i = 0
+  while (i < lines.length) {
+    const top = lines[i].match(/^([A-Za-z0-9_]+):/)
+    const arr = top && arrays.get(top[1])
+    if (!arr) { out.push(lines[i]); i++; continue }
+
+    out.push(lines[i]) // the `field:` line
+    i++
+    while (i < lines.length && !isTopKey(lines[i])) {
+      const dash = lines[i].match(/^(\s*)-(\s*)[A-Za-z0-9_]*/)
+      if (!dash) { out.push(lines[i]); i++; continue }
+      const itemIndent = dash[1].length
+      const contIndent = ' '.repeat(dash[1].length + 1 + dash[2].length)
+      // gather this item's lines
+      const item = [lines[i]]
+      i++
+      while (i < lines.length && !isTopKey(lines[i])
+        && !(lines[i].match(/^(\s*)-\s/)?.[1].length === itemIndent)) {
+        item.push(lines[i]); i++
+      }
+      const present = new Set<string>()
+      for (const l of item) {
+        const m = l.match(/^\s*(?:-\s*)?([A-Za-z0-9_]+):/)
+        if (m) present.add(m[1])
+      }
+      out.push(item[0])
+      for (const s of arr.items!) if (!present.has(s.name)) out.push(`${contIndent}${s.name}: `)
+      for (let k = 1; k < item.length; k++) out.push(item[k])
+    }
+  }
+  return before + out.join('\n') + after
 }
 
 function insertFieldScaffold(name: string) {
