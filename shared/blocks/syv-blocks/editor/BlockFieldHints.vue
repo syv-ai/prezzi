@@ -30,6 +30,7 @@ const currentKey = ref('') // key on the caret's line (enum-replace target)
 const currentValue = ref('') // current enum value, for marking
 const highlight = ref(0)
 const navigated = ref(false) // arrow-key engaged? gates Enter-to-commit
+const popEl = ref<HTMLElement | null>(null)
 
 let bound: HTMLTextAreaElement | null = null
 let blurTimer: ReturnType<typeof setTimeout> | undefined
@@ -85,7 +86,11 @@ function recompute() {
   if (km && km[1] === '') {
     const key = km[2]
     if (key === 'layout') {
-      next = 'list'
+      // The layout line is itself an enum: switch between block layouts.
+      next = 'field'
+      activeField.value = layoutField()
+      currentKey.value = 'layout'
+      currentValue.value = km[3].trim().replace(/^["']|["']$/g, '')
     }
     else {
       const spec = specs.find(f => f.name === key)
@@ -115,7 +120,7 @@ function recompute() {
   const c = getCaretPosition(ta, pos)
   coords.value = { top: c.top + c.lineHeight + 2, left: c.left }
   if (!visible.value) {
-    highlight.value = 0
+    highlight.value = defaultHighlight()
     navigated.value = false
   }
   visible.value = true
@@ -132,6 +137,29 @@ function hide() {
   visible.value = false
   activeField.value = null
   navigated.value = false
+}
+
+// Synthetic enum whose options are every block layout, so the layout: line
+// switches the block the same way an enum field switches its value.
+function layoutField(): FieldSpec {
+  return {
+    name: 'layout',
+    type: 'enum',
+    required: true,
+    enum: Object.keys(blockSchema).sort(),
+    note: 'Switch the block layout',
+  }
+}
+
+// Open with the current enum value pre-highlighted (e.g. the active layout),
+// so it is visible and Enter keeps it.
+function defaultHighlight(): number {
+  const af = activeField.value
+  if (mode.value === 'field' && af?.enum) {
+    const i = af.enum.indexOf(currentValue.value)
+    if (i >= 0) return i
+  }
+  return 0
 }
 
 // ---- editing -------------------------------------------------------------
@@ -237,6 +265,12 @@ watch(
 // External content changes (undo, autosave rewrites) reposition/refresh.
 watch(() => props.content, () => { if (visible.value) nextTick(recompute) })
 
+// Keep the highlighted row in view when the list scrolls (e.g. 17 layouts).
+watch([highlight, visible], () => {
+  if (!visible.value) return
+  nextTick(() => popEl.value?.querySelector('.opts li.hi')?.scrollIntoView({ block: 'nearest' }))
+})
+
 const onWindowChange = () => hide()
 if (typeof window !== 'undefined') window.addEventListener('resize', onWindowChange)
 
@@ -251,6 +285,7 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div
       v-if="visible"
+      ref="popEl"
       class="syv-field-hints"
       :style="{ top: `${coords.top}px`, left: `${coords.left}px` }"
       @mousedown.prevent
