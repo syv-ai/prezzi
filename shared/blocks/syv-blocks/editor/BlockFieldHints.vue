@@ -3,9 +3,13 @@
 // the patched ShikiEditor.vue with the live textarea and its content. Watches
 // the caret; when it sits in a block's frontmatter it shows, at the caret:
 //   - field mode: the focused field's type / required / char-limit, and — for an
-//     enum — a clickable list of allowed values with the current one marked.
-//   - list mode (on the `layout:` line or a blank line): every field the block
-//     accepts, click to insert a `name: ` scaffold.
+//     enum — a clickable list of allowed values with the current one marked. The
+//     layout: line is an enum too, switching the block. A key that is not a field
+//     on the current layout (e.g. a leftover after switching) is flagged in red.
+//   - list mode (blank line): the block's full field roster — present fields
+//     active, absent/empty ones dimmed, required-but-missing flagged, and any
+//     frontmatter key that does not belong on the layout listed in red. Click a
+//     missing field to scaffold it; click any existing key to jump to it.
 // All edits go through the textarea's own `input` event, so ShikiEditor's
 // v-model and SideEditor's autosave run unchanged. Dev-server only.
 
@@ -19,13 +23,30 @@ const props = defineProps<{
 }>()
 
 type Mode = 'field' | 'list'
+type RowStatus = 'present' | 'missing' | 'disallowed'
+interface RosterRow {
+  name: string
+  type: string
+  required?: boolean
+  status: RowStatus
+  line?: number // buffer offset of the existing key line (present/empty/disallowed)
+}
+
+// Per-slide Slidev frontmatter keys that are valid on any layout — never flagged
+// as "not a field", so built-in meta doesn't read as an error.
+const SLIDEV_META = new Set([
+  'layout', 'class', 'clicks', 'clicksStart', 'transition', 'name', 'level',
+  'hide', 'hideInToc', 'routeAlias', 'disabled', 'preload', 'zoom',
+  'background', 'dragPos', 'src', 'title',
+])
 
 const visible = ref(false)
 const mode = ref<Mode>('field')
 const coords = ref({ top: 0, left: 0 })
 const block = ref('')
 const activeField = ref<FieldSpec | null>(null)
-const fields = ref<FieldSpec[]>([])
+const fieldDisallowed = ref(false) // caret on a key that is not a field here
+const fields = ref<RosterRow[]>([])
 const currentKey = ref('') // key on the caret's line (enum-replace target)
 const currentValue = ref('') // current enum value, for marking
 const highlight = ref(0)
@@ -35,8 +56,8 @@ const popEl = ref<HTMLElement | null>(null)
 let bound: HTMLTextAreaElement | null = null
 let blurTimer: ReturnType<typeof setTimeout> | undefined
 
-// Rows the keyboard/click can act on: enum options, or the field list.
-const rows = computed<Array<string | FieldSpec>>(() => {
+// Rows the keyboard/click can act on: enum options, or the field roster.
+const rows = computed<Array<string | RosterRow>>(() => {
   if (mode.value === 'field' && activeField.value?.enum) return activeField.value.enum
   if (mode.value === 'list') return fields.value
   return []
@@ -66,6 +87,33 @@ function lineAt(text: string, pos: number): { start: number, end: number, text: 
   return { start, end, text: text.slice(start, end) }
 }
 
+// Top-level frontmatter keys with their buffer offset and whether they carry a
+// value — an inline scalar, or indented children (an array/map). An empty or
+// blank/quoted-empty inline value counts as "no value" (not activated).
+function frontmatterEntries(text: string, fmStart: number, fmEnd: number) {
+  const lines = text.slice(fmStart, fmEnd).split('\n')
+  const out: Array<{ key: string, hasValue: boolean, offset: number }> = []
+  let off = fmStart
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const m = line.match(/^([A-Za-z0-9_]+):(.*)$/)
+    if (m) {
+      const inline = m[2].trim()
+      let hasValue = inline !== '' && !/^[|>]/.test(inline) && inline !== "''" && inline !== '""'
+      if (!hasValue) {
+        for (let j = i + 1; j < lines.length; j++) {
+          if (lines[j].trim() === '') continue
+          if (/^\s+\S/.test(lines[j])) hasValue = true
+          break
+        }
+      }
+      out.push({ key: m[1], hasValue, offset: off })
+    }
+    off += line.length + 1 // + the '\n'
+  }
+  return out
+}
+
 function recompute() {
   const ta = bound
   if (!ta || ta.ownerDocument.activeElement !== ta) return hide()
@@ -83,6 +131,7 @@ function recompute() {
   const km = line.text.match(/^(\s*)([A-Za-z0-9_]+):(.*)$/)
 
   let next: Mode | null = null
+  fieldDisallowed.value = false
   if (km && km[1] === '') {
     const key = km[2]
     if (key === 'layout') {
@@ -100,11 +149,19 @@ function recompute() {
         currentKey.value = key
         currentValue.value = km[3].trim().replace(/^["']|["']$/g, '')
       }
-      // Unknown top-level key: not enough to help, stay hidden.
+      else if (!SLIDEV_META.has(key)) {
+        // Present but not a field on this layout — flag it, don't hide.
+        next = 'field'
+        fieldDisallowed.value = true
+        activeField.value = { name: key, type: 'string', note: 'Remove it, or switch the layout.' }
+        currentKey.value = key
+        currentValue.value = ''
+      }
+      // Slidev meta keys (class, transition, …) → stay hidden.
     }
   }
   else if (line.text.trim() === '') {
-    next = 'list' // blank line: discover fields
+    next = 'list' // blank line: the field roster
   }
   // Indented / array-item / non-key lines: hidden in v1 (top-level only).
 
@@ -113,7 +170,7 @@ function recompute() {
   block.value = name
   mode.value = next
   if (next === 'list') {
-    fields.value = specs
+    fields.value = buildRoster(specs, frontmatterEntries(text, fm[0], fm[1]))
     activeField.value = null
   }
 
@@ -127,6 +184,28 @@ function recompute() {
   clampHighlight()
 }
 
+// The block's full field roster: every schema field (present or dimmed-missing),
+// then any frontmatter key that does not belong on this layout (disallowed).
+function buildRoster(specs: FieldSpec[], entries: ReturnType<typeof frontmatterEntries>): RosterRow[] {
+  const present = new Map(entries.map(e => [e.key, e]))
+  const roster: RosterRow[] = specs.map((spec) => {
+    const e = present.get(spec.name)
+    return {
+      name: spec.name,
+      type: spec.type,
+      required: spec.required,
+      status: e && e.hasValue ? 'present' : 'missing',
+      line: e?.offset,
+    }
+  })
+  for (const e of entries) {
+    if (e.key === 'layout' || SLIDEV_META.has(e.key)) continue
+    if (specs.some(f => f.name === e.key)) continue
+    roster.push({ name: e.key, type: '', status: 'disallowed', line: e.offset })
+  }
+  return roster
+}
+
 function clampHighlight() {
   const n = rows.value.length
   if (n === 0) { highlight.value = 0; return }
@@ -136,6 +215,7 @@ function clampHighlight() {
 function hide() {
   visible.value = false
   activeField.value = null
+  fieldDisallowed.value = false
   navigated.value = false
 }
 
@@ -195,17 +275,30 @@ function insertFieldScaffold(name: string) {
     setValue(text.slice(0, line.start) + scaffold + text.slice(line.end), line.start + scaffold.length)
   }
   else {
-    // On the `layout:` (or other) line: open a fresh line below it.
+    // Otherwise open a fresh line below the caret.
     const at = line.end
     setValue(`${text.slice(0, at)}\n${scaffold}${text.slice(at)}`, at + 1 + scaffold.length)
   }
 }
 
+// Jump the caret to an existing key line (to fill or delete it).
+function moveCaretTo(offset: number) {
+  const ta = bound
+  if (!ta) return
+  const line = lineAt(ta.value, offset)
+  const colon = line.text.indexOf(':')
+  const caret = colon >= 0 ? Math.min(line.start + colon + 2, line.end) : line.end
+  ta.focus()
+  ta.selectionStart = ta.selectionEnd = caret
+  nextTick(recompute)
+}
+
 function choose(index: number) {
   const row = rows.value[index]
   if (row == null) return
-  if (mode.value === 'field' && typeof row === 'string') replaceEnumValue(row)
-  else if (mode.value === 'list' && typeof row !== 'string') insertFieldScaffold(row.name)
+  if (typeof row === 'string') { replaceEnumValue(row); return } // enum option / layout switch
+  if (row.line != null) moveCaretTo(row.line) // existing key: jump to it
+  else insertFieldScaffold(row.name) // truly absent field: scaffold it
 }
 
 // ---- events --------------------------------------------------------------
@@ -291,15 +384,18 @@ onBeforeUnmount(() => {
       @mousedown.prevent
     >
       <template v-if="mode === 'field' && activeField">
-        <div class="hdr">
+        <div class="hdr" :class="{ bad: fieldDisallowed }">
           <span class="name">{{ activeField.name }}</span>
-          <span class="type">{{ activeField.type }}</span>
-          <span class="req" :class="{ on: activeField.required }">
-            {{ activeField.required ? 'required' : 'optional' }}
-          </span>
-          <span v-if="activeField.max != null" class="lim">≤{{ activeField.max }} chars</span>
+          <span v-if="fieldDisallowed" class="badtag">not on {{ block }}</span>
+          <template v-else>
+            <span class="type">{{ activeField.type }}</span>
+            <span class="req" :class="{ on: activeField.required }">
+              {{ activeField.required ? 'required' : 'optional' }}
+            </span>
+            <span v-if="activeField.max != null" class="lim">≤{{ activeField.max }} chars</span>
+          </template>
         </div>
-        <ul v-if="activeField.enum" class="opts">
+        <ul v-if="!fieldDisallowed && activeField.enum" class="opts">
           <li
             v-for="(opt, i) in activeField.enum"
             :key="opt"
@@ -310,7 +406,7 @@ onBeforeUnmount(() => {
             <span class="val">{{ opt }}</span>
           </li>
         </ul>
-        <div v-if="activeField.note" class="note">{{ activeField.note }}</div>
+        <div v-if="activeField.note" class="note" :class="{ bad: fieldDisallowed }">{{ activeField.note }}</div>
       </template>
 
       <template v-else-if="mode === 'list'">
@@ -322,12 +418,16 @@ onBeforeUnmount(() => {
           <li
             v-for="(f, i) in fields"
             :key="f.name"
-            :class="{ hi: i === highlight }"
+            :class="{ hi: i === highlight, missing: f.status === 'missing', gone: f.status === 'disallowed' }"
             @click="choose(i)"
           >
             <span class="fname">{{ f.name }}</span>
-            <span class="ftype">{{ f.type }}</span>
-            <span v-if="f.required" class="freq">req</span>
+            <span class="rmeta">
+              <span v-if="f.type" class="ftype">{{ f.type }}</span>
+              <span v-if="f.status === 'disallowed'" class="badtag">not here</span>
+              <span v-else-if="f.status === 'missing' && f.required" class="misstag">missing</span>
+              <span v-else-if="f.status === 'present' && f.required" class="freq">req</span>
+            </span>
           </li>
         </ul>
       </template>
@@ -360,6 +460,7 @@ onBeforeUnmount(() => {
   padding-bottom: 0.3rem;
 }
 .hdr .name { font-weight: 600; color: #fff; }
+.hdr.bad .name { color: #f16d6d; }
 .hdr .type { color: #8ab4f8; }
 .hdr .req { color: #8a8a92; }
 .hdr .req.on { color: #f0a35e; }
@@ -382,12 +483,20 @@ onBeforeUnmount(() => {
 .opts .dot { width: 0.7rem; color: #7fbf7f; }
 .opts .cur .val { color: #fff; }
 .opts .fname { color: #e7e7ea; }
-.opts .ftype { color: #8ab4f8; margin-left: auto; }
+.opts .rmeta { margin-left: auto; display: flex; align-items: baseline; gap: 0.4rem; }
+.opts .ftype { color: #8ab4f8; }
 .opts .freq { color: #f0a35e; }
+/* Absent/empty fields read as inactive; disallowed keys read as an error. */
+.opts li.missing .fname,
+.opts li.missing .ftype { opacity: 0.45; }
+.opts li.gone .fname { color: #f16d6d; }
+.badtag { color: #f16d6d; }
+.misstag { color: #f0a35e; }
 .note {
   margin-top: 0.3rem;
   padding-top: 0.3rem;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   color: #a6a6ad;
 }
+.note.bad { color: #f0a35e; }
 </style>
