@@ -1,3 +1,23 @@
+diff --git a/node_modules/@slidev/client/internals/ShikiEditor.vue b/node_modules/@slidev/client/internals/ShikiEditor.vue
+index 808af84..12bbc85 100644
+--- a/node_modules/@slidev/client/internals/ShikiEditor.vue
++++ b/node_modules/@slidev/client/internals/ShikiEditor.vue
+@@ -1,6 +1,7 @@
+ <script setup lang="ts">
+ import { ref, shallowRef } from 'vue'
+ import { getHighlighter } from '#slidev/shiki'
++import BlockFieldHints from '@syv/slidev-blocks/editor/BlockFieldHints.vue'
+ 
+ const props = defineProps<{
+   placeholder?: string
+@@ -21,6 +22,7 @@ getHighlighter().then(h => highlight.value = h)
+         ref="textareaEl" v-model="content" :placeholder="props.placeholder"
+         class="absolute inset-0 resize-none text-transparent bg-transparent focus:outline-none caret-black dark:caret-white overflow-y-hidden"
+       />
++      <BlockFieldHints :textarea="textareaEl" :content="content" />
+     </div>
+   </div>
+ </template>
 diff --git a/node_modules/@slidev/client/internals/SideEditor.vue b/node_modules/@slidev/client/internals/SideEditor.vue
 index f672657..838b247 100644
 --- a/node_modules/@slidev/client/internals/SideEditor.vue
