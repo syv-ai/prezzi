@@ -304,6 +304,9 @@ importers:
       '@slidev/cli':
         specifier: ^52.16.0
         version: link:../slidev
+      slidev-theme-syv:
+        specifier: workspace:*
+        version: link:../theme-syv
       vue:
         specifier: ^3.4.0
         version: 3.5.39(typescript@6.0.3)

@@ -14,6 +14,23 @@ export const templateConfigs: VirtualModuleTemplate = {
     if (isString(config.info))
       config.info = sharedMd.render(config.info)
 
-    return `export default ${JSON.stringify(config)}`
+    return [
+      'import { reactive } from "vue"',
+      `export const configData = ${JSON.stringify(config)}`,
+      'let configs',
+      'if (import.meta.hot) {',
+      '  const firstLoad = !import.meta.hot.data.configs',
+      '  import.meta.hot.data.configs ??= reactive(configData)',
+      '  configs = import.meta.hot.data.configs',
+      '  import.meta.hot.accept(({ configData: update }) => {',
+      '    if (firstLoad || !update) return',
+      '    Object.keys(configs).forEach((key) => { if (!(key in update)) delete configs[key] })',
+      '    Object.assign(configs, update)',
+      '  })',
+      '} else {',
+      '  configs = configData',
+      '}',
+      'export default configs',
+    ].join('\n')
   },
 }

@@ -9,6 +9,9 @@
     "./editor/BlockFieldHints.vue": "./editor/BlockFieldHints.vue",
     "./*": "./*"
   },
+  "dependencies": {
+    "slidev-theme-syv": "workspace:*"
+  },
   "peerDependencies": {
     "@slidev/cli": "^52.16.0",
     "vue": "^3.4.0"
