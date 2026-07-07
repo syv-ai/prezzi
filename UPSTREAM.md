@@ -6,6 +6,11 @@ These packages are vendored from https://github.com/slidevjs/slidev
 - **Commit:** a1609ffa877a4df90ad1bf34006a85f8281097ef
 - **Vendored:** 2026-07-07
 - **Packages:** packages/{slidev,client,parser,types} (@slidev/cli, client, parser, types)
+- **Root build config (also vendored):** tsconfig.json, tsdown.config.ts — the engine
+  packages extend these via `../../` refs; without them tsdown/tsc can't resolve the
+  shared base config.
+- **Vendored pnpm patch:** patches/@hedgedoc__markdown-it-plugins@2.1.4.patch (referenced
+  from pnpm-workspace.yaml `patchedDependencies`) — upstream's markdown-it token.mjs fix.
 
 To sync a newer upstream: fetch the new tag, and three-way merge the four
 package dirs against this base. Our packages (packages/theme-syv, packages/blocks)

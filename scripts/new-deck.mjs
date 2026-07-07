@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Usage: npm run new -- <slug> "<title>" [<subtitle>] --preset=paper|night
-// Example: npm run new -- 12-06-2026-c25-summit "AI i C25" "C25 Summit" --preset=paper
+// Usage: pnpm new -- <slug> "<title>" [<subtitle>] --preset=paper|night
+// Example: pnpm new -- 12-06-2026-c25-summit "AI i C25" "C25 Summit" --preset=paper
 
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
@@ -25,7 +25,7 @@ const [slug, title, subtitle] = positional
 const preset = flags.preset
 
 function usage() {
-  console.error('Usage: npm run new -- <slug> "<title>" [<subtitle>] --preset=paper|night')
+  console.error('Usage: pnpm new -- <slug> "<title>" [<subtitle>] --preset=paper|night')
   console.error('Slug format: DD-MM-YYYY-<short-name>, e.g. 12-06-2026-c25-summit')
   process.exit(1)
 }
@@ -77,5 +77,5 @@ for (const file of filesToTouch) {
 
 console.log(`Created presentations/${slug} (preset: ${preset})`)
 console.log(`Next:`)
-console.log(`  npm install`)
-console.log(`  npm run dev --deck=${slug}`)
+console.log(`  pnpm install`)
+console.log(`  DECK=${slug} pnpm dev`)
