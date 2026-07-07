@@ -1,0 +1,16 @@
+# Vendored Slidev
+
+These packages are vendored from https://github.com/slidevjs/slidev
+
+- **Tag:** v52.16.0
+- **Commit:** a1609ffa877a4df90ad1bf34006a85f8281097ef
+- **Vendored:** 2026-07-07
+- **Packages:** packages/{slidev,client,parser,types} (@slidev/cli, client, parser, types)
+
+To sync a newer upstream: fetch the new tag, and three-way merge the four
+package dirs against this base. Our packages (packages/theme-syv, packages/blocks)
+have distinct names and are never touched by an upstream sync.
+
+Local edits on top of pristine upstream (keep this list current):
+- packages/client/internals/ShikiEditor.vue — mounts @syv/slidev-blocks BlockFieldHints
+- packages/slidev/node/virtual/configs.ts — reactive/HMR config virtual module
