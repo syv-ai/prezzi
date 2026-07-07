@@ -8,7 +8,10 @@
     "export": "slidev export slides.md"
   },
   "dependencies": {
-    "slidev-theme-syv": "*",
-    "@syv/slidev-blocks": "*"
+    "slidev-theme-syv": "workspace:*",
+    "@syv/slidev-blocks": "workspace:*"
+  },
+  "devDependencies": {
+    "@slidev/cli": "workspace:*"
   }
 }

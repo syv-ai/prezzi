@@ -2,26 +2,20 @@
   "name": "syv-slidev",
   "private": true,
   "type": "module",
-  "workspaces": [
-    "shared/themes/*",
-    "shared/blocks/*",
-    "presentations/[!_]*"
-  ],
-  "scripts": {
-    "dev": "npm run dev -w presentations/$npm_config_deck",
-    "build": "npm run build -w presentations/$npm_config_deck",
-    "export": "npm run export -w presentations/$npm_config_deck",
-    "new": "node scripts/new-deck.mjs",
-    "postinstall": "patch-package"
+  "packageManager": "pnpm@11.5.1",
+  "engines": {
+    "node": ">=20.12.0"
   },
-  "dependencies": {
-    "@slidev/cli": "^0.49.0",
-    "@slidev/theme-default": "latest",
-    "vue": "^3.4.0"
+  "scripts": {
+    "dev": "pnpm --filter @syv-slidev/$DECK dev",
+    "build": "pnpm --filter @syv-slidev/$DECK build",
+    "export": "pnpm --filter @syv-slidev/$DECK export",
+    "new": "node scripts/new-deck.mjs",
+    "engine:build": "pnpm --filter \"./packages/*\" build"
   },
   "devDependencies": {
     "@iconify-json/carbon": "^1.1.0",
-    "patch-package": "^8.0.1",
+    "@slidev/theme-default": "0.25.0",
     "playwright-chromium": "^1.60.0"
   }
 }
