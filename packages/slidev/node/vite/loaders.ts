@@ -113,6 +113,13 @@ export function createSlidesLoader(
           if (body.frontmatter) {
             updateFrontmatterPatch(slide.source, body.frontmatter)
             Object.assign(slide.frontmatter, body.frontmatter)
+            // The in-place mutation above makes the post-save handleHotUpdate see
+            // no frontmatter diff, so it would skip this slide and never reload
+            // its frontmatter virtual module — the canvas would stay stale for
+            // frontmatter-only patches (e.g. a boolean toggle). Flag it here so
+            // the module is reloaded and $frontmatter repaints live, mirroring the
+            // content-change handling above.
+            hmrSlidesIndexes.add(idx)
           }
 
           parser.prettifySlide(slide.source)

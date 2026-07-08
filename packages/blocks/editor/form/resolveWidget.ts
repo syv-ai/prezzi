@@ -2,11 +2,15 @@ import type { Component } from 'vue'
 import type { FieldSpec } from '../schema'
 import TextWidget from './widgets/TextWidget.vue'
 import TextareaWidget from './widgets/TextareaWidget.vue'
+import NumberWidget from './widgets/NumberWidget.vue'
+import BooleanWidget from './widgets/BooleanWidget.vue'
 
 const TEXTAREA_THRESHOLD = 120
 
 export function resolveWidget(spec: FieldSpec): Component {
   switch (spec.type) {
+    case 'number': return NumberWidget
+    case 'boolean': return BooleanWidget
     case 'string':
     default:
       return (spec.max ?? 0) > TEXTAREA_THRESHOLD ? TextareaWidget : TextWidget
