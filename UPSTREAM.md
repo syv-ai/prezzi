@@ -18,4 +18,5 @@ have distinct names and are never touched by an upstream sync.
 
 Local edits on top of pristine upstream (keep this list current):
 - packages/client/internals/ShikiEditor.vue — mounts @syv/slidev-blocks BlockFieldHints
+- packages/client/internals/SideEditor.vue — schema-driven widget form (@syv/slidev-blocks BlockForm) for block slides, with a widgets/code toggle and a frontmatter-patch save
 - packages/slidev/node/virtual/configs.ts — reactive/HMR config virtual module

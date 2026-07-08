@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { throttledWatch, useEventListener } from '@vueuse/core'
+import { throttledWatch, useDebounceFn, useEventListener } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
+import { blockSchema } from '@syv/slidev-blocks/editor'
+import BlockForm from '@syv/slidev-blocks/editor/form/BlockForm.vue'
 import { useNav } from '../composables/useNav'
 import { useDynamicSlideInfo } from '../composables/useSlideInfo'
 import { parseSideEditorContent } from '../logic/sideEditor'
@@ -20,6 +22,25 @@ const note = ref('')
 const dirty = ref(false)
 
 const { info, update } = useDynamicSlideInfo(currentSlideNo)
+
+const surface = ref<'widgets' | 'code'>('widgets')
+const schemaFields = computed(() => {
+  const layout = info.value?.frontmatter?.layout as string | undefined
+  return layout ? blockSchema[layout] : undefined
+})
+const useWidgets = computed(() => tab.value === 'content' && surface.value === 'widgets' && !!schemaFields.value)
+
+let pendingPatch: Record<string, any> = {}
+const flushPatch = useDebounceFn(async () => {
+  const patch = pendingPatch
+  pendingPatch = {}
+  if (Object.keys(patch).length)
+    await update({ frontmatter: patch })
+}, 400)
+function onFieldChange(key: string, value: any) {
+  pendingPatch[key] = value
+  flushPatch()
+}
 
 watch(
   info,
@@ -168,8 +189,15 @@ throttledWatch(
         <div class="i-carbon:close" />
       </IconButton>
     </div>
-    <div class="relative overflow-hidden rounded" style="background-color: var(--slidev-code-background)">
-      <ShikiEditor v-show="tab === 'content'" v-model="contentRef" placeholder="Create slide content..." />
+    <div class="relative overflow-hidden rounded flex flex-col" style="background-color: var(--slidev-code-background)">
+      <div v-if="tab === 'content' && schemaFields" class="syvw-toolbar p-2 pb-0">
+        <button :class="{ on: surface === 'widgets' }" @click="surface = 'widgets'">⊞ widgets</button>
+        <button :class="{ on: surface === 'code' }" @click="surface = 'code'">&lt;/&gt; code</button>
+      </div>
+      <div v-if="useWidgets" class="overflow-y-auto p-2">
+        <BlockForm :fields="schemaFields!" :model-value="info!.frontmatter" @change="onFieldChange" />
+      </div>
+      <ShikiEditor v-show="tab === 'content' && !useWidgets" v-model="contentRef" placeholder="Create slide content..." />
       <ShikiEditor v-show="tab === 'note'" v-model="noteRef" placeholder="Write some notes..." />
     </div>
   </div>
