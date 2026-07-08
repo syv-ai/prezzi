@@ -190,16 +190,21 @@ throttledWatch(
         <div class="i-carbon:close" />
       </IconButton>
     </div>
-    <div class="relative overflow-hidden rounded flex flex-col" style="background-color: var(--slidev-code-background)">
+    <div class="overflow-hidden rounded flex flex-col" style="background-color: var(--slidev-code-background)">
       <div v-if="tab === 'content' && schemaFields" class="syvw-toolbar p-2 pb-0">
         <button :class="{ on: surface === 'widgets' }" @click="surface = 'widgets'">⊞ widgets</button>
         <button :class="{ on: surface === 'code' }" @click="surface = 'code'">&lt;/&gt; code</button>
       </div>
-      <div v-if="useWidgets" class="overflow-y-auto p-2">
+      <div v-if="useWidgets" class="flex-1 overflow-y-auto p-2">
         <BlockForm :fields="schemaFields!" :model-value="info!.frontmatter" :layouts="layoutNames" @change="onFieldChange" />
       </div>
-      <ShikiEditor v-show="tab === 'content' && !useWidgets" v-model="contentRef" placeholder="Create slide content..." />
-      <ShikiEditor v-show="tab === 'note'" v-model="noteRef" placeholder="Write some notes..." />
+      <!-- The ShikiEditors position absolute inset-0, so they get their own
+           relative wrapper below the toolbar; otherwise they overlay the toolbar
+           and swallow its clicks (can't return to widgets from code). -->
+      <div v-show="!useWidgets" class="relative flex-1 overflow-hidden">
+        <ShikiEditor v-show="tab === 'content'" v-model="contentRef" placeholder="Create slide content..." />
+        <ShikiEditor v-show="tab === 'note'" v-model="noteRef" placeholder="Write some notes..." />
+      </div>
     </div>
   </div>
 </template>
