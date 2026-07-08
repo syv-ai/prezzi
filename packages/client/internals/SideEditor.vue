@@ -24,6 +24,7 @@ const dirty = ref(false)
 const { info, update } = useDynamicSlideInfo(currentSlideNo)
 
 const surface = ref<'widgets' | 'code'>('widgets')
+const layoutNames = Object.keys(blockSchema)
 const schemaFields = computed(() => {
   const layout = info.value?.frontmatter?.layout as string | undefined
   return layout ? blockSchema[layout] : undefined
@@ -195,7 +196,7 @@ throttledWatch(
         <button :class="{ on: surface === 'code' }" @click="surface = 'code'">&lt;/&gt; code</button>
       </div>
       <div v-if="useWidgets" class="overflow-y-auto p-2">
-        <BlockForm :fields="schemaFields!" :model-value="info!.frontmatter" @change="onFieldChange" />
+        <BlockForm :fields="schemaFields!" :model-value="info!.frontmatter" :layouts="layoutNames" @change="onFieldChange" />
       </div>
       <ShikiEditor v-show="tab === 'content' && !useWidgets" v-model="contentRef" placeholder="Create slide content..." />
       <ShikiEditor v-show="tab === 'note'" v-model="noteRef" placeholder="Write some notes..." />
