@@ -38,8 +38,24 @@ const flushPatch = useDebounceFn(async () => {
   if (Object.keys(patch).length)
     await update({ frontmatter: patch })
 }, 400)
+function blankFor(type: string) {
+  if (type === 'array') return []
+  if (type === 'boolean') return false
+  if (type === 'number') return null
+  return ''
+}
 function onFieldChange(key: string, value: any) {
   pendingPatch[key] = value
+  // When switching layout, scaffold the new layout's missing top-level fields
+  // (empty) so the widget form immediately shows the right inputs.
+  if (key === 'layout') {
+    const fields = blockSchema[value] ?? []
+    const current = info.value?.frontmatter ?? {}
+    for (const f of fields) {
+      if (!(f.name in current) && !(f.name in pendingPatch))
+        pendingPatch[f.name] = blankFor(f.type)
+    }
+  }
   flushPatch()
 }
 
