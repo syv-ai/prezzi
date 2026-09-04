@@ -27,6 +27,10 @@ All agenda variants accept an optional `columns: 1 | 2` frontmatter field for on
 - `section-letter` — chapter break with a single letter or supplied marker.
 - `section-numbered` — chapter break with a numeric `index` auto-zero-padded to two digits.
 
+### exercise
+
+- `exercise` — a hands-on workshop task: numbered steps left, optional "what to watch for" rail right, chip beside the eyebrow. Deliberately has no timebox field — timings drift between runs; keep them on the agenda slide or say them out loud.
+
 ### stat family
 
 - `stat-grid` — 1-8 stats; 1-4 in a single row, 5-8 wrap onto two balanced rows with partial rows centered; numeral size adapts to row width. A single stat renders as the centered hero composition.

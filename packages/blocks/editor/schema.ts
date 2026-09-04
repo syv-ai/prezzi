@@ -129,6 +129,32 @@ export const blockSchema: Record<string, FieldSpec[]> = {
     { name: 'title', type: 'string', max: 90 },
     { name: 'source', type: 'string', max: 80 },
   ],
+  exercise: [
+    { name: 'title', type: 'string', max: 90, note: 'The task, as an instruction' },
+    { name: 'subtitle', type: 'string', max: 160, note: 'One line on why the exercise exists' },
+    { name: 'eyebrow', type: 'string', max: 60, note: 'The concept being practised — skill name, technique' },
+    { name: 'source', type: 'string', max: 80 },
+    { name: 'label', type: 'string', max: 16, note: "Chip beside the eyebrow, e.g. 'Øvelse 1'" },
+    { name: 'notesTitle', type: 'string', max: 60, note: 'Heading for the right-hand rail' },
+    {
+      name: 'steps',
+      type: 'array',
+      note: 'Up to 6 numbered steps; body accepts inline HTML',
+      items: [
+        { name: 'title', type: 'string', required: true, max: 70 },
+        { name: 'body', type: 'string', max: 160 },
+      ],
+    },
+    {
+      name: 'notes',
+      type: 'array',
+      note: 'Up to 4 what-to-watch-for notes; omit to let steps run full width',
+      items: [
+        { name: 'title', type: 'string', required: true, max: 60 },
+        { name: 'body', type: 'string', max: 160 },
+      ],
+    },
+  ],
   'numbered-steps': [
     { name: 'title', type: 'string', max: 90 },
     { name: 'subtitle', type: 'string', max: 160 },
