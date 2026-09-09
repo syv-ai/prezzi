@@ -11,12 +11,13 @@ and organizes each deck as a workspace.
 - Install dependencies with `pnpm install` (required after scaffolding a deck).
 - Select a deck with the `$DECK` environment variable. The root `dev`, `build`, and
   `export` scripts run `pnpm --filter @syv-slidev/$DECK <script>`. Deck package names
-  are `@syv-slidev/<slug>`:
+  are `@syv-slidev/<slug>`. Replace `<slug>` with a real deck directory before
+  running these examples; do not run them unchanged:
 
   ```bash
-  DECK=19-05-2026-acme pnpm dev
-  DECK=19-05-2026-acme pnpm export
-  DECK=19-05-2026-acme pnpm build
+  DECK='<slug>' pnpm dev
+  DECK='<slug>' pnpm export
+  DECK='<slug>' pnpm build
   pnpm engine:build
   pnpm new -- 12-06-2026-c25-summit "Title" "Optional subtitle" \
     --preset=paper  # use --preset=night for the dark preset
@@ -24,7 +25,11 @@ and organizes each deck as a workspace.
 
   `export` writes `slides-export.pdf`, which is gitignored. `engine:build` rebuilds
   the vendored engine after editing `packages/{slidev,parser,types}`. The `new`
-  script scaffolds from `presentations/_template/`.
+  script scaffolds from `presentations/_template/`. At present, `presentations/`
+  contains only `_template`, so scaffold a deck before selecting one. Only
+  directories matching `presentations/[!_]*` are workspaces; `archive/` decks are
+  historical and cannot be selected with `$DECK` unless restored or scaffolded into
+  `presentations/`.
 - There are no tests, lint, or typecheck commands. Decks are visual artifacts;
   verification is by running the dev server and inspecting the rendered slides.
 
@@ -106,18 +111,20 @@ workspace link will not exist.
 package it imports by name — for example, `packages/blocks` declares
 `slidev-theme-syv` because its layouts import theme components.
 
-**The theme's `styles/index.ts` MUST import these base styles in this order:**
+**The theme's `styles/index.ts` MUST import these five styles in this order:**
 
 ```ts
-// .slidev-layout padding, font chain, H1 caps
 import '@slidev/client/styles/layouts-base.css'
-import '@slidev/theme-default/styles/layouts.css'  // .cover/.section/.fact tokens
-import './layout.css'                              // Syv dark vars + overrides
+import '@slidev/theme-default/styles/layouts.css'
+import './tokens.css'
+import './primitives.css'
+import './layout.css'
 ```
 
-Without these, fonts fall back to browser serif, dividers go unbounded, and H1
-sizing is wrong. The deck was authored against the default theme; these imports
-preserve that contract.
+The first two imports provide Slidev's layout foundations and default theme layout
+styles. `tokens.css` defines semantic, preset-aware design tokens and compatibility
+aliases; `primitives.css` defines shared visual primitives and frame classes; and
+`layout.css` applies the theme-wide background, text, font, and dialog fix.
 
 **Layouts the theme provides:** `default`, `cover`, `end`, `two-cols`, `section`.
 Anything else (`quote`, `fact`, `image-left`, etc.) falls back to
@@ -128,8 +135,9 @@ fallback.
 **Brand assets ship inside the theme**, exposed as Vue components, not via
 `public/`:
 
-- `<SyvLogo />` imports `assets/syv-logo-light.png` via ESM (Vite bundles it from
-  the theme).
+- `<SyvLogo />` imports both `assets/syv-logo-light.png` and
+  `assets/syv-logo-dark.png` via ESM, then selects between them from the active
+  `night`/`paper` preset (`light` for `night`, `dark` for `paper`).
 - `<SyvCustomerLogo name="logo-NN" />` looks up
   `assets/customer-logos/<name>.png` via `import.meta.glob`. Logos are still numbered
   (`logo-01` … `logo-21`); rename the file and every `name` prop usage together when

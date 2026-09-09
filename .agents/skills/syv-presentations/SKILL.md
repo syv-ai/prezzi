@@ -182,8 +182,8 @@ Watch for the user inlining things that belong in the theme. Common drift signal
   the theme
 - Bespoke Vue snippet that's "almost like an existing theme component but for X" →
   either extend the existing component or add a sibling
-- Magic numbers / colors hard-coded in slides instead of via `var(--syv-accent)` and
-  friends
+- Magic numbers / colors hard-coded in slides instead of via semantic names such as
+  `var(--accent)` and friends
 - A new layout being faked with deeply-nested divs on multiple slides → add a real
   layout to the theme
 
@@ -210,13 +210,25 @@ When adding to `packages/theme-syv/`:
 - **New customer logo** → drop PNG into `assets/customer-logos/`. It becomes available
   as `<SyvCustomerLogo name="<filename-without-png>" />` automatically (the component
   glob-imports the folder).
-- **New CSS variable / color token** → add to `styles/layout.css` under `:root`.
-  Reference as `var(--syv-foo)` in components and layouts.
-- **Critical:** never remove the three imports at the top of `styles/index.ts`. Without
-  `@slidev/client/styles/layouts-base.css` and
-  `@slidev/theme-default/styles/layouts.css`, fonts fall back to serif and layouts break
-  — this is the exact bug that took two debug rounds to find during the original
-  migration.
+- **New semantic design token** → add it to `styles/tokens.css` in both the
+  `:root, :root[data-preset="night"]` (default/night) block and the
+  `:root[data-preset="paper"]` block. Components and layouts should consume semantic
+  names such as `var(--accent)`; do not add new `--syv-*` aliases.
+- Existing `--syv-*` names in `styles/tokens.css` are backward-compatible aliases
+  for older delivered decks. Keep them intact, but do not use them for new code.
+- **Critical:** preserve all five imports at the top of `styles/index.ts` in this
+  exact order:
+
+  ```ts
+  import '@slidev/client/styles/layouts-base.css'
+  import '@slidev/theme-default/styles/layouts.css'
+  import './tokens.css'
+  import './primitives.css'
+  import './layout.css'
+  ```
+
+  Without the first two imports, fonts fall back to serif and layouts break — this
+  is the exact bug that took two debug rounds to find during the original migration.
 
 ## Content / voice (extracted from acme)
 
