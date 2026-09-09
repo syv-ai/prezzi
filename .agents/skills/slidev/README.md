@@ -1,6 +1,7 @@
 # Slidev Skills for Coding Agents
 
-Agent skills that help coding agents understand and work with [Slidev](https://sli.dev) presentations.
+Agent skills that help coding agents understand and work with [Slidev](https://sli.dev)
+presentations.
 
 ## Installation
 
