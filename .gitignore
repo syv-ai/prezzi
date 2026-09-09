@@ -11,13 +11,8 @@ dist/
 .slidev/
 .vite/
 
-# Exported decks (rebuild on demand: npm run export --deck=<slug>)
+# Exported decks (rebuild on demand: DECK=<slug> pnpm export)
 *.pdf
-
-# Deck-specific reference material that isn't embedded in the slides
-presentations/27-05-2026-team-workshop/public/inspiration/ai-techniques.html
-presentations/27-05-2026-team-workshop/public/inspiration/ai-timeline.png
-presentations/27-05-2026-team-workshop/public/inspiration/structured-unstructured.png
 
 # Environment
 .env
@@ -32,6 +27,3 @@ presentations/27-05-2026-team-workshop/public/inspiration/structured-unstructure
 
 # Local-only superpowers docs (specs, plans) — kept out of repo by user preference
 docs/superpowers/
-
-# Verification scratch deck (used to exercise round-one changes; not committed)
-presentations/29-06-2026-roundone-check/

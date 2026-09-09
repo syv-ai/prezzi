@@ -36,10 +36,13 @@ digraph syv_presentations {
   "Request: presentation work" -> "Creating new deck?";
   "Creating new deck?" -> "Use `pnpm new`\n(see Creating below)" [label="yes"];
   "Creating new deck?" -> "Editing existing deck?" [label="no"];
-  "Editing existing deck?" -> "Read acme's slides.md\nas live reference" [label="yes"];
+  "Editing existing deck?" -> "Read acme's slides.md\nas live reference"
+    [label="yes"];
   "Editing existing deck?" -> "Touching theme?" [label="no"];
-  "Read acme's slides.md\nas live reference" -> "Use SyvLogo / SyvCustomerLogo\nand theme layouts";
-  "Touching theme?" -> "Add to theme, not inline\n(see Theme extension below)" [label="yes"];
+  "Read acme's slides.md\nas live reference"
+    -> "Use SyvLogo / SyvCustomerLogo\nand theme layouts";
+  "Touching theme?" -> "Add to theme, not inline\n(see Theme extension below)"
+    [label="yes"];
 }
 ```
 
