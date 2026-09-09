@@ -7,7 +7,7 @@ addons:
   - '@syv/slidev-blocks'
 ```
 
-All content layouts use `<SlideFrame>` from `slidev-theme-syv` for the universal slide chrome (title at top, content centered, footer at bottom). Documentation for individual blocks lives in the `syv-presentations` skill at `.claude/skills/syv-presentations/references/blocks/`.
+All content layouts use `<SlideFrame>` from `slidev-theme-syv` for the universal slide chrome (title at top, content centered, footer at bottom). Documentation for individual blocks lives in the `syv-presentations` skill at `.agents/skills/syv-presentations/references/blocks/`.
 
 ## Shipped layouts
 

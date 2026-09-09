@@ -1,6 +1,6 @@
-# Slidev Skills for Claude Code
+# Slidev Skills for Coding Agents
 
-Agent skills that help Claude Code understand and work with [Slidev](https://sli.dev) presentations.
+Agent skills that help coding agents understand and work with [Slidev](https://sli.dev) presentations.
 
 ## Installation
 
@@ -8,11 +8,11 @@ Agent skills that help Claude Code understand and work with [Slidev](https://sli
 npx skills add slidevjs/slidev
 ```
 
-This will add the Slidev skill to your Claude Code configuration.
+This will add the Slidev skill to your coding-agent configuration.
 
 ## What's Included
 
-The Slidev skill provides Claude Code with knowledge about:
+The Slidev skill provides coding agents with knowledge about:
 
 - **Core Syntax** - Markdown syntax, slide separators, frontmatter
 - **Animations** - Click animations, transitions, motion effects
@@ -24,7 +24,7 @@ The Slidev skill provides Claude Code with knowledge about:
 
 ## Usage
 
-Once installed, Claude Code will automatically use Slidev knowledge when:
+Once installed, coding agents will automatically use Slidev knowledge when:
 
 - Creating new presentations
 - Adding slides with code examples
