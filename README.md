@@ -1,72 +1,90 @@
 # Syv.ai Slidev presentations
 
-Repo for all Syv.ai presentations built with [Slidev](https://sli.dev). Each presentation is its own folder under `presentations/` and shares `slidev-theme-syv` for brand, layouts, and components.
+This repository contains Syv.ai presentations built with [Slidev](https://sli.dev).
+Each active deck lives in `presentations/` and uses the shared theme and blocks
+packages.
 
 ## First-time setup
 
 ```bash
-npm install
+pnpm install
 ```
 
-Installs everything — root dependencies, the theme, and each presentation's own dependencies via npm workspaces.
+This installs the root dependencies and links all workspace packages. Node.js 20.12 or
+later and pnpm 11 are required.
 
 ## Run a presentation
 
+Set `DECK` to the slug of an active presentation:
+
 ```bash
-npm run dev --deck=19-05-2026-acme
+DECK=12-06-2026-c25-summit pnpm dev
 ```
 
-Opens the browser at `http://localhost:3030`. Speaker notes at `http://localhost:3030/presenter`.
+The browser opens at `http://localhost:3030`; speaker notes are at
+`http://localhost:3030/presenter`. Extra arguments are forwarded to Slidev after `--`,
+for example:
+
+```bash
+DECK=12-06-2026-c25-summit pnpm dev -- --port 3031
+```
+
+Unknown deck names fail with a non-zero exit status. At present, `presentations/`
+contains only the `_template` scaffold, so create a deck before running this command.
 
 ## Export to PDF
 
 ```bash
-npm run export --deck=19-05-2026-acme
+DECK=12-06-2026-c25-summit pnpm export
 ```
 
-Output: `presentations/<deck>/slides-export.pdf`. PDFs are gitignored — re-export on demand.
+The PDF is written to `presentations/<deck>/slides-export.pdf`. Exported PDFs are
+gitignored and should be regenerated when needed.
 
 ## Create a new presentation
 
 ```bash
-npm run new -- 12-06-2026-c25-summit "AI in C25" "C25 Summit"
-npm install
-npm run dev --deck=12-06-2026-c25-summit
+pnpm new -- 12-06-2026-c25-summit "AI i C25" "C25 Summit" --preset=paper
+pnpm install
+DECK=12-06-2026-c25-summit pnpm dev
 ```
 
-Slug format: `DD-MM-YYYY-<short-name>`. Template lives in `presentations/_template/`.
+The slug must match `DD-MM-YYYY-<lowercase-kebab>`. The required preset is either
+`paper` or `night`. The scaffolder copies `presentations/_template/` and replaces its
+placeholders.
 
-## Structure
+## Workspace structure
 
+```text
+packages/slidev/       Vendored @slidev/cli engine package
+packages/client/       Vendored @slidev/client package
+packages/parser/       Vendored @slidev/parser package
+packages/types/        Vendored @slidev/types package
+packages/theme-syv/    Shared slidev-theme-syv theme
+packages/blocks/       Shared @syv/slidev-blocks addon
+presentations/_template/  Starter scaffold, not a workspace member
+presentations/<slug>/  Active presentation workspace
+scripts/new-deck.mjs   Presentation scaffolder
 ```
-shared/themes/syv/          The shared Slidev theme (slidev-theme-syv)
-  layouts/                  default, cover, end, section, two-cols
-  components/               SyvLogo, SyvFooter, SyvCustomerLogo
-  assets/                   syv-logo-light.png + customer-logos/
-  styles/                   Colors, fonts, small CSS fixes
-  setup/shortcuts.ts        Keyboard shortcuts
 
-presentations/              One folder per presentation
-  _template/                Starter scaffold (driven by `npm run new`)
-  19-05-2026-acme/        Acme presentation, 19 May 2026
-    slides.md               Main file — all content edited here
-    public/                 Deck-specific images (referenced as /file.png)
-    package.json            Per-deck dependencies
-
-scripts/new-deck.mjs        Scaffolder for new presentations
-```
+The workspace is defined by `pnpm-workspace.yaml`: `packages/*` and
+`presentations/[!_]*` are included. The `archive/` directory contains historical
+decks and is deliberately outside the workspace; archived deck names must not be used
+with the root commands.
 
 ## Use the theme in a presentation
 
-Set `theme: syv` in the frontmatter of `slides.md`. Use the components directly:
+Set `theme: syv` in the slide headmatter. Brand assets come from the theme:
 
-```markdown
+```md
 <SyvLogo class="h-12" />
 <SyvCustomerLogo name="logo-01" class="h-10" />
 ```
 
-Layouts: `default`, `cover` (with `title:` and `subtitle:` in frontmatter), `end` (with `message:`), `section`, `two-cols` (split with `::right::`).
+The theme provides `default`, `cover`, `end`, `section`, and `two-cols` layouts. The
+blocks addon provides layouts such as `agenda`, `stat-grid`, and `question`.
 
-## If fonts don't load
+## If fonts do not load
 
-Slidev fetches Raleway from Google Fonts on first run. Re-run `npm run dev` if you see fallback fonts.
+Slidev fetches Raleway from Google Fonts on first run. Re-run the deck's `pnpm dev`
+command if fallback fonts appear.

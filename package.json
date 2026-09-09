@@ -7,9 +7,9 @@
     "node": ">=20.12.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @syv-slidev/$DECK dev",
-    "build": "pnpm --filter @syv-slidev/$DECK build",
-    "export": "pnpm --filter @syv-slidev/$DECK export",
+    "dev": "pnpm --filter @syv-slidev/$DECK --fail-if-no-match dev",
+    "build": "pnpm --filter @syv-slidev/$DECK --fail-if-no-match build",
+    "export": "pnpm --filter @syv-slidev/$DECK --fail-if-no-match export",
     "new": "node scripts/new-deck.mjs",
     "engine:build": "pnpm --filter \"./packages/*\" build"
   },
