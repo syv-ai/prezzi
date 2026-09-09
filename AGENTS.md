@@ -1,0 +1,174 @@
+# Syv.ai Slidev presentations
+
+This pnpm workspace monorepo contains Syv.ai's [Slidev](https://sli.dev)
+presentations. It vendors the Slidev engine, provides a shared theme and blocks,
+and organizes each deck as a workspace.
+
+## Stack and commands
+
+- Node.js ≥20.12 and pnpm (via `corepack enable`) are required.
+- The Slidev engine is vendored under `packages/{slidev,client,parser,types}`.
+- Install dependencies with `pnpm install` (required after scaffolding a deck).
+- Select a deck with the `$DECK` environment variable. The root `dev`, `build`, and
+  `export` scripts run `pnpm --filter @syv-slidev/$DECK <script>`. Deck package names
+  are `@syv-slidev/<slug>`:
+
+  ```bash
+  DECK=19-05-2026-acme pnpm dev
+  DECK=19-05-2026-acme pnpm export
+  DECK=19-05-2026-acme pnpm build
+  pnpm engine:build
+  pnpm new -- 12-06-2026-c25-summit "Title" "Optional subtitle" \
+    --preset=paper  # use --preset=night for the dark preset
+  ```
+
+  `export` writes `slides-export.pdf`, which is gitignored. `engine:build` rebuilds
+  the vendored engine after editing `packages/{slidev,parser,types}`. The `new`
+  script scaffolds from `presentations/_template/`.
+- There are no tests, lint, or typecheck commands. Decks are visual artifacts;
+  verification is by running the dev server and inspecting the rendered slides.
+
+## Visual slide verification
+
+When browser interaction is unavailable, render each slide to PNG with the already
+installed `playwright-chromium`:
+
+```bash
+cd presentations/<slug> && pnpm exec slidev export slides.md \
+  --format png --output <out-dir>
+```
+
+This produces `<out-dir>/1.png`, `2.png`, … at 2560×1440 (the 1280×720 canvas at
+2×). Inspect the PNGs with an image-capable viewer. Use this whenever:
+
+- a visual bug is reported (for example, bullets look wrong or items are not
+  centered);
+- iterating on rem values, spacing, or alignment in a layout; or
+- before declaring a block-layout task complete.
+
+Do not treat `pnpm build` (which only checks compilation) as evidence that a slide
+looks right. Render and inspect it. Write rendered output to an agent or session
+scratch directory (for example, `/private/tmp/<session>/scratchpad/`), not inside
+`presentations/<slug>/`; arbitrary PNGs there are not covered by gitignore.
+
+## Miro boards in slides
+
+To embed a Miro board as an architecture diagram or other live board view, use the
+`miro-board` layout shipped by `@syv/slidev-blocks`:
+
+```markdown
+---
+layout: miro-board
+title: Vores arkitektur
+board: https://miro.com/app/board/<board-id>/
+source: 'Miro · live'
+---
+```
+
+The `board` field accepts a full Miro URL (live-embed or board) or a bare board ID.
+The layout renders an iframe pointed at Miro's `live-embed/<id>` URL with the chrome
+stripped. The board must be visible to anyone with the link for the embed to load
+without authentication.
+
+## Owning the engine
+
+The Slidev runtime is **vendored** (not an npm dependency) under
+`packages/{slidev,client,parser,types}` — `@slidev/cli`, `@slidev/client`,
+`@slidev/parser`, and `@slidev/types` at tag **v52.16.0**. `UPSTREAM.md` records the
+exact tag/commit and the local source edits carried on top of pristine upstream:
+
+- `packages/client/internals/ShikiEditor.vue` mounts `@syv/slidev-blocks`
+  `BlockFieldHints` into the side editor.
+- `packages/slidev/node/virtual/configs.ts` provides reactive/HMR config, so
+  `themeConfig` (for example, `preset: night ↔ paper`) flips live without a full
+  reload. The theme's `setup/main.ts` reads it inside a `watchEffect` to restyle
+  live.
+
+`packages/{slidev,parser,types}` build via tsdown; run **`pnpm engine:build`** after
+editing them. `packages/client` is consumed as source by Vite (no build; restart
+HMR). The root `tsconfig.json` and `tsdown.config.ts` are also vendored (the engine
+packages extend them). To sync a newer upstream, three-way merge the four package
+directories against the recorded base.
+
+## Architecture
+
+**Workspaces are wired by `pnpm-workspace.yaml`** (the source of truth): globs
+`packages/*` (vendored engine plus the `theme-syv` and `blocks` packages) and
+`presentations/[!_]*` (decks; `[!_]` excludes `_template/`). It also **merges
+Slidev's `catalogs:`** wholesale; the vendored packages resolve their dependencies
+via `catalog:`. Run `pnpm install` from the root after adding a deck or the
+workspace link will not exist.
+
+**Sibling workspace dependencies use `"workspace:*"`**. See
+`presentations/_template/package.json` for the shape (`"slidev-theme-syv":
+"workspace:*"`, plus `"@slidev/cli": "workspace:*"` as a devDependency so the
+`slidev` bin resolves). pnpm's strict layout means a package must declare every
+package it imports by name — for example, `packages/blocks` declares
+`slidev-theme-syv` because its layouts import theme components.
+
+**The theme's `styles/index.ts` MUST import these base styles in this order:**
+
+```ts
+// .slidev-layout padding, font chain, H1 caps
+import '@slidev/client/styles/layouts-base.css'
+import '@slidev/theme-default/styles/layouts.css'  // .cover/.section/.fact tokens
+import './layout.css'                              // Syv dark vars + overrides
+```
+
+Without these, fonts fall back to browser serif, dividers go unbounded, and H1
+sizing is wrong. The deck was authored against the default theme; these imports
+preserve that contract.
+
+**Layouts the theme provides:** `default`, `cover`, `end`, `two-cols`, `section`.
+Anything else (`quote`, `fact`, `image-left`, etc.) falls back to
+`@slidev/theme-default`, which has a **light background** and will visually clash.
+If a deck needs another layout, add it to the theme rather than relying on the
+fallback.
+
+**Brand assets ship inside the theme**, exposed as Vue components, not via
+`public/`:
+
+- `<SyvLogo />` imports `assets/syv-logo-light.png` via ESM (Vite bundles it from
+  the theme).
+- `<SyvCustomerLogo name="logo-NN" />` looks up
+  `assets/customer-logos/<name>.png` via `import.meta.glob`. Logos are still numbered
+  (`logo-01` … `logo-21`); rename the file and every `name` prop usage together when
+  brand identities are confirmed.
+- `<SyvFooter />` is the global page-number footer, embedded by each layout. It
+  auto-hides on `cover` and `end` layouts.
+
+**Deck-specific assets** go in `presentations/<slug>/public/` and are referenced as
+`/file.png`. Do not put brand assets there.
+
+## Adding a layout to the theme
+
+Layouts live in `packages/theme-syv/layouts/` (block layouts in
+`packages/blocks/layouts/`). Slidev finds them by filename (`mylayout.vue` becomes
+`layout: mylayout`). Wrap with `<div class="slidev-layout <name>">` so the base CSS
+applies, and embed `<SyvFooter />` if the layout should show page numbers. Mirror
+the structure of `@slidev/client/layouts/<name>.vue` (in `node_modules`) when
+overriding a built-in.
+
+## Working style
+
+Resolve ambiguity about slugs, titles, slide intent, and whether one-off styling
+should be promoted to the theme from the request or code where possible. Ask the
+user when that information is genuinely missing rather than guessing.
+
+If a change moves away from theme conventions (inlining brand styling, bypassing
+`<SyvLogo />`, or adding a new layout's structure to one slide), flag it and offer
+to fix it in the appropriate place. Do not silently refactor either direction.
+
+## Skills
+
+Canonical skills live in `.agents/skills/` and are available to coding agents. The
+`.claude/skills` path is a compatibility symlink to the same directory for Claude
+Code; do not duplicate the skill files.
+
+- **`slidev/`** — general Slidev knowledge (syntax, layouts, code blocks, animations,
+  and exporting). It originated in a third-party skills manager and is now manually
+  maintained here; refresh it against upstream (`slidevjs/slidev`) by hand.
+- **`syv-presentations/`** — project-specific conventions for this repo: workflow,
+  Syv theme idioms, theme-extension recipes, content and voice patterns extracted
+  from the acme deck, and when to update the theme instead of inlining. Use it for
+  presentation work.

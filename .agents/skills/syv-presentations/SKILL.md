@@ -5,13 +5,13 @@ description: Use when creating, editing, or managing Slidev presentations in thi
 
 # Syv.ai Slidev Presentations
 
-This repo is an npm-workspaces monorepo for Syv.ai's [Slidev](https://sli.dev) decks. The architecture is documented in `CLAUDE.md`. This skill is about **how to be effective when actually authoring decks here** — conventions, patterns, and judgment calls.
+This repo is a pnpm-workspaces monorepo for Syv.ai's [Slidev](https://sli.dev) decks. The architecture is documented in `AGENTS.md`. This skill is about **how to be effective when actually authoring decks here** — conventions, patterns, and judgment calls.
 
-Pair this with the general `slidev` skill (also in `.claude/skills/`) for raw Slidev syntax. This skill assumes that knowledge and focuses on Syv-specific conventions.
+Pair this with the general `slidev` skill (also in `.agents/skills/`) for raw Slidev syntax. This skill assumes that knowledge and focuses on Syv-specific conventions.
 
 ## When to use
 
-Any work touching `presentations/`, `shared/themes/syv/`, slide markdown, or anything the user describes as a deck/slide/talk/presentation.
+Any work touching `presentations/`, `packages/theme-syv/`, slide markdown, or anything the user describes as a deck/slide/talk/presentation.
 
 ## Decision tree
 
@@ -21,13 +21,13 @@ digraph syv_presentations {
   "Creating new deck?" [shape=diamond];
   "Editing existing deck?" [shape=diamond];
   "Touching theme?" [shape=diamond];
-  "Use `npm run new`\n(see Creating below)" [shape=box];
+  "Use `pnpm new`\n(see Creating below)" [shape=box];
   "Read acme's slides.md\nas live reference" [shape=box];
   "Use SyvLogo / SyvCustomerLogo\nand theme layouts" [shape=box];
   "Add to theme, not inline\n(see Theme extension below)" [shape=box];
 
   "Request: presentation work" -> "Creating new deck?";
-  "Creating new deck?" -> "Use `npm run new`\n(see Creating below)" [label="yes"];
+  "Creating new deck?" -> "Use `pnpm new`\n(see Creating below)" [label="yes"];
   "Creating new deck?" -> "Editing existing deck?" [label="no"];
   "Editing existing deck?" -> "Read acme's slides.md\nas live reference" [label="yes"];
   "Editing existing deck?" -> "Touching theme?" [label="no"];
@@ -39,9 +39,9 @@ digraph syv_presentations {
 ## Creating a new deck
 
 1. Confirm the slug with the user: `DD-MM-YYYY-<short-kebab>` (the scaffolder enforces this regex). Don't invent it — ask if the date or short name is unclear.
-2. Run: `npm run new -- <slug> "<Title>" "<Optional subtitle>" --preset=paper|night`. The `--preset` flag is required (no default). `paper` = cream/Fraunces editorial style; `night` = dark/teal/Raleway tech-pitch style. See `CONTEXT.md` if unsure which to pick. Don't manually copy `_template/` — the script does substitutions you'll miss.
-3. Run `npm install` at the root. The new workspace isn't linked until you do.
-4. `npm run dev --deck=<slug>` and let the user open the browser. The dev server is the only verification path — there are no tests.
+2. Run: `pnpm new -- <slug> "<Title>" "<Optional subtitle>" --preset=paper|night`. The `--preset` flag is required (no default). `paper` = cream/Fraunces editorial style; `night` = dark/teal/Raleway tech-pitch style. See `CONTEXT.md` if unsure which to pick. Don't manually copy `_template/` — the script does substitutions you'll miss.
+3. Run `pnpm install` at the root. The new workspace isn't linked until you do.
+4. Run `DECK=<slug> pnpm dev` and let the user open the browser. The dev server is the only verification path — there are no tests.
 
 If the user names a deck without giving a title, ask. Don't fabricate.
 
@@ -78,7 +78,7 @@ Currently shipped:
 
 To use a block:
 
-1. Ensure the deck declares the addon in headmatter: `addons: ['@syv/slidev-blocks']`. The template scaffolded by `npm run new` already does.
+1. Ensure the deck declares the addon in headmatter: `addons: ['@syv/slidev-blocks']`. The template scaffolded by `pnpm new` already does.
 2. Set `layout: <variant-name>` on the slide and supply the schema-defined frontmatter fields.
 
 **The cover goes in the headmatter, not a separate slide.** Slidev treats the headmatter block as slide 1's frontmatter — authoring the cover as its own second slide leaves a blank `default`-layout page at the front of the deck. Put `layout: cover-classic` (or `cover-centered`), `chip`, and `subtitle` directly in the headmatter; the deck-level `title` doubles as the cover title.
@@ -108,7 +108,7 @@ If the user wants animations *without* interactivity (e.g. a diagram that just b
 
 ## Verifying a deck
 
-Default verification path is `npm run dev --deck=<slug>` and let the user open the browser. When you can't drive a browser yourself, **`npx slidev build slides.md --out /tmp/<anything>` is the fastest sanity check** — it compiles every slide and fails loudly on Vue parse errors, missing components, malformed SVG, etc. Much faster than starting the dev server and grepping logs. Throw the build output away after.
+Default verification path is `DECK=<slug> pnpm dev` and let the user open the browser. When browser interaction is unavailable, **`DECK=<slug> pnpm build` is the fastest sanity check** — it compiles every slide and fails loudly on Vue parse errors, missing components, malformed SVG, etc. Much faster than starting the dev server and grepping logs. Throw the build output away after.
 
 ## Theme drift — when to update the shared theme
 
@@ -125,7 +125,7 @@ The reverse also holds: if the user asks for a one-off visual that genuinely bel
 
 ## Theme extension recipes
 
-When adding to `shared/themes/syv/`:
+When adding to `packages/theme-syv/`:
 
 - **New layout** → `layouts/<name>.vue`. Wrap with `<div class="slidev-layout <name>">` so base CSS applies. Embed `<SyvFooter />` if the layout should show page numbers. When overriding a slidev built-in, copy `node_modules/@slidev/client/layouts/<name>.vue` as a structural starting point.
 - **New component** → `components/Syv<Name>.vue`. ESM-import any image assets (`import logoUrl from '../assets/foo.png'`) so Vite resolves them from the theme package — never reference paths under a presentation's `public/`.
@@ -158,7 +158,7 @@ Don't ask when:
 
 ## When to search online
 
-The general slidev skill (`.claude/skills/slidev/`) covers most Slidev features. Reach for web search when:
+The general slidev skill (`.agents/skills/slidev/`) covers most Slidev features. Reach for web search when:
 - The user asks about a Slidev feature that isn't in the local skill references
 - You hit a Vite/UnoCSS/Vue compatibility issue specific to a version
 - A documented feature isn't behaving as expected — search for known issues before debugging from scratch
@@ -167,11 +167,11 @@ Offer the search explicitly ("I'd want to check the slidev changelog for X — w
 
 ## Pitfalls
 
-- **`workspace:*` doesn't work.** Use `"*"` for sibling workspace deps. npm 11 errors on the workspace protocol.
+- **Workspace dependencies use `workspace:*`.** This pnpm monorepo supports the workspace protocol for sibling packages; keep using it and run `pnpm install` after scaffolding.
 - **Limited layout set.** The theme provides: `default`, `cover`, `end`, `two-cols`, `section`. The blocks addon adds the agenda family, the cover family (`cover-classic`, `cover-centered`), the section family (`section-letter`, `section-numbered`), the stat family (`stat-grid`, `stat-prose`), `question`, `pull-quote`, `case-card`, `compare`, `numbered-steps`, `image-full-bleed`, the two interactive blocks (`quadrant-2x2`, `customer-logos`), and `miro-board`. Anything else (`fact`, `image-left`, etc.) falls back to `@slidev/theme-default` with a light background — visual clash. Add to the theme or `@syv/slidev-blocks` rather than relying on the fallback.
 - **Brand assets via components, not `public/`.** `<SyvLogo />` and `<SyvCustomerLogo name="..." />`. Putting `syv-logo-light.png` in a deck's `public/` works locally but bypasses the theme contract and won't update when the brand changes.
 - **Base CSS imports are load-bearing.** See "Theme extension" above.
-- **`npm install` after scaffolding.** New workspaces aren't picked up until reinstall.
+- **`pnpm install` after scaffolding.** New workspaces aren't picked up until reinstall.
 - **PDFs are gitignored.** Export on demand; don't commit.
 - **Inline `<script>` in a slide is ignored.** Slidev compiles each slide as a Vue template, so a `<script>` block in the markdown triggers Vite's `Tags with side effect (<script> and <style>) are ignored in client component templates` warning and silently does nothing. Symptoms: handlers never fire; sometimes the parser even errors with `Element is missing end tag` because the JS string contents (e.g. `'<rect…/>'`) confuse the Vue compiler. **Fix:** extract the interactive bit into a deck-local Vue component (see "Interactive surfaces" above).
 - **Blank lines inside deeply-nested HTML break markdown rendering.** markdown-it exits HTML-block mode at the first blank line and tries to parse subsequent content as Markdown. Symptom: a chunk of your HTML appears as raw text on the slide. Most commonly hits cards-in-a-grid mockups where you've left blank lines between the outer container and inner cards for readability. **Fix:** lift the chunk into a Vue component (cleanest) or remove every blank line inside the HTML block.

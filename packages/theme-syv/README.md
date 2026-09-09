@@ -97,7 +97,7 @@ Theme-provided layouts (decks pick via slide frontmatter):
 - `two-cols` — bare two-column grid with named slot `::right::`.
 - `end` — centered logo + `$frontmatter.message` + slot. Auto-hides footer.
 
-Pre-built slide patterns beyond these live in `@syv/slidev-blocks` — see `.claude/skills/syv-presentations/references/blocks/` for the catalogue.
+Pre-built slide patterns beyond these live in `@syv/slidev-blocks` — see `.agents/skills/syv-presentations/references/blocks/` for the catalogue.
 
 ## Extending the theme
 
