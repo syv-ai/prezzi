@@ -744,7 +744,7 @@ importers:
         specifier: catalog:dev
         version: 0.1.2(rolldown@1.1.4)(tsdown@0.22.3(typescript@6.0.3))(vite@8.1.3(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
 
-  presentations/29-06-2026-roundone-check:
+  presentations/16-09-2026-fleet-fotovalidering-kickoff:
     dependencies:
       '@syv/slidev-blocks':
         specifier: workspace:*
