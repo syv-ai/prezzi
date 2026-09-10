@@ -12,6 +12,9 @@
       "selectable": true
     }
   },
+  "dependencies": {
+    "@vueuse/math": "catalog:frontend"
+  },
   "peerDependencies": {
     "@slidev/cli": "^52.16.0",
     "vue": "^3.4.0"
