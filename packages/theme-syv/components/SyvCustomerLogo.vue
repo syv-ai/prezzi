@@ -19,7 +19,7 @@ const src = computed(() => {
   )
   if (!match) {
     throw new Error(
-      `SyvCustomerLogo: no logo named "${props.name}" (looked in shared/themes/syv/assets/customer-logos/)`,
+      `SyvCustomerLogo: no logo named "${props.name}" (looked in packages/theme-syv/assets/customer-logos/)`,
     )
   }
   return match[1]
