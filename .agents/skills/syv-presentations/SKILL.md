@@ -100,6 +100,8 @@ Currently shipped:
   Variants: `stat-grid` (1-8 stats; 1-4 in one row, 5-8 wrap to two rows; a single
   stat is the hero composition), `stat-prose`.
 - **question** (`references/blocks/question.md`) — workshop prompt or section anchor.
+- **exercise** (`references/blocks/exercise.md`) — hands-on task following the slide that
+  introduces the concept: numbered steps + optional what-to-watch-for rail.
 - **pull-quote** (`references/blocks/pull-quote.md`) — big quote with attribution.
 - **case-card** (`references/blocks/case-card.md`) — customer case study with prose +
   outcomes.
@@ -293,8 +295,8 @@ to look that up?") rather than silently going off and reading the web.
   `cover-centered`), the section family (`section-letter`, `section-numbered`), the stat
   family (`stat-grid`, `stat-prose`), `question`, `pull-quote`, `case-card`, `compare`,
   `numbered-steps`, `image-full-bleed`, the two interactive blocks (`quadrant-2x2`,
-  `customer-logos`), and `miro-board`. Anything else (`fact`, `image-left`, etc.) falls
-  back to `@slidev/theme-default` with a light background — visual clash. Add to the
+  `customer-logos`), `exercise`, and `miro-board`. Anything else (`fact`, `image-left`,
+  etc.) falls back to `@slidev/theme-default` with a light background — visual clash. Add to the
   theme or `@syv/slidev-blocks` rather than relying on the fallback.
 - **Brand assets via components, not `public/`.** Use `<SyvLogo />` and
   `<SyvCustomerLogo name="..." />`. Putting `syv-logo-light.png` in a deck's `public/`

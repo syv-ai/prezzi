@@ -12,8 +12,10 @@ defineProps<{
 <template>
   <div class="slidev-layout slide-frame">
     <div class="frame-body">
-      <div v-if="title || subtitle || eyebrow" class="frame-title">
-        <div v-if="eyebrow" class="frame-eyebrow">{{ eyebrow }}</div>
+      <div v-if="title || subtitle || eyebrow || $slots.eyebrow" class="frame-title">
+        <div v-if="eyebrow || $slots.eyebrow" class="frame-eyebrow">
+          <slot name="eyebrow">{{ eyebrow }}</slot>
+        </div>
         <h1 v-if="title" class="frame-title-text">{{ title }}</h1>
         <div v-if="subtitle" class="frame-subtitle">{{ subtitle }}</div>
       </div>
