@@ -2,7 +2,7 @@
 // These return an error string when content exceeds (or falls short of)
 // what the layout can render, or `null` when the content is valid. Blocks
 // use the returned string with <BlockError> to render a visible error
-// banner on the slide — visible during PNG export, in `npm run dev`, and
+// banner on the slide — visible during PNG export, in `pnpm dev`, and
 // in the bundled deck. Throwing here would silently break the slide
 // (Vue swallows setup errors during production render), so we render
 // instead. We also `console.error` so the failure is visible in the

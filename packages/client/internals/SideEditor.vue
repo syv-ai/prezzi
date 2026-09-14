@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { throttledWatch, useEventListener } from '@vueuse/core'
+import { throttledWatch, useDebounceFn, useEventListener } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
+import { blockSchema } from '@syv/slidev-blocks/editor'
+import BlockForm from '@syv/slidev-blocks/editor/form/BlockForm.vue'
 import { useNav } from '../composables/useNav'
 import { useDynamicSlideInfo } from '../composables/useSlideInfo'
 import { parseSideEditorContent } from '../logic/sideEditor'
@@ -20,6 +22,42 @@ const note = ref('')
 const dirty = ref(false)
 
 const { info, update } = useDynamicSlideInfo(currentSlideNo)
+
+const surface = ref<'widgets' | 'code'>('widgets')
+const layoutNames = Object.keys(blockSchema)
+const schemaFields = computed(() => {
+  const layout = info.value?.frontmatter?.layout as string | undefined
+  return layout ? blockSchema[layout] : undefined
+})
+const useWidgets = computed(() => tab.value === 'content' && surface.value === 'widgets' && !!schemaFields.value)
+
+let pendingPatch: Record<string, any> = {}
+const flushPatch = useDebounceFn(async () => {
+  const patch = pendingPatch
+  pendingPatch = {}
+  if (Object.keys(patch).length)
+    await update({ frontmatter: patch })
+}, 400)
+function blankFor(type: string) {
+  if (type === 'array') return []
+  if (type === 'boolean') return false
+  if (type === 'number') return null
+  return ''
+}
+function onFieldChange(key: string, value: any) {
+  pendingPatch[key] = value
+  // When switching layout, scaffold the new layout's missing top-level fields
+  // (empty) so the widget form immediately shows the right inputs.
+  if (key === 'layout') {
+    const fields = blockSchema[value] ?? []
+    const current = info.value?.frontmatter ?? {}
+    for (const f of fields) {
+      if (!(f.name in current) && !(f.name in pendingPatch))
+        pendingPatch[f.name] = blankFor(f.type)
+    }
+  }
+  flushPatch()
+}
 
 watch(
   info,
@@ -168,9 +206,21 @@ throttledWatch(
         <div class="i-carbon:close" />
       </IconButton>
     </div>
-    <div class="relative overflow-hidden rounded" style="background-color: var(--slidev-code-background)">
-      <ShikiEditor v-show="tab === 'content'" v-model="contentRef" placeholder="Create slide content..." />
-      <ShikiEditor v-show="tab === 'note'" v-model="noteRef" placeholder="Write some notes..." />
+    <div class="overflow-hidden rounded flex flex-col" style="background-color: var(--slidev-code-background)">
+      <div v-if="tab === 'content' && schemaFields" class="syvw-toolbar p-2 pb-0">
+        <button :class="{ on: surface === 'widgets' }" @click="surface = 'widgets'">⊞ widgets</button>
+        <button :class="{ on: surface === 'code' }" @click="surface = 'code'">&lt;/&gt; code</button>
+      </div>
+      <div v-if="useWidgets" class="flex-1 overflow-y-auto p-2">
+        <BlockForm :fields="schemaFields!" :model-value="info!.frontmatter" :layouts="layoutNames" @change="onFieldChange" />
+      </div>
+      <!-- The ShikiEditors position absolute inset-0, so they get their own
+           relative wrapper below the toolbar; otherwise they overlay the toolbar
+           and swallow its clicks (can't return to widgets from code). -->
+      <div v-show="!useWidgets" class="relative flex-1 overflow-hidden">
+        <ShikiEditor v-show="tab === 'content'" v-model="contentRef" placeholder="Create slide content..." />
+        <ShikiEditor v-show="tab === 'note'" v-model="noteRef" placeholder="Write some notes..." />
+      </div>
     </div>
   </div>
 </template>

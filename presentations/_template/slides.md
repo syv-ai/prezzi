@@ -22,11 +22,7 @@ drawings:
   persist: false
 defaults:
   layout: default
----
-
----
 layout: cover
-title: __TEMPLATE_TITLE__
 subtitle: __TEMPLATE_SUBTITLE__
 ---
 
