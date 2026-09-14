@@ -15,3 +15,14 @@
   visibility: hidden !important;
   pointer-events: none !important;
 }
+
+/* `layouts-base.css` sets `.slidev-layout ul { list-style: square }`. That
+   selector (0,1,1) outranks Uno's `.list-none` utility (0,1,0), so `list-none`
+   silently does nothing on a slide — lists that ask for no marker still get a
+   square one, and a list supplying its own bullet glyph renders two. Restore
+   the utility at matching specificity. Padding needs no reset here: Uno's
+   preflight already zeroes it. */
+.slidev-layout ul.list-none,
+.slidev-layout ol.list-none {
+  list-style: none;
+}
