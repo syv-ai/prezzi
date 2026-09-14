@@ -190,12 +190,18 @@
 .frame-body {
   position: absolute;
   inset: 4.5rem 5rem 3rem;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
+/* The title block sits in flow and the content flexes into what is left, so
+   content always centres *below* the headline. It used to be absolutely
+   positioned with the content centred over the whole body, which meant a tall
+   block (a five-step exercise, say) grew upwards into the subtitle while a
+   short one looked fine. */
 .frame-title {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  flex: none;
+  margin-bottom: 2.25rem;
 }
 .frame-title-text {
   font-family: var(--font-display);
@@ -216,8 +222,8 @@
   font-weight: 400;
 }
 .frame-content {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -230,6 +236,5 @@
    the content instead of letting it span edge to edge. */
 .frame-fill {
   width: 100%;
-  height: calc(100% - 8.5rem);
-  margin-top: 4.5rem;
+  height: 100%;
 }
