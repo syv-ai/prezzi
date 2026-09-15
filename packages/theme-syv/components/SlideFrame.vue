@@ -6,6 +6,9 @@ defineProps<{
   subtitle?: string
   eyebrow?: string
   source?: string
+  /** 'high' seats the content a quarter of the way down the space left under
+      the headline instead of halfway, for blocks that otherwise float low. */
+  align?: 'center' | 'high'
 }>()
 </script>
 
@@ -19,7 +22,7 @@ defineProps<{
         <h1 v-if="title" class="frame-title-text">{{ title }}</h1>
         <div v-if="subtitle" class="frame-subtitle">{{ subtitle }}</div>
       </div>
-      <div class="frame-content">
+      <div class="frame-content" :class="{ 'is-high': align === 'high' }">
         <slot />
       </div>
     </div>

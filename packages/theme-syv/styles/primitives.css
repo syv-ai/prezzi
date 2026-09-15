@@ -229,6 +229,24 @@
   justify-content: center;
   min-height: 0;
 }
+/* Centring leaves a wide float between the headline and a short block. The
+   weighted spacers split the free space 1:5 instead of 1:1, which roughly
+   halves that gap while still keeping the block off the top edge — and it
+   scales with the block's own height, unlike a fixed top margin. */
+.frame-content.is-high {
+  justify-content: flex-start;
+}
+.frame-content.is-high::before,
+.frame-content.is-high::after {
+  content: '';
+  flex-basis: 0;
+}
+.frame-content.is-high::before {
+  flex-grow: 1;
+}
+.frame-content.is-high::after {
+  flex-grow: 5;
+}
 
 /* Frame-fill: wrap for blocks whose content fills the body height under
    the SlideFrame title (quadrant-2x2, customer-logos). Reserves the

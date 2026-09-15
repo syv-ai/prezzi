@@ -42,6 +42,7 @@ const hasNotes = (props.notes?.length ?? 0) > 0
     :title="$frontmatter.title"
     :subtitle="$frontmatter.subtitle"
     :source="$frontmatter.source"
+    align="high"
   >
     <template #eyebrow>
       <span v-if="$frontmatter.label" class="chip is-accent exercise-chip">{{ $frontmatter.label }}</span>
@@ -90,19 +91,23 @@ const hasNotes = (props.notes?.length ?? 0) > 0
   grid-template-columns: 1.15fr 1fr;
 }
 
+/* One grid for the whole list rather than one per row: the numeral column is
+   then exactly as wide as the widest number and every title lines up on the
+   same edge. The rows are <li>, which inherit the default theme's list indent
+   (margin-left plus padding-left) — `display: contents` drops that box, and
+   the numeral rail lands flush with the headline above it. */
 .exercise-steps {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1.35rem;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 0.9rem;
+  row-gap: 1.35rem;
+  align-items: baseline;
 }
 .exercise-step {
-  display: grid;
-  grid-template-columns: 2rem 1fr;
-  gap: 1rem;
-  align-items: baseline;
+  display: contents;
 }
 .exercise-num {
   font-family: var(--font-display);
