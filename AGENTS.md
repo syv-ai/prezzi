@@ -159,6 +159,11 @@ overriding a built-in.
 
 ## Working style
 
+Create or edit each presentation on a feature branch. Presentations must live in
+`presentations/`, with directory names in the form
+`DD-MM-YYYY-<name-in-kebab-case>`. When the presentation is complete, merge the
+feature branch into `main` and push `main` to the remote.
+
 Resolve ambiguity about slugs, titles, slide intent, and whether one-off styling
 should be promoted to the theme from the request or code where possible. Ask the
 user when that information is genuinely missing rather than guessing.
