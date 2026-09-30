@@ -89,7 +89,7 @@ export const blockSchema: Record<string, FieldSpec[]> = {
   'dot-and-whisker': [
     { name: 'title', type: 'string', max: 90 }, { name: 'subtitle', type: 'string', max: 160 }, { name: 'eyebrow', type: 'string', max: 60 }, { name: 'source', type: 'string', max: 80 },
     { name: 'xLabel', type: 'string', max: 50 }, { name: 'yLabel', type: 'string', required: true, max: 50 }, { name: 'uncertaintyLabel', type: 'string', required: true, max: 100, note: 'Meaning of interval, e.g. 95% confidence interval' },
-    { name: 'yBounds', type: 'array', required: true, note: 'Explicit [min, max] vertical axis bounds' },
+    { name: 'xBounds', type: 'array', required: true, note: 'Explicit [min, max] estimate axis bounds' },
     { name: 'data', type: 'array', required: true, note: 'Each estimate requires low ≤ value ≤ high', items: [{ name: 'label', type: 'string', required: true, max: 30 }, { name: 'low', type: 'number', required: true }, { name: 'value', type: 'number', required: true }, { name: 'high', type: 'number', required: true }] },
   ],
   compare: [

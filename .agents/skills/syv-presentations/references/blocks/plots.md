@@ -53,15 +53,16 @@ data:
 
 ## `dot-and-whisker`
 
-Each dot is an estimate with low/high endpoints. Always give the interval meaning (for example, `95% confidence interval`); do not imply the interval is a confidence interval unless it is one. Explicit `yBounds` must contain all endpoints.
+Each dot is an estimate with low/high endpoints. Always give the interval meaning (for example, `95% confidence interval`); do not imply the interval is a confidence interval unless it is one. Explicit `xBounds` must contain all endpoints.
 
 ```yaml
 layout: dot-and-whisker
-yLabel: Change (points)
-yBounds: [-5, 20]
+xLabel: Change (points)
+yLabel: Group
+xBounds: [-5, 20]
 uncertaintyLabel: 95% confidence interval
 data:
   - { label: Group A, low: 1, value: 6, high: 12 }
 ```
 
-Scatter and whisker bounds are explicit `[min, max]` pairs. Missing, malformed or out-of-range data yields a visible in-slide plot validation error rather than a broken chart.
+Scatter bounds use explicit `xBounds` and `yBounds`; dot-and-whisker bounds use explicit `xBounds`. All bounds are `[min, max]` pairs. Missing, malformed or out-of-range data yields a visible in-slide plot validation error rather than a broken chart.
