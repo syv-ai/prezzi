@@ -776,6 +776,19 @@ importers:
         specifier: workspace:*
         version: link:../../packages/slidev
 
+  presentations/28-09-2026-dev-agentic-coding:
+    dependencies:
+      '@syv/slidev-blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
+      slidev-theme-syv:
+        specifier: workspace:*
+        version: link:../../packages/theme-syv
+    devDependencies:
+      '@slidev/cli':
+        specifier: workspace:*
+        version: link:../../packages/slidev
+
 packages:
 
   '@antfu/install-pkg@1.1.0':
