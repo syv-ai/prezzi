@@ -6,6 +6,6 @@ defineProps<{ title?:string;subtitle?:string;eyebrow?:string;source?:string;data
 </script>
 <template>
   <SlideFrame :title="$frontmatter.title" :subtitle="$frontmatter.subtitle" :eyebrow="$frontmatter.eyebrow" :source="$frontmatter.source">
-    <PlotChart kind="probability" :data="$frontmatter.data" :x-label="$frontmatter.xLabel" :value-label="$frontmatter.valueLabel"/>
+    <PlotChart kind="probability" variant="horizontal" :data="$frontmatter.data" :x-label="$frontmatter.xLabel" :value-label="$frontmatter.valueLabel"/>
   </SlideFrame>
 </template>
