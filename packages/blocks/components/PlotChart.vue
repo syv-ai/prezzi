@@ -15,7 +15,11 @@ const xp=(v:number)=>L+(v-xB.value[0])/(xB.value[1]-xB.value[0])*pw
 const yScale = computed(() => props.yBounds && props.yBounds.length === 2 ? props.yBounds : yB.value)
 const xTicks = computed(() => ticks(xB.value))
 const yTicks = computed(() => ticks(yScale.value))
-const yp=(v:number)=>T+ph-(v-yScale.value[0])/(yScale.value[1]-yScale.value[0])*ph
+const yp=(v:number)=>{
+ const min=props.yBounds?.[0] ?? yB.value[0]
+ const max=props.yBounds?.[1] ?? yB.value[1]
+ return T+ph-(v-min)/(max-min)*ph
+}
 const barMax = computed(()=>Math.max(1,...values.value))
 const total = computed(()=>points.value.reduce((s,p)=>s+(finite(p.value)?p.value:0),0))
 const normalized = computed(()=>Math.abs(total.value-1)<0.005 || Math.abs(total.value-100)<0.5)
