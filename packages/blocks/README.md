@@ -89,7 +89,7 @@ two-column layouts.
 
 - `bar-chart` — raw-value bars; `variant: vertical` (default), `horizontal`, or `grouped`.
 - `scatter-plot` — labeled x/y observations with required explicit axis bounds.
-- `probability-bars` — raw non-negative values; validates normalized totals or visibly identifies non-normalized values.
+- `probability-bars` — probability distributions accepting proportions totaling 1 or percentage points totaling 100; validates totals and uses a fixed 0–100% axis.
 - `dot-and-whisker` — estimates and low/high intervals; requires explicit bounds and an uncertainty definition.
 
 All plot blocks use shared SVG rendering, semantic theme tokens, axis ticks, and visible validation messages. See `.agents/skills/syv-presentations/references/blocks/plots.md` for frontmatter examples and usage constraints.

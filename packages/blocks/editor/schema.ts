@@ -84,8 +84,8 @@ export const blockSchema: Record<string, FieldSpec[]> = {
   ],
   'probability-bars': [
     { name: 'title', type: 'string', max: 90 }, { name: 'subtitle', type: 'string', max: 160 }, { name: 'eyebrow', type: 'string', max: 60 }, { name: 'source', type: 'string', max: 80 },
-    { name: 'xLabel', type: 'string', max: 50 }, { name: 'valueLabel', type: 'string', max: 50, note: 'Units, e.g. Probability' },
-    { name: 'data', type: 'array', required: true, note: 'Non-negative raw values; totals are checked and non-normalized sets explicitly identified', items: [{ name: 'label', type: 'string', required: true, max: 30 }, { name: 'value', type: 'number', required: true }] },
+    { name: 'xLabel', type: 'string', max: 50 }, { name: 'valueLabel', type: 'string', max: 50, note: 'Probability axis label (percent scale)' },
+    { name: 'data', type: 'array', required: true, note: 'Non-negative finite values must total 1 (proportions) or 100 (percentage points); fixed 0–100% axis', items: [{ name: 'label', type: 'string', required: true, max: 30 }, { name: 'value', type: 'number', required: true }] },
   ],
   'dot-and-whisker': [
     { name: 'title', type: 'string', max: 90 }, { name: 'subtitle', type: 'string', max: 160 }, { name: 'eyebrow', type: 'string', max: 60 }, { name: 'source', type: 'string', max: 80 },
