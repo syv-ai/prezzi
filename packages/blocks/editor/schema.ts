@@ -29,6 +29,7 @@ export interface FieldSpec {
   max?: number // visible-character limit (was the validator literal)
   maxAlt?: number // conditional secondary limit (see stat-grid hero caption)
   items?: FieldSpec[] // present iff type === 'array' of objects — sub-field limits
+  itemType?: 'string' | 'number' // scalar array element type
   note?: string // one-line human hint shown in the popover
 }
 
@@ -67,6 +68,30 @@ export const blockSchema: Record<string, FieldSpec[]> = {
         { name: 'caption', type: 'string', max: 70 },
       ],
     },
+  ],
+  'bar-chart': [
+    { name: 'title', type: 'string', max: 90 }, { name: 'subtitle', type: 'string', max: 160 }, { name: 'eyebrow', type: 'string', max: 60 }, { name: 'source', type: 'string', max: 80 },
+    { name: 'variant', type: 'enum', enum: ['vertical', 'horizontal', 'grouped'], note: 'Vertical (default), horizontal, or grouped vertical bars' },
+    { name: 'xLabel', type: 'string', max: 50, note: 'Category axis label' }, { name: 'valueLabel', type: 'string', max: 50, note: 'Numeric axis label' },
+    { name: 'data', type: 'array', required: true, note: 'Categories with raw numeric values (up to 8)' , items: [{ name: 'label', type: 'string', required: true, max: 30 }, { name: 'value', type: 'number', required: true }] },
+    { name: 'series', type: 'array', note: 'Grouped variant only: up to 4 named series; one value per category', items: [{ name: 'name', type: 'string', required: true, max: 30 }, { name: 'values', type: 'array', itemType: 'number', required: true }] },
+  ],
+  'scatter-plot': [
+    { name: 'title', type: 'string', max: 90 }, { name: 'subtitle', type: 'string', max: 160 }, { name: 'eyebrow', type: 'string', max: 60 }, { name: 'source', type: 'string', max: 80 },
+    { name: 'xLabel', type: 'string', required: true, max: 50 }, { name: 'yLabel', type: 'string', required: true, max: 50 },
+    { name: 'xBounds', type: 'array', itemType: 'number', required: true, note: 'Explicit [min, max] axis bounds' }, { name: 'yBounds', type: 'array', itemType: 'number', required: true, note: 'Explicit [min, max] axis bounds' },
+    { name: 'data', type: 'array', required: true, note: 'Up to 30 labeled {x, y} observations', items: [{ name: 'label', type: 'string', required: true, max: 30 }, { name: 'x', type: 'number', required: true }, { name: 'y', type: 'number', required: true }] },
+  ],
+  'probability-bars': [
+    { name: 'title', type: 'string', max: 90 }, { name: 'subtitle', type: 'string', max: 160 }, { name: 'eyebrow', type: 'string', max: 60 }, { name: 'source', type: 'string', max: 80 },
+    { name: 'xLabel', type: 'string', max: 50 }, { name: 'valueLabel', type: 'string', max: 50, note: 'Probability axis label (percent scale)' },
+    { name: 'data', type: 'array', required: true, note: 'Non-negative finite values must total 1 (proportions) or 100 (percentage points); fixed 0–100% axis', items: [{ name: 'label', type: 'string', required: true, max: 30 }, { name: 'value', type: 'number', required: true }] },
+  ],
+  'dot-and-whisker': [
+    { name: 'title', type: 'string', max: 90 }, { name: 'subtitle', type: 'string', max: 160 }, { name: 'eyebrow', type: 'string', max: 60 }, { name: 'source', type: 'string', max: 80 },
+    { name: 'xLabel', type: 'string', max: 50 }, { name: 'yLabel', type: 'string', required: true, max: 50 }, { name: 'uncertaintyLabel', type: 'string', required: true, max: 100, note: 'Meaning of interval, e.g. 95% confidence interval' },
+    { name: 'xBounds', type: 'array', itemType: 'number', required: true, note: 'Explicit [min, max] estimate axis bounds' },
+    { name: 'data', type: 'array', required: true, note: 'Each estimate requires low ≤ value ≤ high', items: [{ name: 'label', type: 'string', required: true, max: 30 }, { name: 'low', type: 'number', required: true }, { name: 'value', type: 'number', required: true }, { name: 'high', type: 'number', required: true }] },
   ],
   compare: [
     { name: 'title', type: 'string', max: 90 },

@@ -8,7 +8,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: any] }>()
 
 const rows = computed<any[]>(() => Array.isArray(props.modelValue) ? props.modelValue : [])
 const isObjectArray = computed(() => !!props.spec.items?.length)
-const scalarSpec = computed<FieldSpec>(() => ({ name: props.spec.name, type: 'string', max: props.spec.max }))
+const scalarSpec = computed<FieldSpec>(() => ({ name: props.spec.name, type: props.spec.itemType ?? 'string', max: props.spec.max }))
 const singular = computed(() => props.spec.name.replace(/s$/, ''))
 
 function emitRows(next: any[]) { emit('update:modelValue', next) }
@@ -17,7 +17,7 @@ function updateSub(i: number, key: string, value: any) { const n = rows.value.sl
 function addRow() {
   const blank = isObjectArray.value
     ? Object.fromEntries(props.spec.items!.map(it => [it.name, it.type === 'boolean' ? false : '']))
-    : ''
+    : props.spec.itemType === 'number' ? null : ''
   emitRows([...rows.value, blank])
 }
 function removeRow(i: number) { const n = rows.value.slice(); n.splice(i, 1); emitRows(n) }
