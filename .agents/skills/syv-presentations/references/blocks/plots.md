@@ -40,7 +40,7 @@ data:
 
 ## `probability-bars`
 
-Values may be proportions summing to 1 or percentage points summing to 100. These show percent labels. Any other non-negative total remains on its input scale and receives a visible “Non-normalized values” notice—no silent rescaling. State what the outcomes represent and whether they are exhaustive and mutually exclusive.
+Values must be non-negative finite proportions summing to 1 (within 0.005) or percentage points summing to 100 (within 0.5). The block converts either accepted form to a fixed 0–100% axis, labels bars and ticks as percentages, and shows a validation error for any other total. State what the outcomes represent and whether they are exhaustive and mutually exclusive.
 
 ```yaml
 layout: probability-bars
