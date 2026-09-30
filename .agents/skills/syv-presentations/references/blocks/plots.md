@@ -1,0 +1,67 @@
+# Plot blocks
+
+Four raw-data layouts ship with `@syv/slidev-blocks`; each uses `SlideFrame`, Syv semantic tokens, and editor metadata. Put numeric values in frontmatter—never CSS percentages. Keep units and whether figures are illustrative in labels/subtitles.
+
+## `bar-chart`
+
+Vertical bars are the default; set `variant: horizontal` for horizontal bars or `variant: grouped` for side-by-side series.
+
+```yaml
+layout: bar-chart
+variant: grouped
+title: Illustrative totals
+xLabel: Month
+valueLabel: Count (illustrative)
+data:
+  - { label: Jan, value: 10 }
+  - { label: Feb, value: 14 }
+series:
+  - name: A
+    values: [10, 14]
+  - name: B
+    values: [7, 11]
+```
+
+Values are raw non-negative numbers. Bars share one scale starting at zero, show numeric ticks and value labels; grouped series must have one value per category. Vertical/grouped categories are limited to eight and grouped series to four.
+
+## `scatter-plot`
+
+Requires explicit bounds that contain every point, preventing misleading auto-cropped axes. Provide labeled axes and labeled observations.
+
+```yaml
+layout: scatter-plot
+xLabel: Hours
+xBounds: [0, 10]
+yLabel: Score
+yBounds: [0, 100]
+data:
+  - { label: A, x: 2, y: 45 }
+```
+
+## `probability-bars`
+
+Values may be proportions summing to 1 or percentage points summing to 100. These show percent labels. Any other non-negative total remains on its input scale and receives a visible “Non-normalized values” notice—no silent rescaling. State what the outcomes represent and whether they are exhaustive and mutually exclusive.
+
+```yaml
+layout: probability-bars
+title: Illustrative forecast
+data:
+  - { label: Low, value: 0.2 }
+  - { label: Mid, value: 0.6 }
+  - { label: High, value: 0.2 }
+```
+
+## `dot-and-whisker`
+
+Each dot is an estimate with low/high endpoints. Always give the interval meaning (for example, `95% confidence interval`); do not imply the interval is a confidence interval unless it is one. Explicit `yBounds` must contain all endpoints.
+
+```yaml
+layout: dot-and-whisker
+yLabel: Change (points)
+yBounds: [-5, 20]
+uncertaintyLabel: 95% confidence interval
+data:
+  - { label: Group A, low: 1, value: 6, high: 12 }
+```
+
+Scatter and whisker bounds are explicit `[min, max]` pairs. Missing, malformed or out-of-range data yields a visible in-slide plot validation error rather than a broken chart.

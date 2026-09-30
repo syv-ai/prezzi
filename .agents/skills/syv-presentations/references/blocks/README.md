@@ -38,6 +38,7 @@ Shared bounds for the SlideFrame pass-through fields: `title` 90 · `subtitle` 1
 - **image-full-bleed** (`image-full-bleed.md`) — full-bleed image + optional caption bar.
 - **quadrant-2x2** (`quadrant-2x2.md`) — interactive 2×2 decision frame.
 - **customer-logos** (`customer-logos.md`) — interactive logo grid.
+- **plots** (`plots.md`) — four raw-data chart layouts: bar variants, scatter, probability bars, and dot-and-whisker.
 - **miro-board** (`miro-board.md`) — embed a public Miro board as a live iframe (architecture diagrams).
 
 Each family with multiple variants has an `index.md` comparing them and a per-variant page; single-block families have a flat page in this directory.

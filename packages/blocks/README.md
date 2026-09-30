@@ -85,7 +85,15 @@ two-column layouts.
 - `customer-logos` — interactive logo grid; click cells to switch the focused project
   panel.
 
+### plots
+
+- `bar-chart` — raw-value bars; `variant: vertical` (default), `horizontal`, or `grouped`.
+- `scatter-plot` — labeled x/y observations with required explicit axis bounds.
+- `probability-bars` — raw non-negative values; validates normalized totals or visibly identifies non-normalized values.
+- `dot-and-whisker` — estimates and low/high intervals; requires explicit bounds and an uncertainty definition.
+
+All plot blocks use shared SVG rendering, semantic theme tokens, axis ticks, and visible validation messages. See `.agents/skills/syv-presentations/references/blocks/plots.md` for frontmatter examples and usage constraints.
+
 ### miro-board
 
-- `miro-board` — embeds a public Miro board as a live iframe (architecture diagrams
-  etc.). Accepts a board URL or bare ID.
+- `miro-board` — embeds a public Miro board as a live iframe (architecture diagrams etc.). Accepts a board URL or bare ID.
