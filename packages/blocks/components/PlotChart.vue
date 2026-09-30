@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import BlockError from './BlockError.vue'
 const props = defineProps<{ kind: 'bar' | 'scatter' | 'probability' | 'whisker'; variant?: 'vertical' | 'horizontal' | 'grouped'; data?: any[]; series?: any[]; xBounds?: number[]; yBounds?: number[]; xLabel?: string; yLabel?: string; uncertaintyLabel?: string; valueLabel?: string }>()
 const W = 920, H = 470, L = props.variant === 'horizontal' || props.kind === 'whisker' ? 190 : 76, R = 28, T = 20, B = 74
 const pw = W - L - R, ph = H - T - B
@@ -12,15 +13,28 @@ const xB = computed(() => props.kind === 'scatter' ? bounds(props.xBounds, point
 const yB = computed(() => props.kind === 'scatter' ? bounds(props.yBounds, points.value.map(p=>p.y)) : props.kind === 'whisker' ? bounds(props.yBounds, values.value) : [Math.min(0,...values.value),Math.max(1,...values.value)] as [number,number])
 const ticks = (b: number[]) => Array.from({length:5},(_,i)=>b[0]+(b[1]-b[0])*i/4)
 const xp=(v:number)=>L+(v-xB.value[0])/(xB.value[1]-xB.value[0])*pw
-const yScale = computed(() => props.yBounds && props.yBounds.length === 2 ? props.yBounds : yB.value)
+const yScale = computed(() => {
+ if (props.kind === 'scatter' && props.yBounds?.length === 2) {
+  const [min, max] = props.yBounds.map(Number)
+  if (Number.isFinite(min) && Number.isFinite(max) && min < max) return [min, max]
+ }
+ return props.yBounds?.length === 2 ? props.yBounds : yB.value
+})
 const xTicks = computed(() => ticks(xB.value))
 const yTicks = computed(() => ticks(yScale.value))
 const yp=(v:number)=>{
- const min=props.yBounds?.[0] ?? yB.value[0]
- const max=props.yBounds?.[1] ?? yB.value[1]
- return T+ph-(v-min)/(max-min)*ph
+ const [min, max] = yScale.value.map(Number)
+ return T+ph-(Number(v)-min)/(max-min)*ph
 }
 const barMax = computed(()=>Math.max(1,...values.value))
+const probabilityScale = computed(() => total.value <= 1.005 ? 100 : 1)
+const probabilityLabel = (v:number) => `${label(v * probabilityScale.value)}${normalized.value ? '%' : ''}`
+const seriesColor = (index:number) => [
+ 'var(--accent)',
+ 'var(--muted)',
+ 'color-mix(in srgb, var(--accent) 58%, var(--fg))',
+ 'color-mix(in srgb, var(--muted) 58%, var(--fg))',
+][index % 4]
 const total = computed(()=>points.value.reduce((s,p)=>s+(finite(p.value)?p.value:0),0))
 const normalized = computed(()=>Math.abs(total.value-1)<0.005 || Math.abs(total.value-100)<0.5)
 const error = computed(()=>{
@@ -37,11 +51,11 @@ const error = computed(()=>{
 const label = (v:number) => Number.isInteger(v) ? String(v) : Number(v.toFixed(2)).toString()
 </script>
 <template>
-  <div v-if="error" class="plot-error">{{ error }}</div>
+  <BlockError v-if="error" :message="error" />
   <div v-else class="plot-wrap">
     <div v-if="kind==='whisker'" class="plot-note">Interval: {{ uncertaintyLabel }}</div>
     <div v-if="kind==='probability' && !normalized" class="plot-note">Non-normalized values · total {{ label(total) }}{{ Math.abs(total-100)<0.5 ? '%' : total<=1.005 ? ' (proportion scale)' : ' (raw scale)' }}</div>
-    <div v-if="kind==='bar'&&variant==='grouped'" class="legend"><span v-for="(s,i) in series" :key="i"><i :style="{background:i%2?'var(--muted)':'var(--accent)'}"/>{{ s.name }}</span></div>
+    <div v-if="kind==='bar'&&variant==='grouped'" class="legend"><span v-for="(s,i) in series" :key="i"><i :style="{background:seriesColor(i)}"/>{{ s.name }}</span></div>
     <svg class="plot" viewBox="0 0 920 470" role="img">
       <g v-if="kind==='scatter' || kind==='whisker'">
         <g v-for="tick in kind==='scatter'?xTicks:xTicks" :key="`x${tick}`"><line :x1="xp(tick)" :x2="xp(tick)" :y1="T" :y2="T+ph" class="grid"/><text :x="xp(tick)" :y="T+ph+24" text-anchor="middle" class="tick">{{ label(tick) }}</text></g>
@@ -54,15 +68,15 @@ const label = (v:number) => Number.isInteger(v) ? String(v) : Number(v.toFixed(2
         <text v-if="kind==='whisker'" :x="L+pw/2" y="455" text-anchor="middle" class="axis-label">{{ xLabel }}</text><text v-if="kind==='whisker'" x="18" :y="T+ph/2" transform="rotate(-90 18 235)" text-anchor="middle" class="axis-label">{{ yLabel }}</text>
       </g>
       <g v-else-if="variant==='horizontal'">
-        <g v-for="tick in [0, .25, .5, .75, 1]" :key="tick"><line :x1="L+pw*tick" :x2="L+pw*tick" :y1="T" :y2="T+ph" class="grid"/><text :x="L+pw*tick" :y="T+ph+24" text-anchor="middle" class="tick">{{ label(barMax*tick) }}</text></g>
-        <g v-for="(p,i) in points" :key="i"><text :x="L-12" :y="T+ph*(i+.5)/points.length+5" text-anchor="end" class="tick">{{ p.label }}</text><rect :x="L" :y="T+ph*(i+.18)/points.length" :width="pw*p.value/barMax" :height="ph*.64/points.length" class="bar"/><text :x="L+pw*p.value/barMax+8" :y="T+ph*(i+.5)/points.length+5" class="tick">{{ p.value }}</text></g>
+        <g v-for="tick in [0, .25, .5, .75, 1]" :key="tick"><line :x1="L+pw*tick" :x2="L+pw*tick" :y1="T" :y2="T+ph" class="grid"/><text :x="L+pw*tick" :y="T+ph+24" text-anchor="middle" class="tick">{{ kind==='probability' ? probabilityLabel(barMax*tick) : label(barMax*tick) }}</text></g>
+        <g v-for="(p,i) in points" :key="i"><text :x="L-12" :y="T+ph*(i+.5)/points.length+5" text-anchor="end" class="tick">{{ p.label }}</text><rect :x="L" :y="T+ph*(i+.18)/points.length" :width="pw*p.value/barMax" :height="ph*.64/points.length" class="bar"/><text :x="L+pw*p.value/barMax+8" :y="T+ph*(i+.5)/points.length+5" class="tick">{{ kind==='probability' ? probabilityLabel(p.value) : p.value }}</text></g>
         <text :x="L+pw/2" y="455" text-anchor="middle" class="axis-label">{{ valueLabel || 'Value' }}</text>
       </g>
       <g v-else>
         <g v-for="tick in [0, .25, .5, .75, 1]" :key="tick"><line :x1="L" :x2="L+pw" :y1="T+ph*(1-tick)" :y2="T+ph*(1-tick)" class="grid"/><text :x="L-12" :y="T+ph*(1-tick)+5" text-anchor="end" class="tick">{{ label(barMax*tick) }}</text></g>
         <g v-for="(p,i) in points" :key="i"><text :x="L+pw*(i+.5)/points.length" :y="T+ph+23" text-anchor="middle" class="tick">{{ p.label }}</text>
-          <template v-if="variant==='grouped'"><rect v-for="(s,j) in series" :key="j" :x="L+pw*i/points.length+pw*(j+.12)/points.length/series.length" :y="T+ph-ph*s.values[i]/barMax" :width="pw*.76/points.length/series.length" :height="ph*s.values[i]/barMax" class="bar" :style="{fill:j%2?'var(--muted)':'var(--accent)'}"/></template>
-          <template v-else><rect :x="L+pw*(i+.2)/points.length" :y="T+ph-ph*p.value/barMax" :width="pw*.6/points.length" :height="ph*p.value/barMax" class="bar"/><text :x="L+pw*(i+.5)/points.length" :y="T+ph-ph*p.value/barMax-8" text-anchor="middle" class="tick">{{ kind==='probability' ? `${label(p.value*(total<=1.005?100:1))}${normalized?'%':''}` : p.value }}</text></template>
+          <template v-if="variant==='grouped'"><rect v-for="(s,j) in series" :key="j" :x="L+pw*i/points.length+pw*(j+.12)/points.length/series.length" :y="T+ph-ph*s.values[i]/barMax" :width="pw*.76/points.length/series.length" :height="ph*s.values[i]/barMax" class="bar" :style="{fill:seriesColor(j)}"/></template>
+          <template v-else><rect :x="L+pw*(i+.2)/points.length" :y="T+ph-ph*p.value/barMax" :width="pw*.6/points.length" :height="ph*p.value/barMax" class="bar"/><text :x="L+pw*(i+.5)/points.length" :y="T+ph-ph*p.value/barMax-8" text-anchor="middle" class="tick">{{ kind==='probability' ? probabilityLabel(p.value) : p.value }}</text></template>
         </g>
         <text :x="L+pw/2" y="455" text-anchor="middle" class="axis-label">{{ xLabel || 'Category' }}</text><text x="18" :y="T+ph/2" transform="rotate(-90 18 235)" text-anchor="middle" class="axis-label">{{ valueLabel || (kind==='probability'?'Probability':'Value') }}</text>
       </g>
@@ -70,5 +84,5 @@ const label = (v:number) => Number.isInteger(v) ? String(v) : Number(v.toFixed(2
   </div>
 </template>
 <style scoped>
-.plot-wrap{width:100%;color:var(--fg);font-family:var(--font-body)}.plot{display:block;width:100%;height:auto;overflow:visible}.grid{stroke:var(--rule);stroke-width:1}.tick{fill:var(--muted);font-size:13px}.axis-label{fill:var(--fg);font-size:15px;font-weight:600}.mark{fill:var(--accent);stroke:var(--bg);stroke-width:2}.bar{fill:var(--accent)}.whisker{stroke:var(--accent);stroke-width:3}.plot-error{padding:1rem;border-left:4px solid #ef4444;color:var(--fg);background:var(--accent-soft)}.plot-note{color:var(--muted);font-size:.85rem;text-align:right}.legend{display:flex;justify-content:center;gap:1.5rem}.legend i{display:inline-block;width:.65rem;height:.65rem;margin-right:.4rem}
+.plot-wrap{width:100%;color:var(--fg);font-family:var(--font-body)}.plot{display:block;width:100%;height:auto;overflow:visible}.grid{stroke:var(--rule);stroke-width:1}.tick{fill:var(--muted);font-size:13px}.axis-label{fill:var(--fg);font-size:15px;font-weight:600}.mark{fill:var(--accent);stroke:var(--bg);stroke-width:2}.bar{fill:var(--accent)}.whisker{stroke:var(--accent);stroke-width:3}.plot-note{color:var(--muted);font-size:.85rem;text-align:right}.legend{display:flex;justify-content:center;gap:1.5rem}.legend i{display:inline-block;width:.65rem;height:.65rem;margin-right:.4rem}
 </style>
