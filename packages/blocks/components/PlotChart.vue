@@ -70,7 +70,7 @@ const label = (v:number) => Number.isInteger(v) ? String(v) : Number(v.toFixed(2
       <g v-else-if="variant==='horizontal'">
         <g v-for="tick in [0, .25, .5, .75, 1]" :key="tick"><line :x1="L+pw*tick" :x2="L+pw*tick" :y1="T" :y2="T+ph" class="grid"/><text :x="L+pw*tick" :y="T+ph+24" text-anchor="middle" class="tick">{{ kind==='probability' ? probabilityLabel(barMax*tick) : label(barMax*tick) }}</text></g>
         <g v-for="(p,i) in points" :key="i"><text :x="L-12" :y="T+ph*(i+.5)/points.length+5" text-anchor="end" class="tick">{{ p.label }}</text><rect :x="L" :y="T+ph*(i+.18)/points.length" :width="pw*p.value/barMax" :height="ph*.64/points.length" class="bar"/><text :x="L+pw*p.value/barMax+8" :y="T+ph*(i+.5)/points.length+5" class="tick">{{ kind==='probability' ? probabilityLabel(p.value) : p.value }}</text></g>
-        <text :x="L+pw/2" y="455" text-anchor="middle" class="axis-label">{{ valueLabel || 'Value' }}</text>
+        <text :x="L+pw/2" y="455" text-anchor="middle" class="axis-label">{{ valueLabel || xLabel || 'Value' }}</text>
       </g>
       <g v-else>
         <g v-for="tick in [0, .25, .5, .75, 1]" :key="tick"><line :x1="L" :x2="L+pw" :y1="T+ph*(1-tick)" :y2="T+ph*(1-tick)" class="grid"/><text :x="L-12" :y="T+ph*(1-tick)+5" text-anchor="end" class="tick">{{ label(barMax*tick) }}</text></g>

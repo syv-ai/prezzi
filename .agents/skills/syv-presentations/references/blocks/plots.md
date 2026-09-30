@@ -22,7 +22,7 @@ series:
     values: [7, 11]
 ```
 
-Values are raw non-negative numbers. Bars share one scale starting at zero, show numeric ticks and value labels; grouped series must have one value per category. Vertical/grouped categories are limited to eight and grouped series to four.
+Values are raw non-negative numbers. Bars share one scale starting at zero and show numeric ticks; single-series bars also label each value. Grouped series must have one value per category and use a legend. Categories are limited to eight and grouped series to four. For horizontal bars, `xLabel` names the value axis (`valueLabel` takes precedence if both are set).
 
 ## `scatter-plot`
 
