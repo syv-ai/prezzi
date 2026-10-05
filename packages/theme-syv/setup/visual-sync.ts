@@ -1,0 +1,288 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
+import { parseSync } from '@slidev/parser'
+import { applyStructureChange, type StructureChange } from './visual-structure.ts'
+
+export interface VisualChange {
+  slideNumber: number
+  target: { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
+  textBefore: string
+  textAfter: string
+  /** Movement in unscaled slide pixels, not a change caused by text reflow. */
+  delta: { x: number; y: number }
+  /** Absolute scale transition; source markup must match scaleBefore. */
+  scale?: { before: number; after: number }
+  rotation?: { before: number; after: number }
+}
+
+export class VisualSyncError extends Error {
+  readonly status: number
+  constructor(message: string, status = 400) { super(message); this.status = status }
+}
+
+export function revision(source: string): string {
+  return createHash('sha256').update(source).digest('hex')
+}
+
+function assertChange(change: VisualChange) {
+  if (!Number.isInteger(change.slideNumber) || change.slideNumber < 1 || change.slideNumber > 1000)
+    throw new VisualSyncError('Invalid slide number')
+  if (typeof change.textBefore !== 'string' || typeof change.textAfter !== 'string' || change.textAfter.length > 4000 || /[\r\n]/.test(change.textAfter))
+    throw new VisualSyncError('Only single-line plain text is supported')
+  if (!change.delta || !Number.isFinite(change.delta.x) || !Number.isFinite(change.delta.y) || Math.abs(change.delta.x) > 1280 || Math.abs(change.delta.y) > 720)
+    throw new VisualSyncError('Invalid movement')
+  if (change.scale && (!Number.isFinite(change.scale.before) || !Number.isFinite(change.scale.after) || change.scale.before < 0.25 || change.scale.before > 4 || change.scale.after < 0.25 || change.scale.after > 4))
+    throw new VisualSyncError('Scale must be between 0.25 and 4')
+  if (change.rotation && (![change.rotation.before, change.rotation.after].every(Number.isFinite)
+    || [change.rotation.before, change.rotation.after].some(n => n < -180 || n > 180)))
+    throw new VisualSyncError('Rotation must be finite degrees between -180 and 180')
+  if (change.target.kind === 'cover') {
+    if (!['title', 'chip', 'subtitle'].includes(change.target.field)) throw new VisualSyncError('Unsupported cover field')
+  }
+  else if (change.target.kind === 'html') {
+    if (!Array.isArray(change.target.path) || !change.target.path.length || change.target.path.length > 20 || change.target.path.some(n => !Number.isInteger(n) || n < 0 || n > 100) || !/^[a-z][a-z0-9-]*$/.test(change.target.tag) || (change.target.textNode !== undefined && (!Number.isInteger(change.target.textNode) || change.target.textNode < 0 || change.target.textNode > 20)))
+      throw new VisualSyncError('Invalid HTML path')
+  }
+  else throw new VisualSyncError('Unsupported target')
+}
+
+type Patch = { start: number; end: number; text: string }
+function applyPatches(source: string, patches: Patch[]): string {
+  patches.sort((a, b) => b.start - a.start)
+  let last = source.length + 1
+  for (const patch of patches) {
+    if (patch.start < 0 || patch.end < patch.start || patch.end > last) throw new VisualSyncError('Overlapping or invalid source edits')
+    source = source.slice(0, patch.start) + patch.text + source.slice(patch.end)
+    last = patch.start
+  }
+  return source
+}
+
+const escapeHTML = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const offsetRe = /(?:^|;)\s*translate\s*:\s*(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s*(?=;|$)/i
+function rounded(n: number): number { return Math.round(n * 100) / 100 }
+
+function openingTagInsertion(content: string, start: number): number {
+  if (content[start] !== '<') throw new VisualSyncError('Unsupported HTML opening tag')
+  let quote: string | undefined
+  for (let i = start + 1; i < content.length; i++) {
+    const char = content[i]
+    if (quote) {
+      if (char === quote) quote = undefined
+    }
+    else if (char === '"' || char === "'") quote = char
+    else if (char === '>') {
+      let before = i - 1
+      while (before > start && /\s/.test(content[before])) before--
+      if (content[before] === '/') {
+        while (before > start && /\s/.test(content[before - 1])) before--
+        return before
+      }
+      return i
+    }
+  }
+  throw new VisualSyncError('Unterminated HTML opening tag')
+}
+
+function editHTML(content: string, changes: VisualChange[]): string {
+  const root = parseTemplate(content, { comments: true })
+  const patches: Patch[] = []
+  const touched = new Set<string>()
+  for (const change of changes) {
+    if (change.target.kind !== 'html') throw new VisualSyncError('Only raw HTML is editable on this layout')
+    const key = change.target.path.join('.')
+    if (touched.has(key)) throw new VisualSyncError('Duplicate element in sync batch')
+    touched.add(key)
+    let children: any[] = root.children
+    let node: any
+    for (const index of change.target.path) {
+      node = children.filter(child => child.type === NodeTypes.ELEMENT)[index]
+      if (!node) throw new VisualSyncError('Element no longer exists', 409)
+      children = node.children
+    }
+    if (node.tag.toLowerCase() !== change.target.tag) throw new VisualSyncError('Element changed', 409)
+    const textChildren = node.children.filter((child: any) => child.type === NodeTypes.TEXT)
+    const elementChildren = node.children.filter((child: any) => child.type === NodeTypes.ELEMENT)
+    const textNode = change.target.textNode === undefined
+      ? textChildren.length === 1 && !elementChildren.length ? textChildren[0] : undefined
+      : change.target.textNode === 0 && node.children[0]?.type === NodeTypes.TEXT ? node.children[0] : undefined
+    if (change.textAfter !== change.textBefore) {
+      if (textNode?.content === change.textBefore)
+        patches.push({ start: textNode.loc.start.offset, end: textNode.loc.end.offset, text: escapeHTML(change.textAfter) })
+      else if (change.textBefore === '' && !textNode && (change.target.textNode === 0 || (change.target.textNode === undefined && !node.children.length))) {
+        // Undo of a cleared text run: the parser has no text node left to replace.
+        const start = openingTagInsertion(content, node.loc.start.offset) + 1
+        if (content[start - 1] !== '>' || !new RegExp(`</${node.tag}\\s*>$`, 'i').test(node.loc.source))
+          throw new VisualSyncError('This element cannot contain editable text')
+        patches.push({ start, end: start, text: escapeHTML(change.textAfter) })
+      }
+      else throw new VisualSyncError('Text no longer matches a plain-text element', 409)
+    }
+    const scaling = change.scale && change.scale.after !== change.scale.before
+    const moving = change.delta.x !== 0 || change.delta.y !== 0
+    const rotating = change.rotation && change.rotation.after !== change.rotation.before
+    if (scaling || moving || rotating) {
+      const insertion = openingTagInsertion(content, node.loc.start.offset)
+      const styleProp = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'style')
+      const scaleMarker = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-scale')
+      const offsetMarker = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-offset')
+      const rotateMarker = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-rotate')
+      let style: string = String(styleProp?.value?.content ?? '')
+      const appendStyle = (declaration: string) => style = style.trim() ? `${style.trim().replace(/;?$/, ';')} ${declaration}` : declaration
+      if (scaling) {
+        const current = style.match(/(?:^|;)\s*scale\s*:\s*([\d.]+)\s*(?=;|$)/i)
+        if (current && !scaleMarker) throw new VisualSyncError('Existing scale belongs to this slide, not the visual editor')
+        if (Math.abs(Number(current?.[1] ?? 1) - change.scale!.before) > 0.001)
+          throw new VisualSyncError('Scale no longer matches', 409)
+        if (change.scale!.after === 1 && scaleMarker) {
+          style = style.replace(/(^|;)\s*scale\s*:\s*[\d.]+\s*(;|$)/i, (_: string, before: string, after: string) => before && after ? ';' : '').trim()
+          const start = scaleMarker.loc.start.offset
+          patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: scaleMarker.loc.end.offset, text: '' })
+        }
+        else if (current) style = style.replace(/((?:^|;)\s*scale\s*:\s*)[\d.]+/i, `$1${rounded(change.scale!.after)}`)
+        else {
+          appendStyle(`scale: ${rounded(change.scale!.after)}`)
+          if (!scaleMarker) patches.push({ start: insertion, end: insertion, text: ' data-visual-scale=""' })
+        }
+      }
+      if (rotating) {
+        const current = style.match(/(?:^|;)\s*rotate\s*:\s*(-?\d+(?:\.\d+)?)deg\s*(?=;|$)/i)
+        if (current && !rotateMarker) throw new VisualSyncError('Existing rotate belongs to this slide, not the visual editor')
+        const currentDegrees = Number(current?.[1] ?? 0)
+        if (Math.abs(currentDegrees - change.rotation!.before) > 0.001) throw new VisualSyncError('Rotation no longer matches', 409)
+        if (change.rotation!.after === 0 && rotateMarker) {
+          style = style.replace(/(^|;)\s*rotate\s*:\s*-?\d+(?:\.\d+)?deg\s*(;|$)/i, (_: string, before: string, after: string) => before && after ? ';' : '').trim()
+          const start = rotateMarker.loc.start.offset
+          patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: rotateMarker.loc.end.offset, text: '' })
+        }
+        else if (current) style = style.replace(/((?:^|;)\s*rotate\s*:\s*)-?\d+(?:\.\d+)?deg/i, `$1${rounded(change.rotation!.after)}deg`)
+        else {
+          appendStyle(`rotate: ${rounded(change.rotation!.after)}deg`)
+          if (!rotateMarker) patches.push({ start: insertion, end: insertion, text: ' data-visual-rotate=""' })
+        }
+      }
+      if (moving) {
+        const current = style.match(offsetRe)
+        if (current && !offsetMarker) throw new VisualSyncError('Existing translate belongs to this slide, not the visual editor')
+        const x = rounded(Number(current?.[1] ?? 0) + change.delta.x)
+        const y = rounded(Number(current?.[2] ?? 0) + change.delta.y)
+        if (current && x === 0 && y === 0 && offsetMarker) {
+          style = style.replace(/(^|;)\s*translate\s*:\s*-?\d+(?:\.\d+)?px\s+-?\d+(?:\.\d+)?px\s*(;|$)/i,
+            (_: string, before: string, after: string) => before && after ? ';' : '').trim()
+          const start = offsetMarker.loc.start.offset
+          patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: offsetMarker.loc.end.offset, text: '' })
+        }
+        else if (current) style = style.replace(offsetRe, match => match.replace(/-?\d+(?:\.\d+)?px\s+-?\d+(?:\.\d+)?px/, `${x}px ${y}px`))
+        else {
+          appendStyle(`translate: ${x}px ${y}px`)
+          if (!offsetMarker) patches.push({ start: insertion, end: insertion, text: ' data-visual-offset=""' })
+        }
+      }
+      if (styleProp) {
+        const start = styleProp.loc.start.offset
+        patches.push({ start: style ? start : start - (content[start - 1] === ' ' ? 1 : 0), end: styleProp.loc.end.offset,
+          text: style ? `style="${style.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"` : '' })
+      }
+      else if (style) patches.unshift({ start: insertion, end: insertion, text: ` style="${style.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"` })
+    }
+  }
+  return applyPatches(content, patches)
+}
+
+/** Pure source transformation: either every change is mapped or nothing is written. */
+export function applyVisualChanges(source: string, changes: VisualChange[], filepath = 'slides.md'): string {
+  if (!Array.isArray(changes) || !changes.length || changes.length > 100) throw new VisualSyncError('Provide 1–100 changes')
+  for (const change of changes) assertChange(change)
+  changes = changes.filter(change => change.textAfter !== change.textBefore || change.delta.x !== 0 || change.delta.y !== 0 || (change.scale && change.scale.after !== change.scale.before) || (change.rotation && change.rotation.after !== change.rotation.before))
+  if (!changes.length) return source
+  const parsed = parseSync(source, filepath)
+  const bySlide = new Map<number, VisualChange[]>()
+  for (const change of changes) bySlide.set(change.slideNumber, [...(bySlide.get(change.slideNumber) ?? []), change])
+  const lines = source.split('\n')
+  const offsets = [0]
+  for (const line of lines) offsets.push(offsets[offsets.length - 1] + line.length + 1)
+  const patches: Patch[] = []
+  for (const [slideNo, group] of bySlide) {
+    const slide = parsed.slides[slideNo - 1]
+    if (!slide) throw new VisualSyncError('Slide no longer exists', 409)
+    let changedRaw: string
+    const layout = slide.frontmatter.layout ?? parsed.slides[0]?.frontmatter.defaults?.layout ?? 'default'
+    if (group.every(change => change.target.kind === 'cover') && (layout === 'cover-classic' || layout === 'cover')) {
+      if (!slide.frontmatterDoc) throw new VisualSyncError('Cover has no frontmatter')
+      const doc = slide.frontmatterDoc.clone()
+      const positions = { ...(slide.frontmatter.visualPos ?? {}) }
+      const rotations = { ...(slide.frontmatter.visualRotate ?? {}) }
+      const fields = new Set<string>()
+      for (const change of group) {
+        const field = (change.target as Extract<VisualChange['target'], { kind: 'cover' }>).field
+        if (layout === 'cover' && field === 'chip') throw new VisualSyncError('This cover has no chip')
+        if (fields.has(field)) throw new VisualSyncError('Duplicate cover field')
+        fields.add(field)
+        if (String(slide.frontmatter[field] ?? '') !== change.textBefore) throw new VisualSyncError('Cover text changed', 409)
+        if (change.textAfter !== change.textBefore) doc.set(field, change.textAfter)
+        if (change.delta.x || change.delta.y) {
+          const old = positions[field] ?? { x: 0, y: 0 }
+          positions[field] = { x: rounded(old.x + change.delta.x), y: rounded(old.y + change.delta.y) }
+        }
+        if (change.rotation) {
+          const current = Number(rotations[field] ?? 0)
+          if (Math.abs(current - change.rotation.before) > 0.001) throw new VisualSyncError('Cover rotation no longer matches', 409)
+          if (change.rotation.after === 0) delete rotations[field]
+          else rotations[field] = rounded(change.rotation.after)
+        }
+        if (change.scale) {
+          const scales = { ...(slide.frontmatter.visualScale ?? {}) }
+          const current = Number(scales[field] ?? 1)
+          if (Math.abs(current - change.scale.before) > 0.001) throw new VisualSyncError('Cover scale no longer matches', 409)
+          if (change.scale.after === 1) delete scales[field]
+          else scales[field] = change.scale.after
+          if (Object.keys(scales).length) doc.set('visualScale', scales)
+          else doc.delete('visualScale')
+        }
+      }
+      if (Object.keys(positions).length) doc.set('visualPos', positions)
+      if (Object.keys(rotations).length) doc.set('visualRotate', rotations)
+      else doc.delete('visualRotate')
+      const frontmatter = slide.raw.match(/^---[^\n]*\n[\s\S]*?\n---/)
+      if (!frontmatter) throw new VisualSyncError('Cover frontmatter not found')
+      changedRaw = `---\n${doc.toString().trimEnd()}\n---${slide.raw.slice(frontmatter[0].length)}`
+    }
+    else if (group.every(change => change.target.kind === 'html') && layout === 'default') {
+      if (!slide.content) throw new VisualSyncError('No slide HTML to edit')
+      const start = slide.raw.indexOf(slide.content)
+      if (start < 0) throw new VisualSyncError('Slide content not found')
+      const next = editHTML(slide.content, group)
+      changedRaw = slide.raw.slice(0, start) + next + slide.raw.slice(start + slide.content.length)
+    }
+    else throw new VisualSyncError('This layout or element is not yet supported')
+    patches.push({ start: offsets[slide.start], end: Math.min(source.length, offsets[slide.end] - 1), text: changedRaw })
+  }
+  return applyPatches(source, patches)
+}
+
+async function commitSource(filepath: string, expectedRevision: string, transform: (source: string) => string, beforeCommit?: () => Promise<void>): Promise<string> {
+  const source = await readFile(filepath, 'utf8')
+  if (revision(source) !== expectedRevision) throw new VisualSyncError('The deck changed since editing began. No changes were written.', 409)
+  const result = transform(source)
+  if (result === source) return expectedRevision
+  const tmp = join(dirname(filepath), `.visual-sync-${randomUUID()}.tmp`)
+  try {
+    await writeFile(tmp, result, { flag: 'wx' })
+    await beforeCommit?.()
+    if (revision(await readFile(filepath, 'utf8')) !== expectedRevision)
+      throw new VisualSyncError('The deck changed during sync. No changes were written.', 409)
+    await rename(tmp, filepath)
+  }
+  finally { await unlink(tmp).catch(() => {}) }
+  return revision(result)
+}
+export function syncVisualChanges(filepath: string, expectedRevision: string, changes: VisualChange[], beforeCommit?: () => Promise<void>): Promise<string> {
+  return commitSource(filepath, expectedRevision, source => applyVisualChanges(source, changes, filepath), beforeCommit)
+}
+export async function syncStructureChange(filepath: string, expectedRevision: string, change: StructureChange): Promise<{ revision: string; identity?: string }> {
+  const operation = change.action === 'insert' && !change.identity ? { ...change, identity: randomUUID() } : change
+  const nextRevision = await commitSource(filepath, expectedRevision, source => applyStructureChange(source, operation))
+  return { revision: nextRevision, ...(operation.action === 'insert' ? { identity: operation.identity } : {}) }
+}

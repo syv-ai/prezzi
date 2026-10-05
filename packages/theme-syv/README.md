@@ -23,6 +23,42 @@ element; preset-specific tokens resolve via `[data-preset="paper"]` /
 Default when `themeConfig.preset` is missing: `night`. Existing decks delivered before
 the preset rebuild continue to work without changes.
 
+## Visual editing in development
+
+All decks using this theme load the visual editor and its local-only source-sync
+plugin automatically in dev mode. The Slidev side editor starts closed but can
+still be opened from its toolbar. Click a component to mark it, type to edit
+source-backed HTML text, or drag it to move it anywhere on the selected component,
+including across edges and corners. Shift-drag on selected text to highlight
+characters instead of moving its box. Hold Alt/Option while dragging a selected
+component's edge or corner to scale it uniformly, keeping the opposite edge or
+corner in place. Hold Ctrl/Cmd while dragging the selected component to rotate;
+rotation takes precedence over scaling, and the cursor changes to a rotation
+symbol. Rotation snaps within 6° of each 45° step. Changes save on release or
+after a short typing pause. Saves go to that
+deck's `slides.md` with source-revision checks; conflicts preserve the draft
+instead of overwriting it. Undo and redo icons appear after an edit;
+Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and
+Ctrl+Y also work. History lasts for the current browser session and rejects
+reverts if the Markdown changed outside the editor.
+
+Supported: `cover` and `cover-classic` frontmatter text, position, scale, and
+rotation; raw-HTML components on `default` slides support editing, gestures, and
+copy/paste/duplicate. Unambiguous plain Markdown headings and paragraphs support
+component copy/duplicate, but not direct text edits or transforms yet. The eight
+edge/corner scale affordances appear while Alt/Option is held. Ctrl/Cmd+C/V/D
+are the only component copy/paste/duplicate controls. Copies use verified
+Markdown source receipts (not serialized DOM or an agent). Same-slide duplicates are inserted
+beside the source, and cross-slide paste targets the current default slide. The
+clipboard holds a session-specific component marker, not HTML; replacing it with
+ordinary text restores native paste. Text-range copy/paste remains native. Groups
+containing another copied component cannot be cloned until nested identities can
+be regenerated safely. Structural edits and gestures participate in undo/redo.
+Mixed-format raw-HTML headings can edit a direct text run without flattening
+styled children. Other block layouts and generated elements are unsupported.
+The deck template uses editable raw HTML for its first content slide; neither it
+nor the theme needs copied `setup/` files.
+
 ## Tokens
 
 Semantic CSS variables defined per-preset. Reference these — never raw colors or font

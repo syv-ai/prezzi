@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @syv-slidev/$DECK --fail-if-no-match dev",
+    "visual": "node packages/slidev/bin/slidev.mjs",
     "build": "pnpm --filter @syv-slidev/$DECK --fail-if-no-match build",
     "export": "pnpm --filter @syv-slidev/$DECK --fail-if-no-match export",
     "new": "node scripts/new-deck.mjs",

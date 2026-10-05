@@ -13,6 +13,10 @@
     }
   },
   "dependencies": {
+    "@slidev/client": "workspace:*",
+    "@slidev/parser": "workspace:*",
+    "@slidev/types": "workspace:*",
+    "@vue/compiler-dom": "^3.5.39",
     "@vueuse/math": "catalog:frontend"
   },
   "peerDependencies": {

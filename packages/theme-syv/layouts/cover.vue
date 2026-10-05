@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import SyvLogo from '../components/SyvLogo.vue'
+
+function positionStyle(offset?: { x: number; y: number }, scale = 1, rotate = 0) {
+  return { ...(offset && { translate: `${offset.x}px ${offset.y}px` }), scale: scale === 1 ? undefined : String(scale), rotate: rotate ? `${rotate}deg` : undefined }
+}
+
 </script>
 
 <template>
@@ -7,15 +12,17 @@ import SyvLogo from '../components/SyvLogo.vue'
     <div class="h-full grid grid-cols-[1fr_auto] items-center gap-16 px-20">
       <div>
         <h1
-          class="text-9xl font-light leading-[0.95] tracking-tight"
+          class="syv-cover-title text-9xl font-light leading-[0.95] tracking-tight"
           style="color: var(--fg); font-family: var(--font-display); font-variation-settings: var(--display-variation);"
+          :style="positionStyle($frontmatter.visualPos?.title, $frontmatter.visualScale?.title, $frontmatter.visualRotate?.title)"
         >
           <slot>{{ $frontmatter.title }}</slot>
         </h1>
         <div
           v-if="$frontmatter.subtitle"
-          class="mt-6 text-3xl font-light"
+          class="syv-cover-subtitle mt-6 text-3xl font-light"
           style="color: var(--subtitle); font-family: var(--font-display);"
+          :style="positionStyle($frontmatter.visualPos?.subtitle, $frontmatter.visualScale?.subtitle, $frontmatter.visualRotate?.subtitle)"
         >
           {{ $frontmatter.subtitle }}
         </div>

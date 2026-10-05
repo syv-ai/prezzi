@@ -1,3 +1,28 @@
+/* Individual translate/scale/rotate do not affect non-replaced inline boxes. Only
+   text tags selected by the editor or marked by a saved transform need a box;
+   :where() leaves author display rules (e.g. a block-styled span) in control. */
+:where(.slidev-layout :is(strong, b, em, i, span, small, mark, u, s, code):is(
+  [data-visual-selected="true"],
+  [data-visual-offset],
+  [data-visual-scale],
+  [data-visual-rotate]
+)) {
+  display: inline-block;
+}
+
+/* Visible affordance for the shared visual editor; outline does not affect layout. */
+.slidev-layout [data-visual-selected="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* A single resolved hover target gets a quiet outline; it never changes hit-testing.
+   Selection keeps its stronger outline and takes precedence over hover. */
+.slidev-layout [data-visual-hovered="true"]:not([data-visual-selected="true"]) {
+  outline: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
 /* Theme-wide background + text color for every Slidev layout.
    Values come from semantic tokens (see tokens.css).
    Specific layouts can override via .slidev-layout.<name>. */
@@ -25,4 +50,31 @@
 .slidev-layout ul.list-none,
 .slidev-layout ol.list-none {
   list-style: none;
+}
+
+/* Editor resize targets are rendered at the selected element's eight bounds. */
+.slidev-layout [data-visual-selected="true"][data-visual-rotate-mode="true"] {
+  cursor: crosshair;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M25 11a10 10 0 1 0 1 9' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M21 5l6 6-8 1' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, crosshair;
+}
+[data-visual-handle] {
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+}
+.visual-handle-corner,
+.visual-handle-edge::after {
+  border: 1px solid white;
+  border-radius: 50%;
+  background: var(--accent, #4263eb);
+}
+.visual-handle-edge::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 }

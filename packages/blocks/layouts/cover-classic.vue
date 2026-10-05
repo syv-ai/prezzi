@@ -14,6 +14,10 @@ const validationError =
   validateMaxLength('cover-classic', 'chip', props.chip, fieldMax('cover-classic', 'chip')) ??
   validateMaxLength('cover-classic', 'title', props.title, fieldMax('cover-classic', 'title')) ??
   validateMaxLength('cover-classic', 'subtitle', props.subtitle, fieldMax('cover-classic', 'subtitle'))
+
+function positionStyle(offset?: { x: number, y: number }, scale = 1, rotate = 0) {
+  return { ...(offset && { translate: `${offset.x}px ${offset.y}px` }), scale: scale === 1 ? undefined : String(scale), rotate: rotate ? `${rotate}deg` : undefined }
+}
 </script>
 
 <template>
@@ -21,9 +25,9 @@ const validationError =
     <BlockError v-if="validationError" :message="validationError" />
     <div v-else class="cover-classic-grid">
       <div class="cover-classic-left">
-        <div v-if="$frontmatter.chip" class="chip-tag cover-classic-chip">{{ $frontmatter.chip }}</div>
-        <h1 class="cover-classic-title">{{ $frontmatter.title }}</h1>
-        <div v-if="$frontmatter.subtitle" class="cover-classic-sub">{{ $frontmatter.subtitle }}</div>
+        <div v-if="$frontmatter.chip" class="chip-tag cover-classic-chip" :style="positionStyle($frontmatter.visualPos?.chip, $frontmatter.visualScale?.chip, $frontmatter.visualRotate?.chip)">{{ $frontmatter.chip }}</div>
+        <h1 class="cover-classic-title" :style="positionStyle($frontmatter.visualPos?.title, $frontmatter.visualScale?.title, $frontmatter.visualRotate?.title)">{{ $frontmatter.title }}</h1>
+        <div v-if="$frontmatter.subtitle" class="cover-classic-sub" :style="positionStyle($frontmatter.visualPos?.subtitle, $frontmatter.visualScale?.subtitle, $frontmatter.visualRotate?.subtitle)">{{ $frontmatter.subtitle }}</div>
       </div>
       <div class="cover-classic-right">
         <SyvLogo class="cover-classic-logo" />

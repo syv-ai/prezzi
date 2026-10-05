@@ -43,9 +43,10 @@ items:
 layout: default
 ---
 
-# First content slide
-
-Replace me.
+<div class="slide-shell">
+  <h1 class="deck-title">First content slide</h1>
+  <p>Replace me.</p>
+</div>
 
 ---
 layout: end

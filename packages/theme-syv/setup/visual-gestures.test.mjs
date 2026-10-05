@@ -1,0 +1,108 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { anchoredResizeDelta, resizeAxis, resizeScale, rotatedHandlePoint, rotationDegrees, slidePoint } from './visual-gestures.ts'
+
+test('resize scales uniformly from the opposite anchor with clamping', () => {
+  assert.equal(resizeScale(1, { x: 10, y: 10 }, { x: 20, y: 20 }, { x: 0, y: 0 }), 2)
+  assert.equal(resizeScale(1, { x: 10, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 0 }), 0.25)
+  assert.equal(resizeScale(3.9, { x: 10, y: 0 }, { x: 20, y: 0 }, { x: 0, y: 0 }), 4)
+})
+
+test('anchored scaling offsets the bounding box to keep the opposite point fixed for all handles', () => {
+  const expected = {
+    nw: { x: -50, y: -25 }, n: { x: 0, y: -25 }, ne: { x: 50, y: -25 },
+    e: { x: 50, y: 0 }, se: { x: 50, y: 25 }, s: { x: 0, y: 25 },
+    sw: { x: -50, y: 25 }, w: { x: -50, y: 0 },
+  }
+  for (const [handle, offset] of Object.entries(expected))
+    assert.deepEqual(anchoredResizeDelta(100, 50, 2, handle), offset)
+})
+
+test('rotated handle geometry stays on local corners and edge centers', () => {
+  const center = { x: 100, y: 80 }, width = 80, height = 40
+  const expected = {
+    0: { nw: { x: 60, y: 60 }, se: { x: 140, y: 100 }, n: { x: 100, y: 60 }, e: { x: 140, y: 80 } },
+    45: { nw: { x: 85.86, y: 37.57 }, se: { x: 114.14, y: 122.43 }, n: { x: 114.14, y: 65.86 }, e: { x: 128.28, y: 108.28 } },
+    90: { nw: { x: 120, y: 40 }, se: { x: 80, y: 120 }, n: { x: 120, y: 80 }, e: { x: 100, y: 120 } },
+  }
+  for (const [angle, handles] of Object.entries(expected))
+    for (const [handle, point] of Object.entries(handles)) {
+      const actual = rotatedHandlePoint(center, width, height, Number(angle), handle)
+      assert.ok(Math.abs(actual.x - point.x) < 0.01, `${angle}° ${handle} x`)
+      assert.ok(Math.abs(actual.y - point.y) < 0.01, `${angle}° ${handle} y`)
+    }
+})
+
+test('rotated anchored resize keeps the opposite corner and edge centers fixed', () => {
+  for (const angle of [0, 45, 90]) {
+    for (const handle of ['nw', 'n', 'e', 'se']) {
+      const opposite = { nw: 'se', n: 's', e: 'w', se: 'nw' }[handle]
+      const center = { x: 30, y: -12 }, width = 120, height = 70, ratio = 1.6
+      const anchorBefore = rotatedHandlePoint(center, width, height, angle, opposite)
+      const delta = anchoredResizeDelta(width, height, ratio, handle, angle)
+      const anchorAfter = rotatedHandlePoint({ x: center.x + delta.x, y: center.y + delta.y }, width * ratio, height * ratio, angle, opposite)
+      assert.ok(Math.abs(anchorBefore.x - anchorAfter.x) < 0.02, `${angle}° ${handle} x anchor`)
+      assert.ok(Math.abs(anchorBefore.y - anchorAfter.y) < 0.02, `${angle}° ${handle} y anchor`)
+      const axis = resizeAxis(handle, angle)
+      if (handle === 'n' || handle === 'e') {
+        const start = rotatedHandlePoint(center, width, height, angle, handle)
+        const projected = { x: start.x + axis.x * 15, y: start.y + axis.y * 15 }
+        const dimension = handle === 'e' ? width : height
+        assert.equal(resizeScale(1, start, projected, anchorBefore, true, axis), Math.round((1 + 15 / dimension) * 100) / 100)
+      }
+    }
+  }
+})
+
+test('rotation takes the shortest angular path and normalizes persisted angles', () => {
+  assert.equal(rotationDegrees({ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 0, y: 40 }, 0), 90)
+  assert.equal(rotationDegrees({ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 0, y: -40 }, 170), 80)
+  assert.equal(rotationDegrees({ x: 0, y: 0 }, { x: 40, y: 0 }, { x: -40, y: 0 }, 170), -10)
+  assert.equal(rotationDegrees({ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 0, y: 40 }, 170), -100)
+})
+
+test('rotation snaps to 45-degree increments, with signed equivalents above 180', () => {
+  const center = { x: 0, y: 0 }, start = { x: 40, y: 0 }
+  const resultAt = (degrees, initial = 0) => {
+    const radians = degrees * Math.PI / 180
+    return rotationDegrees(center, start, { x: 40 * Math.cos(radians), y: 40 * Math.sin(radians) }, initial)
+  }
+  assert.equal(resultAt(2), 0)
+  assert.equal(resultAt(43), 45)
+  assert.equal(resultAt(88), 90)
+  assert.equal(resultAt(133), 135)
+  assert.equal(resultAt(178), 180)
+  assert.equal(resultAt(-133), -135)
+  assert.equal(resultAt(-88), -90)
+  assert.equal(resultAt(-43), -45)
+  assert.equal(resultAt(22), 22)
+  assert.equal(resultAt(-22), -22)
+  assert.equal(resultAt(358), 0)
+  assert.equal(resultAt(225), -135) // The shortest path is -135°, equivalent to 225°.
+  assert.equal(resultAt(270), -90)
+  assert.equal(resultAt(315), -45)
+  assert.equal(resultAt(135, 180), -45) // 315° accumulated clockwise normalizes to -45°.
+})
+
+test('rotation responds to center drags and leaves a click unchanged', () => {
+  const center = { x: 50, y: 50 }
+  assert.equal(rotationDegrees(center, center, { x: 150, y: 50 }, 87.3), -172.7)
+  assert.equal(rotationDegrees(center, center, center, 87.3), 87.3)
+  assert.equal(rotationDegrees(center, { x: 60, y: 50 }, { x: 90, y: 50 }, 0), 30)
+})
+
+test('rotation stays continuous when a drag crosses the center threshold', () => {
+  const center = { x: 0, y: 0 }
+  const aroundBoundary = rotationDegrees(center, { x: 25, y: 0 }, { x: 23, y: 1 }, 0)
+  const beyondBoundary = rotationDegrees(center, { x: 25, y: 0 }, { x: 25, y: 1 }, 0)
+  assert.ok(Math.abs(aroundBoundary - beyondBoundary) < 3)
+  assert.equal(rotationDegrees(center, { x: 10, y: 0 }, { x: 10, y: 20 }, 0), 10)
+})
+
+test('rotation keeps angle-based behavior for drags around the perimeter', () => {
+  assert.equal(rotationDegrees({ x: 50, y: 50 }, { x: 90, y: 50 }, { x: 50, y: 90 }, 10), 100)
+})
+
+test('client coordinates map to the 1280 by 720 Slidev canvas', () => {
+  assert.deepEqual(slidePoint({ x: 150, y: 100 }, { left: 50, top: 10, width: 500, height: 360 }), { x: 256, y: 180 })
+})

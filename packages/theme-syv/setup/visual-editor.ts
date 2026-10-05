@@ -1,0 +1,1111 @@
+import { lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
+import { createApp, defineComponent, h, onBeforeUnmount, ref } from 'vue'
+import type { Position } from './visual-position'
+import { rebaseVisualPosition } from './visual-position'
+import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
+import { createVisualHistory } from './visual-history'
+import type { VisualChange } from './visual-sync'
+import { anchoredResizeDelta, resizeAxis, resizeScale, rotatedHandlePoint, rotationDegrees, slidePoint } from './visual-gestures'
+
+declare const __DEV__: boolean
+type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
+interface Draft {
+  node: HTMLElement
+  slideNumber: number
+  target: Target
+  textBefore: string
+  textEditable: boolean
+  textState: ReturnType<typeof createDraftTextState>
+  htmlBefore: string
+  styleBefore: string | null
+  editableBefore: string | null
+  delta: Position
+  scaleBefore: number
+  scale: number
+  rotationBefore: number
+  rotation: number
+  sourceKind?: string
+  sourcePath?: number[]
+}
+
+const buttonStyle = 'border:0;border-radius:6px;background:#18243a;color:white;padding:9px 12px;margin:3px;cursor:pointer'
+const inactiveButtonStyle = `${buttonStyle};opacity:.4;cursor:not-allowed`
+const rotationCursor = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M25 11a10 10 0 1 0 1 9' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M21 5l6 6-8 1' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, crosshair`
+
+const enableTextEditing = (node: HTMLElement) => {
+  node.contentEditable = 'true'
+  node.spellcheck = false
+}
+
+const VisualEditor = defineComponent({
+  setup() {
+    const status = ref('Vælg et element på sliden for at redigere eller flytte det.')
+    const dirty = ref(0)
+    const syncing = ref(false)
+    const failed = ref(false)
+    const selected = ref<HTMLElement | null>(null)
+    let hovered: HTMLElement | null = null
+    const clearHover = () => {
+      hovered?.removeAttribute('data-visual-hovered')
+      hovered = null
+    }
+    const drafts = new Map<string, Draft>()
+    const failedDrafts = new Set<Draft>()
+    const history = createVisualHistory()
+    const historyVersion = ref(0)
+    const clipboardVersion = ref(0)
+    const geometryVersion = ref(0)
+    const modifiers = ref({ alt: false, rotate: false, shift: false })
+    const inFlightMoves = new Map<Draft, Position>()
+    let sourceRevision = ''
+    let composing = false
+    let debounce: number | undefined
+    let syncPromise: Promise<void> | undefined
+    let caretOffset = 0
+    let rebinding = false
+    let unlockShortcuts: (() => void) | undefined
+    let dragging: { draft: Draft; startX: number; startY: number; x: number; y: number; pointerId: number; moved: boolean; delta: Position; mode: 'move' | 'resize' | 'rotate'; startScale: number; startRotation: number; center: { x: number; y: number }; handle: string; width: number; height: number; angle: number; caretOnRelease?: boolean } | undefined
+    let suppressDragClick = false
+    let priorUserSelect: string | undefined
+    const restoreUserSelect = () => {
+      if (priorUserSelect === undefined) return
+      document.documentElement.style.userSelect = priorUserSelect
+      priorUserSelect = undefined
+    }
+    let clipboardReceipt: { revision: string; receipt: any } | undefined
+    let pendingCopy: Promise<void> | undefined
+    let clipboardToken: string | undefined
+    let copyingComponent = false
+    let structuring = false
+
+    const slideNumber = () => Number(location.pathname.match(/\/(\d+)\/?$/)?.[1] ?? 1)
+    const slide = () => [...document.querySelectorAll<HTMLElement>('.slidev-page')].find(page => {
+      const r = page.getBoundingClientRect()
+      return r.width > 0 && r.height > 0 && getComputedStyle(page).display !== 'none'
+    })
+    const currentTranslate = (node: HTMLElement): Position => {
+      const values = node.style.translate.match(/^(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px$/)
+      return { x: Number(values?.[1] ?? 0), y: Number(values?.[2] ?? 0) }
+    }
+    const elementPath = (node: HTMLElement, layout: HTMLElement): number[] | null => {
+      const path: number[] = []
+      for (let current: HTMLElement | null = node; current && current !== layout; current = current.parentElement) {
+        if (!current.parentElement) return null
+        path.unshift([...current.parentElement.children].indexOf(current))
+      }
+      return layout.contains(node) ? path : null
+    }
+    const identify = (node: HTMLElement): Target | null => {
+      const layout = node.closest<HTMLElement>('.slidev-layout')
+      if (!layout) return null
+      if (layout.classList.contains('cover-classic') || layout.classList.contains('cover')) {
+        if (node.classList.contains('cover-classic-title') || node.classList.contains('syv-cover-title')) return { kind: 'cover', field: 'title' }
+        if (node.classList.contains('cover-classic-chip')) return { kind: 'cover', field: 'chip' }
+        if (node.classList.contains('cover-classic-sub') || node.classList.contains('syv-cover-subtitle')) return { kind: 'cover', field: 'subtitle' }
+        return null
+      }
+      if (!layout.classList.contains('default') || node.closest('.syv-footer') || node instanceof SVGElement) return null
+      const path = elementPath(node, layout)
+      if (!path?.length) return null
+      // A mixed heading has a direct text run followed by styled children.
+      // Edit that run without flattening the child markup or changing slides.md on selection.
+      const leading = node.firstChild
+      const textNode = node.matches('h1.deck-title') && node.children.length
+        && (leading?.nodeType === Node.ELEMENT_NODE || (leading?.nodeType === Node.TEXT_NODE && leading.textContent?.trim())) ? 0 : undefined
+      return { kind: 'html', path, tag: node.tagName.toLowerCase(), ...(textNode !== undefined && { textNode }) }
+    }
+    const readText = (node: HTMLElement, target: Target) => {
+      if (target.kind !== 'html' || target.textNode === undefined) return node.textContent ?? ''
+      let text = ''
+      for (const child of node.childNodes) {
+        if (child.nodeType !== Node.TEXT_NODE) break
+        text += child.textContent ?? ''
+      }
+      return text
+    }
+    const writeText = (node: HTMLElement, target: Target, text: string) => {
+      if (target.kind === 'html' && target.textNode !== undefined) {
+        if (node.firstChild?.nodeType === Node.TEXT_NODE) {
+          while (node.firstChild.nextSibling?.nodeType === Node.TEXT_NODE) node.firstChild.nextSibling.remove()
+          node.firstChild.textContent = text
+        }
+        else node.insertBefore(document.createTextNode(text), node.firstChild)
+      }
+      else node.textContent = text
+    }
+    const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.path.join('.')}`
+    const hasChange = (draft: Draft) => (draft.textEditable && draftTextIsDirty(draft.textState)) || draft.delta.x !== 0 || draft.delta.y !== 0 || draft.scale !== draft.scaleBefore || draft.rotation !== draft.rotationBefore
+    const renderedScale = (node: HTMLElement) => Math.min(4, Math.max(0.25, Number(node.style.scale || node.dataset.visualScale || 1)))
+    const renderedRotation = (node: HTMLElement) => { const value = node.dataset.visualRotate || node.style.rotate || '0'; return Number.parseFloat(value) || 0 }
+    const applyModifierToSelection = (draft?: Draft) => {
+      if (!selected.value) return
+      const canTransform = draft?.target.kind === 'cover' || draft?.sourceKind === 'html'
+      selected.value.dataset.visualRotateMode = String(modifiers.value.rotate && !!canTransform)
+      selected.value.dataset.visualScaleMode = String(modifiers.value.alt && !modifiers.value.rotate && !!canTransform)
+    }
+    const captureCaret = () => {
+      const node = selected.value
+      const selection = window.getSelection()
+      if (!node || !selection?.anchorNode || !node.contains(selection.anchorNode)) return
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      range.setEnd(selection.anchorNode, selection.anchorOffset)
+      caretOffset = range.toString().length
+    }
+    const restoreCaret = (node: HTMLElement) => {
+      const text = node.firstChild
+      if (!text || text.nodeType !== Node.TEXT_NODE) return
+      const range = document.createRange()
+      range.setStart(text, Math.min(caretOffset, text.textContent?.length ?? 0))
+      range.collapse(true)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+    const placeCaretAtPoint = (node: HTMLElement, x: number, y: number) => {
+      // Caret APIs may report the transparent drag surface instead of the text beneath it.
+      const surface = document.querySelector<HTMLElement>('[data-visual-text-drag]')
+      const priorPointerEvents = surface?.style.pointerEvents
+      if (surface) surface.style.pointerEvents = 'none'
+      const documentWithCaret = document as Document & {
+        caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
+        caretRangeFromPoint?: (x: number, y: number) => Range | null
+      }
+      let position: ReturnType<NonNullable<typeof documentWithCaret.caretPositionFromPoint>> | null = null
+      let range: Range | null = null
+      try {
+        position = documentWithCaret.caretPositionFromPoint?.(x, y) ?? null
+        if (position && node.contains(position.offsetNode)) {
+          range = document.createRange()
+          range.setStart(position.offsetNode, position.offset)
+          range.collapse(true)
+        } else {
+          const legacyRange = documentWithCaret.caretRangeFromPoint?.(x, y)
+          if (legacyRange && node.contains(legacyRange.startContainer)) {
+            range = legacyRange
+            range.collapse(true)
+          }
+        }
+      } finally {
+        if (surface) surface.style.pointerEvents = priorPointerEvents ?? ''
+      }
+      if (!range) { restoreCaret(node); return }
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+    const findRenderedNode = (slideNo: number, target: Target): HTMLElement | null => {
+      const page = document.querySelector<HTMLElement>(`.slidev-page-${slideNo}`)
+      if (!page) return null
+      if (target.kind === 'cover') {
+        const classes = { title: '.cover-classic-title,.syv-cover-title', chip: '.cover-classic-chip', subtitle: '.cover-classic-sub,.syv-cover-subtitle' }
+        return page.querySelector<HTMLElement>(classes[target.field])
+      }
+      let node: Element | null = page.querySelector('.slidev-layout.default')
+      for (const index of target.path) node = node?.children[index] ?? null
+      return node?.tagName.toLowerCase() === target.tag ? node as HTMLElement : null
+    }
+    const rebindDrafts = () => {
+      if (rebinding || ![...drafts.values()].some(draft => !draft.node.isConnected)) return
+      rebinding = true
+      try {
+        for (const draft of drafts.values()) {
+          if (draft.node.isConnected) continue
+          const node = findRenderedNode(draft.slideNumber, draft.target)
+          if (!node) continue
+          const wasSelected = selected.value === draft.node
+          const pendingText = draft.textEditable ? draftTextForRender(draft.textState) : draft.textBefore
+          const rendered = currentTranslate(node)
+          const renderedScaleBefore = renderedScale(node)
+          const baseline = { x: currentSourceTranslate(draft), y: currentSourceTranslate(draft, 'y') }
+          const saving = inFlightMoves.get(draft)
+          const position = rebaseVisualPosition(rendered, baseline, draft.delta, saving)
+          draft.node = node
+          if (wasSelected) clearHover()
+          draft.styleBefore = node.getAttribute('style')
+          draft.scaleBefore = renderedScaleBefore
+          if (draft.scale !== draft.scaleBefore) node.style.scale = String(draft.scale)
+          draft.htmlBefore = node.innerHTML
+          if (draft.textEditable && pendingText !== draft.textBefore) writeText(node, draft.target, pendingText)
+          if (draft.delta.x || draft.delta.y) {
+            node.style.translate = `${position.x}px ${position.y}px`
+          }
+          if (wasSelected) {
+            selected.value = node
+            node.setAttribute('data-visual-selected', 'true')
+            applyModifierToSelection(draft)
+            if (draft.textEditable) {
+              enableTextEditing(node)
+              if (slideNumber() === draft.slideNumber) { node.focus(); restoreCaret(node) }
+            }
+          }
+        }
+        updateDirty()
+      } finally { rebinding = false }
+    }
+    // Rebind in the mutation microtask, before another key can target the unfocused body.
+    const observer = new MutationObserver(() => {
+      if (hovered && !hovered.isConnected) clearHover()
+      if (!rebinding) rebindDrafts()
+      geometryVersion.value++
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    const updateDirty = () => {
+      const count = [...drafts.values()].filter(hasChange).length
+      dirty.value = count
+    }
+    const resolveEditableTarget = (raw: Element): HTMLElement | null => {
+      const page = slide()
+      if (raw.closest('[data-visual-editor]')) return null
+      const target = raw.closest<HTMLElement>('.slidev-page *')
+      if (!target || !page?.contains(target)) return null
+      if (target.closest('a,button,input,select,textarea,[role="button"]')) return null
+      const layout = target.closest<HTMLElement>('.slidev-layout.default')
+      // Once a parent is selected, its source-backed descendants are individually
+      // hoverable and selectable rather than being masked by the heading/parent.
+      if (selected.value?.contains(target) && target !== selected.value && identify(target)) return target
+      const node = target.closest<HTMLElement>('.cover-classic-title,.cover-classic-chip,.cover-classic-sub')
+        ?? target.closest<HTMLElement>('.slidev-layout.default p,.slidev-layout.default h1,.slidev-layout.default h2,.slidev-layout.default h3,.slidev-layout.default h4,.slidev-layout.default h5,.slidev-layout.default h6')
+        ?? (target === layout?.firstElementChild ? null : target)
+      return node && identify(node) ? node : null
+    }
+    const targetAtPoint = (x: number, y: number): Element | null => {
+      const surface = document.querySelector<HTMLElement>('[data-visual-text-drag]')
+      if (!surface || getComputedStyle(surface).pointerEvents === 'none') return document.elementFromPoint(x, y)
+      const prior = surface.style.pointerEvents
+      surface.style.pointerEvents = 'none'
+      try { return document.elementFromPoint(x, y) }
+      finally { surface.style.pointerEvents = prior }
+    }
+    const setHover = (node: HTMLElement | null) => {
+      if (node === selected.value) node = null
+      if (hovered === node) return
+      clearHover()
+      hovered = node
+      hovered?.setAttribute('data-visual-hovered', 'true')
+    }
+    const scheduleSync = (delay = 650) => {
+      if (debounce !== undefined) clearTimeout(debounce)
+      debounce = window.setTimeout(() => { debounce = undefined; void sync() }, delay)
+    }
+    const choose = (node: HTMLElement) => {
+      const target = identify(node)
+      if (!target) return
+      if (selected.value === node) return
+      clearHover()
+      if (selected.value) {
+        selected.value.removeAttribute('data-visual-selected')
+        selected.value.removeAttribute('contenteditable')
+      }
+      const no = slideNumber()
+      const key = draftKey(no, target)
+      let draft = drafts.get(key)
+      if (!draft) {
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName)), textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
+        drafts.set(key, draft)
+        if (target.kind === 'html') {
+          void receiptFor(no, target.path, node).then(({ receipt }) => {
+            draft!.sourceKind = receipt.kind
+            if (receipt.kind === 'html') draft!.sourcePath = receipt.path
+            if (selected.value === draft!.node) applyModifierToSelection(draft!)
+            geometryVersion.value++
+            if (receipt.kind === 'html') {
+              if (hasChange(draft!) && !dragging) scheduleSync(0)
+            } else {
+              draft!.node.removeAttribute('data-visual-rotate-mode')
+              if (dragging?.draft === draft) { dragging = undefined; restoreUserSelect() }
+              draft!.node.style.translate = currentSourceTranslate(draft!) === 0 && currentSourceTranslate(draft!, 'y') === 0
+                ? '' : `${currentSourceTranslate(draft!)}px ${currentSourceTranslate(draft!, 'y')}px`
+              draft!.delta = { x: 0, y: 0 }
+              draft!.node.style.scale = draft!.scaleBefore === 1 ? '' : String(draft!.scaleBefore)
+              draft!.scale = draft!.scaleBefore
+              draft!.node.style.rotate = draft!.rotationBefore === 0 ? '' : `${draft!.rotationBefore}deg`
+              draft!.rotation = draft!.rotationBefore
+              updateDirty()
+              if (draftTextIsDirty(draft!.textState)) {
+                failedDrafts.add(draft!)
+                failed.value = true
+                status.value = 'Markdown-tekst kan kopieres, men ikke redigeres direkte. Ændringen er beholdt her; kopiér den før du kasserer den.'
+              } else {
+                draft!.textEditable = false
+                draft!.node.removeAttribute('contenteditable')
+                if (selected.value === draft!.node) { unlockShortcuts?.(); unlockShortcuts = undefined }
+              }
+            }
+          }).catch(() => {
+            draft!.sourceKind = 'unsupported'
+            geometryVersion.value++
+            if (dragging?.draft === draft) { dragging = undefined; restoreUserSelect() }
+            if (hasChange(draft!)) {
+              failedDrafts.add(draft!)
+              failed.value = true
+              status.value = 'Kunne ikke bekræfte elementets kilde. Ændringen er beholdt her; kopiér den før du kasserer den.'
+            }
+          })
+        }
+      }
+      selected.value = node
+      node.setAttribute('data-visual-selected', 'true')
+      applyModifierToSelection(draft)
+      unlockShortcuts?.()
+      unlockShortcuts = undefined
+      if (draft.textEditable) {
+        unlockShortcuts = lockShortcuts()
+        enableTextEditing(node)
+        if (target.kind === 'html' && target.textNode !== undefined)
+          for (const child of node.children) (child as HTMLElement).contentEditable = 'false'
+        node.focus(); captureCaret()
+      }
+      status.value = 'Klik og skriv; træk for at flytte. Shift-træk markerer tekst.'
+    }
+    const onClick = (event: MouseEvent) => {
+      if (suppressDragClick) {
+        suppressDragClick = false
+        event.preventDefault(); event.stopPropagation()
+        return
+      }
+      const target = event.target as Element
+      if (target.closest('[data-visual-text-drag]') && selected.value?.isContentEditable) {
+        const underSurface = targetAtPoint(event.clientX, event.clientY)
+        const nested = underSurface ? resolveEditableTarget(underSurface) : null
+        if (nested && nested !== selected.value) {
+          event.preventDefault(); event.stopPropagation(); choose(nested)
+          return
+        }
+        event.preventDefault(); event.stopPropagation()
+        const node = selected.value
+        if (event.detail >= 3 && !event.shiftKey) {
+          const selection = window.getSelection()
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          selection?.removeAllRanges(); selection?.addRange(range)
+        } else {
+          node.focus()
+          placeCaretAtPoint(node, event.clientX, event.clientY)
+        }
+        captureCaret()
+        return
+      }
+      if (target.closest('[data-visual-editor]')) return
+      const item = resolveEditableTarget(target)
+      if (!item) return
+      if (event.detail >= 3 && !event.shiftKey && selected.value === item && item.isContentEditable) {
+        const selection = window.getSelection()
+        const range = document.createRange()
+        range.selectNodeContents(item)
+        selection?.removeAllRanges()
+        selection?.addRange(range)
+        captureCaret()
+        event.preventDefault(); event.stopPropagation()
+        return
+      }
+      event.preventDefault(); event.stopPropagation(); choose(item)
+    }
+    const onInput = (event: Event) => {
+      const node = event.target
+      if (!(node instanceof HTMLElement)) return
+      let draft = [...drafts.values()].find(item => item.node === node)
+      // HMR may replace the editable before the scheduled rebind; accept input on
+      // that replacement immediately so the live DOM is never the sole copy.
+      if (!draft) {
+        const target = identify(node)
+        if (!target) return
+        draft = drafts.get(draftKey(slideNumber(), target))
+      }
+      if (!draft || !draft.textEditable) return
+      recordDraftText(draft.textState, readText(node, draft.target))
+      failedDrafts.delete(draft)
+      if (selected.value !== node && selected.value === draft.node) {
+        selected.value = node
+        draft.node = node
+        node.setAttribute('data-visual-selected', 'true')
+        applyModifierToSelection(draft)
+        enableTextEditing(node)
+      }
+      captureCaret()
+      updateDirty()
+      failed.value = failedDrafts.size > 0
+      if (!failed.value) status.value = 'Gemmer automatisk…'
+      scheduleSync()
+    }
+    const onHoverPointerMove = (event: PointerEvent) => {
+      if (dragging) return
+      const raw = (event.target as Element).closest?.('[data-visual-text-drag]')
+        ? targetAtPoint(event.clientX, event.clientY) : event.target as Element
+      if (raw) setHover(resolveEditableTarget(raw))
+    }
+    const onSlidePointerOut = (event: PointerEvent) => {
+      const page = slide()
+      if (page?.contains(event.target as Node) && (!event.relatedTarget || !page.contains(event.relatedTarget as Node))) clearHover()
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      const raw = event.target as Element
+      const textDragSurface = raw.closest<HTMLElement>('[data-visual-text-drag]')
+      const handle = raw.closest<HTMLElement>('[data-visual-handle]')
+      const moveBorder = raw.closest<HTMLElement>('[data-visual-move-border]')
+      const rotateModifier = event.ctrlKey || event.metaKey
+      const modifiedRightClick = event.button === 2 && rotateModifier && !!selected.value?.contains(raw)
+      if ((event.button !== 0 && !modifiedRightClick) || event.isPrimary === false) return
+      if (handle && selected.value && event.altKey && !rotateModifier) {
+        const node = selected.value
+        const draft = [...drafts.values()].find(item => item.node === node)
+        if (!draft || draft.target.kind === 'html' && draft.sourceKind !== 'html') return
+        const rect = node.getBoundingClientRect()
+        const canvas = slide()?.getBoundingClientRect()
+        if (!canvas) return
+        const mode = event.ctrlKey || event.metaKey ? 'rotate' : 'resize'
+        const handleName = handle.dataset.visualHandle ?? 'se'
+        const factorX = 1280 / canvas.width, factorY = 720 / canvas.height
+        const centerPoint = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+        const width = node.offsetWidth * draft.scale * factorX
+        const height = node.offsetHeight * draft.scale * factorY
+        const center = mode === 'resize'
+          ? rotatedHandlePoint(centerPoint, width, height, draft.rotation, ({ nw:'se', n:'s', ne:'sw', e:'w', se:'nw', s:'n', sw:'ne', w:'e' } as Record<string, string>)[handleName] ?? 'nw')
+          : centerPoint
+        dragging = { draft, startX: event.clientX, startY: event.clientY, x: currentTranslate(node).x, y: currentTranslate(node).y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode, startScale: draft.scale, startRotation: draft.rotation, center, handle: handleName, width, height, angle: draft.rotation }
+        event.preventDefault(); event.stopPropagation()
+        return
+      }
+      if (moveBorder && selected.value && !event.altKey && !rotateModifier) {
+        const node = selected.value
+        const draft = [...drafts.values()].find(item => item.node === node)
+        if (!draft || draft.target.kind === 'html' && ['markdown', 'unsupported'].includes(draft.sourceKind ?? '')) return
+        const rect = node.getBoundingClientRect()
+        const canvas = slide()?.getBoundingClientRect()
+        if (!canvas) return
+        const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+        const initial = currentTranslate(node)
+        dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode: 'move', startScale: draft.scale, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation, caretOnRelease: false }
+        event.preventDefault(); event.stopPropagation()
+        return
+      }
+      if (textDragSurface && selected.value && !event.shiftKey && !event.altKey && !rotateModifier) {
+        const node = selected.value
+        const draft = [...drafts.values()].find(item => item.node === node)
+        if (!draft || !draft.textEditable || draft.target.kind === 'html' && ['markdown', 'unsupported'].includes(draft.sourceKind ?? '')) return
+        const rect = node.getBoundingClientRect()
+        const canvas = slide()?.getBoundingClientRect()
+        if (!canvas) return
+        const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+        const initial = currentTranslate(node)
+        dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode: 'move', startScale: draft.scale, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation, caretOnRelease: true }
+        try { textDragSurface.setPointerCapture(event.pointerId) } catch {}
+        event.preventDefault(); event.stopPropagation()
+        return
+      }
+      const node = resolveEditableTarget(raw)
+      if (!node) {
+        const page = slide()
+        if (selected.value && page?.contains(raw) && !raw.closest('[data-visual-editor]')) {
+          event.preventDefault(); event.stopPropagation(); deselectPreservingDrafts()
+        } else { unlockShortcuts?.(); unlockShortcuts = undefined }
+        return
+      }
+      const insideSelected = selected.value?.contains(node)
+      const wasSelected = selected.value === node
+      choose(node)
+      const target = identify(node)
+      if (!target) return
+      const draft = drafts.get(draftKey(slideNumber(), target))
+      if (!draft || draft.target.kind === 'html' && ['markdown', 'unsupported'].includes(draft.sourceKind ?? '')) return
+      // Shift-drag on an already selected editable text component remains a native
+      // text-selection gesture; ordinary drag is reserved for moving its box.
+      if (wasSelected && draft.textEditable && event.shiftKey) return
+      const initial = currentTranslate(node)
+      const rect = node.getBoundingClientRect()
+      const canvas = slide()?.getBoundingClientRect()
+      if (!canvas) return
+      const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+      const mode = wasSelected && rotateModifier ? 'rotate' : 'move'
+      const caretOnRelease = wasSelected && draft.textEditable && mode === 'move' && !event.shiftKey
+      dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode, startScale: draft.scale, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation, caretOnRelease }
+      if (mode === 'rotate' || event.altKey) { event.preventDefault(); event.stopPropagation() }
+      else if (node instanceof HTMLImageElement) event.preventDefault()
+      if (!wasSelected) event.stopPropagation()
+    }
+    const onMouseDown = (event: MouseEvent) => {
+      if (!dragging?.caretOnRelease || event.button !== 0 || !selected.value?.contains(event.target as Node)) return
+      // PointerEvent.detail is always zero. Defer double-click selection until
+      // release so a quick second press can still start a clean box drag.
+      if (event.detail > 1) dragging.caretOnRelease = false
+      event.preventDefault()
+    }
+    const onDoubleClick = (event: MouseEvent) => {
+      const node = selected.value
+      const onDragSurface = (event.target as Element).closest?.('[data-visual-text-drag]')
+      if (event.shiftKey || event.detail > 2 || (!onDragSurface && !node?.contains(event.target as Node)) || !node?.isContentEditable) return
+      placeCaretAtPoint(node, event.clientX, event.clientY)
+      const selection = window.getSelection()
+      selection?.modify('move', 'backward', 'word')
+      selection?.modify('extend', 'forward', 'word')
+      captureCaret()
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      if (!dragging || event.pointerId !== dragging.pointerId) return
+      const dx = event.clientX - dragging.startX, dy = event.clientY - dragging.startY
+      if (!dragging.moved && Math.hypot(dx, dy) < 3) return
+      dragging.moved = true
+      if (dragging.draft.textEditable && priorUserSelect === undefined) {
+        priorUserSelect = document.documentElement.style.userSelect
+        document.documentElement.style.userSelect = 'none'
+        window.getSelection()?.removeAllRanges()
+        restoreCaret(dragging.draft.node)
+      }
+      event.preventDefault()
+      const canvas = slide()?.getBoundingClientRect()
+      if (!canvas?.width || !canvas.height) return
+      const draft = dragging.draft
+      if (dragging.mode === 'move') {
+        const x = dx * 1280 / canvas.width, y = dy * 720 / canvas.height
+        draft.node.style.translate = `${Math.round((dragging.x + x) * 100) / 100}px ${Math.round((dragging.y + y) * 100) / 100}px`
+        draft.delta = { x: Math.round((dragging.x + x - currentSourceTranslate(draft)) * 100) / 100, y: Math.round((dragging.y + y - currentSourceTranslate(draft, 'y')) * 100) / 100 }
+      } else if (dragging.mode === 'rotate') {
+        const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
+        draft.rotation = rotationDegrees(dragging.center, slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point, dragging.startRotation)
+        draft.node.style.rotate = `${draft.rotation}deg`; draft.node.dataset.visualRotate = String(draft.rotation)
+      } else {
+        const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
+        const center = dragging.center
+        const axis = resizeAxis(dragging.handle, dragging.angle)
+        draft.scale = resizeScale(dragging.startScale, slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point, center, true, axis)
+        draft.node.style.scale = String(draft.scale)
+        const offset = anchoredResizeDelta(dragging.width, dragging.height, draft.scale / dragging.startScale, dragging.handle, dragging.angle)
+        draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
+        draft.delta = { x: Math.round((dragging.delta.x + offset.x) * 100) / 100, y: Math.round((dragging.delta.y + offset.y) * 100) / 100 }
+      }
+      updateDirty()
+      geometryVersion.value++
+    }
+    const currentSourceTranslate = (draft: Draft, axis: 'x' | 'y' = 'x') => {
+      const style = draft.styleBefore ?? ''
+      const match = style.match(/(?:^|;)\s*translate\s*:\s*(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px/)
+      return Number(match?.[axis === 'x' ? 1 : 2] ?? 0)
+    }
+    const onPointerUp = (event: PointerEvent) => {
+      if (!dragging || event.pointerId !== dragging.pointerId) return
+      const capturedSurface = document.querySelector<HTMLElement>('[data-visual-text-drag]')
+      if (capturedSurface?.hasPointerCapture(event.pointerId)) capturedSurface.releasePointerCapture(event.pointerId)
+      const didMove = dragging.moved
+      const movedDraft = dragging.draft
+      const caretOnRelease = dragging.caretOnRelease
+      if (didMove) {
+        failedDrafts.delete(dragging.draft)
+        suppressDragClick = true
+        window.setTimeout(() => { suppressDragClick = false }, 0)
+      }
+      dragging = undefined
+      restoreUserSelect()
+      if (didMove && movedDraft.textEditable) {
+        window.getSelection()?.removeAllRanges()
+        restoreCaret(movedDraft.node)
+      } else if (caretOnRelease && movedDraft.textEditable) {
+        placeCaretAtPoint(movedDraft.node, event.clientX, event.clientY)
+        captureCaret()
+      }
+      updateDirty()
+      if (didMove && dirty.value) { status.value = 'Gemmer flytning…'; scheduleSync(0) }
+    }
+    const onPointerCancel = (event: PointerEvent) => {
+      if (!dragging || event.pointerId !== dragging.pointerId) return
+      const capturedSurface = document.querySelector<HTMLElement>('[data-visual-text-drag]')
+      if (capturedSurface?.hasPointerCapture(event.pointerId)) capturedSurface.releasePointerCapture(event.pointerId)
+      dragging.draft.node.style.translate = `${dragging.x}px ${dragging.y}px`
+      restoreUserSelect()
+      dragging.draft.delta = dragging.delta
+      dragging.draft.scale = dragging.startScale; dragging.draft.node.style.scale = String(dragging.startScale)
+      dragging.draft.rotation = dragging.startRotation; dragging.draft.node.style.rotate = dragging.startRotation ? `${dragging.startRotation}deg` : ''; dragging.draft.node.dataset.visualRotate = String(dragging.startRotation)
+      dragging = undefined
+      updateDirty()
+      if (dirty.value) scheduleSync(0)
+    }
+    const onDragStart = (event: DragEvent) => {
+      if (dragging || event.altKey || event.ctrlKey || event.metaKey) event.preventDefault()
+    }
+    const loadRevision = async () => {
+      const response = await fetch('/__pi_visual_edit/state')
+      if (!response.ok) throw new Error('Kunne ikke hente deck-versionen')
+      sourceRevision = (await response.json()).revision
+    }
+    const sync = (): Promise<void> => {
+      if (syncPromise) return syncPromise
+      // Never snapshot a partial movement: a pending typing debounce may fire
+      // while the pointer is still down. Release/cancel schedules any dirty text.
+      if (dragging || composing || !dirty.value) return Promise.resolve()
+      // Isolate each target: a stale text draft must not reject an unrelated drag.
+      const candidates = [...drafts.values()].filter(draft => hasChange(draft) && !failedDrafts.has(draft))
+      const current = candidates.find(draft => draft.node === selected.value) ?? candidates[0]
+      const snapshots = current ? [current].map(draft => ({
+        draft, textAfter: draft.textEditable ? draft.textState.latest : draft.textBefore,
+        delta: { ...draft.delta }, textBefore: draft.textBefore,
+        styleAtSend: draft.node.getAttribute('style'), scale: draft.scale, rotation: draft.rotation,
+      })) : []
+      if (!snapshots.length || snapshots[0].draft.target.kind === 'html' && snapshots[0].draft.sourceKind !== 'html') return Promise.resolve()
+      for (const snapshot of snapshots) inFlightMoves.set(snapshot.draft, snapshot.delta)
+      const changes = snapshots.map(({ draft, textBefore, textAfter, delta }) => ({
+        slideNumber: draft.slideNumber,
+        target: draft.target.kind === 'html' && draft.sourcePath
+          ? { ...draft.target, path: draft.sourcePath } : draft.target,
+        textBefore, textAfter, delta,
+        ...(draft.scale !== draft.scaleBefore && { scale: { before: draft.scaleBefore, after: draft.scale } }),
+        ...(draft.rotation !== draft.rotationBefore && { rotation: { before: draft.rotationBefore, after: draft.rotation } }),
+      }))
+      syncing.value = true
+      failed.value = failedDrafts.size > 0
+      if (!failed.value) status.value = 'Gemmer…'
+      syncPromise = (async () => {
+        try {
+          if (!sourceRevision) await loadRevision()
+          const response = await fetch('/__pi_visual_edit/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, changes }) })
+          const result = await response.json()
+          if (!response.ok) throw new Error(result.error ?? 'Synkronisering fejlede')
+          sourceRevision = result.revision
+          history.record(changes)
+          historyVersion.value++
+          for (const snapshot of snapshots) {
+            const { draft, textAfter, delta, styleAtSend, scale, rotation } = snapshot
+            if (drafts.get(draftKey(draft.slideNumber, draft.target)) !== draft) continue
+            draft.textBefore = textAfter
+            acknowledgeDraftText(draft.textState, textAfter)
+            if (draft.textEditable) {
+              const escaped = document.createElement('span')
+              escaped.textContent = textAfter
+              draft.htmlBefore = escaped.innerHTML
+            }
+            draft.styleBefore = styleAtSend
+            draft.scaleBefore = scale
+            draft.rotationBefore = rotation
+            draft.delta = { x: draft.delta.x - delta.x, y: draft.delta.y - delta.y }
+          }
+          rebindDrafts()
+          updateDirty()
+          if (!failedDrafts.size) status.value = dirty.value ? 'Nyere ændringer gemmes…' : 'Synkroniseret.'
+        } catch (error) {
+          for (const snapshot of snapshots) failedDrafts.add(snapshot.draft)
+          failed.value = true
+          const message = error instanceof Error ? error.message : String(error)
+          status.value = message === 'Cover text changed'
+            ? 'Den viste tekst og Markdown stemmer ikke længere overens. Intet blev overskrevet. Ændringerne er beholdt her; kopiér dem før genindlæsning.'
+            : `Kunne ikke gemme: ${message}. Ændringerne er beholdt her; kopiér dem før genindlæsning.`
+        } finally {
+          inFlightMoves.clear()
+          syncing.value = false
+          syncPromise = undefined
+          if ([...drafts.values()].some(draft => hasChange(draft) && !failedDrafts.has(draft)) && !composing) scheduleSync(0)
+        }
+      })()
+      return syncPromise
+    }
+    const deselectPreservingDrafts = () => {
+      const node = selected.value
+      if (!node) return
+      node.removeAttribute('data-visual-selected')
+      node.removeAttribute('data-visual-rotate-mode')
+      if ([...drafts.values()].find(draft => draft.node === node)?.editableBefore === null)
+        node.removeAttribute('contenteditable')
+      selected.value = null
+      unlockShortcuts?.(); unlockShortcuts = undefined
+      if (dirty.value) scheduleSync(0)
+    }
+    const clearSelection = () => {
+      for (const draft of drafts.values()) {
+        draft.node.removeAttribute('data-visual-selected')
+        draft.node.removeAttribute('data-visual-rotate-mode')
+        if (draft.editableBefore === null) draft.node.removeAttribute('contenteditable')
+      }
+      selected.value = null
+      unlockShortcuts?.(); unlockShortcuts = undefined
+      drafts.clear(); failedDrafts.clear(); updateDirty()
+    }
+    const runHistory = async (direction: 'undo' | 'redo') => {
+      if (dragging || syncing.value || composing || failedDrafts.size) return
+      if (debounce !== undefined) { clearTimeout(debounce); debounce = undefined }
+      // Finish any current typing before reversing the latest saved action.
+      if (dirty.value) await sync()
+      if (syncing.value || dirty.value || failed.value) return
+      const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
+      if (!entry) return
+      if (entry.structure) {
+        syncing.value = true
+        try {
+          const op = entry.structure
+          if (op.action === 'insert') {
+            const node = document.querySelector<HTMLElement>(`.slidev-page-${op.slideNumber} [data-visual-id="${op.identity}"]`)
+            if (!node) throw new Error('Inserted component is no longer available')
+            const layout = node.closest<HTMLElement>('.slidev-layout.default')!
+            const path = elementPath(node, layout)!
+            const current = await receiptFor(op.slideNumber, path, node)
+            await postStructure({ action: 'remove', slideNumber: op.slideNumber, identity: op.identity, path: current.receipt.path, tag: current.receipt.tag, hash: current.receipt.hash })
+            op.action = 'remove'  // Preserve the original source receipt for redo.
+          } else {
+            if (!op.receipt) throw new Error('Component receipt is unavailable')
+            await postStructure({ action: 'insert', slideNumber: op.slideNumber, source: op.receipt, parentPath: op.parentPath ?? [], index: op.index ?? 0, identity: op.identity })
+            op.action = 'insert'
+          }
+          clearSelection()
+          history.step(direction); historyVersion.value++
+          status.value = direction === 'undo' ? 'Ændringen er fortrudt.' : 'Ændringen er gendannet.'
+          if (op.action === 'insert') await waitForIdentity(op.identity, op.slideNumber)
+        } catch (error) { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` }
+        finally { syncing.value = false }
+        return
+      }
+      const changes: VisualChange[] = direction === 'undo' ? entry.backward : entry.forward
+      syncing.value = true
+      try {
+        const response = await fetch('/__pi_visual_edit/sync', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ revision: sourceRevision, changes }),
+        })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.error ?? 'Kunne ikke fortryde ændringen')
+        sourceRevision = result.revision
+        // The Markdown save can finish before Slidev's HMR updates the visible
+        // slide. Keep the rendered text aligned with the confirmed source so a
+        // quick follow-up edit does not start from the pre-undo value.
+        for (const change of changes) {
+          if (change.textAfter === change.textBefore) continue
+          const node = findRenderedNode(change.slideNumber, change.target)
+          if (node && readText(node, change.target) === change.textBefore)
+            writeText(node, change.target, change.textAfter)
+        }
+        history.step(direction)
+        historyVersion.value++
+        clearSelection()
+        failed.value = false
+        status.value = direction === 'undo' ? 'Ændringen er fortrudt.' : 'Ændringen er gendannet.'
+      } catch (error) {
+        failed.value = true
+        status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}. Ingen ændringer blev overskrevet.`
+      } finally { syncing.value = false }
+    }
+    const selectedHtmlPath = () => {
+      const node = selected.value
+      if (!node || !slide()?.contains(node) || !node.closest(`.slidev-page-${slideNumber()}`)) return null
+      const layout = node.closest<HTMLElement>('.slidev-layout.default')
+      const path = layout ? elementPath(node, layout) : null
+      return path?.length ? path : null
+    }
+    const receiptFor = async (slideNo: number, path: number[], expected?: HTMLElement) => {
+      const signature = (node: HTMLElement) => node.tagName.toLowerCase() === expected?.tagName.toLowerCase()
+        && (node.getAttribute('class') ?? '') === (expected?.getAttribute('class') ?? '')
+        && (node.textContent ?? '').replace(/\s+/g, ' ').trim() === (expected?.textContent ?? '').replace(/\s+/g, ' ').trim()
+      const rendered = expected ? [...document.querySelectorAll<HTMLElement>(`.slidev-page-${slideNo} .slidev-layout.default *`)].filter(signature) : []
+      const occurrence = expected ? rendered.indexOf(expected) : -1
+      const identity = expected?.getAttribute('data-visual-id')
+      const hints = expected ? `&tag=${encodeURIComponent(expected.tagName.toLowerCase())}&className=${encodeURIComponent(expected.getAttribute('class') ?? '')}&text=${encodeURIComponent((expected.textContent ?? '').replace(/\s+/g, ' ').trim())}${identity ? `&identity=${encodeURIComponent(identity)}` : `&occurrence=${occurrence}&candidateCount=${rendered.length}`}` : ''
+      const response = await fetch(`/__pi_visual_edit/receipt?slideNumber=${slideNo}&path=${path.join(',')}${hints}`)
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'Kunne ikke hente komponenten')
+      const source = result.receipt
+      if (expected && source.kind === 'html' && (source.tag !== expected.tagName.toLowerCase()
+        || source.className !== (expected.getAttribute('class') ?? '')
+        || source.text !== (expected.textContent ?? '').replace(/\s+/g, ' ').trim()))
+        throw new Error('This component is no longer source-backed')
+      return { revision: result.revision, receipt: source }
+    }
+    const postStructure = async (change: Record<string, unknown>) => {
+      if (!sourceRevision) await loadRevision()
+      const response = await fetch('/__pi_visual_edit/structure', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, change }) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'Structural change failed')
+      sourceRevision = result.revision
+      return result
+    }
+    const waitForIdentity = async (identity: string, slideNo = slideNumber()) => {
+      for (let i = 0; i < 40; i++) {
+        const node = document.querySelector<HTMLElement>(`.slidev-page-${slideNo} [data-visual-id="${identity}"]`)
+        if (node) { if (slideNo === slideNumber()) choose(node); return }
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+    }
+    const flushDrafts = async () => {
+      if (dragging || composing || failed.value || (syncing.value && !syncPromise)) return false
+      for (let i = 0; i < 3 && (syncPromise || dirty.value); i++) await sync()
+      return !syncPromise && !dirty.value && !failed.value
+    }
+    const copyComponent = () => {
+      const path = selectedHtmlPath() ?? []
+      if (!selected.value || !identify(selected.value) || structuring || failed.value || composing || dragging) return
+      const sourceSlide = slideNumber()
+      const sourceNode = selected.value ?? undefined
+      clipboardReceipt = undefined
+      clipboardToken = `syv-component:${crypto.randomUUID()}`
+      const request = (async () => {
+        try {
+          if (!(await flushDrafts())) return
+          clipboardReceipt = await receiptFor(sourceSlide, path, sourceNode)
+          clipboardVersion.value++
+          status.value = 'Komponent kopieret.'
+        } catch (error) { failed.value = true; status.value = `Kunne ikke kopiere: ${error instanceof Error ? error.message : String(error)}` }
+      })()
+      pendingCopy = request
+      void request.finally(() => { if (pendingCopy === request) pendingCopy = undefined })
+      return request
+    }
+    const insertComponent = async (duplicate: boolean) => {
+      const path = selectedHtmlPath() ?? []
+      if (structuring || failed.value || composing || dragging || (!duplicate && !clipboardReceipt && !pendingCopy)) return
+      structuring = true
+      try {
+        if (pendingCopy && !duplicate) await pendingCopy
+        if (!(await flushDrafts())) return
+        syncing.value = true
+        if (duplicate && selected.value) clipboardReceipt = await receiptFor(slideNumber(), path, selected.value)
+        const clipboard = clipboardReceipt
+        if (!clipboard) return
+        const destination = slideNumber()
+        const receipt = clipboard.receipt
+        const anchor = duplicate && receipt.kind === 'html' ? receipt.path as number[] : selectedHtmlPath()
+        const markdownIndex = receipt.kind === 'markdown' && selected.value ? [...(selected.value.closest('.slidev-layout.default')?.children ?? [])].indexOf(selected.value) : -1
+        const parentPath = anchor?.slice(0, -1) ?? []
+        const index = receipt.kind === 'markdown' && markdownIndex >= 0 ? markdownIndex + 1 : anchor ? anchor[anchor.length - 1] + 1 : Number(receipt.index ?? 0)
+        const identity = crypto.randomUUID()
+        const result = await postStructure({ action: 'insert', slideNumber: destination, source: clipboard.receipt, parentPath, index, identity })
+        const id = result.identity ?? identity
+        history.recordStructure({ action: 'insert', slideNumber: destination, identity: id, receipt: clipboard.receipt, parentPath, index })
+        historyVersion.value++
+        clearSelection()
+        status.value = 'Komponent indsat.'
+        await waitForIdentity(id)
+      } catch (error) { failed.value = true; status.value = `Kunne ikke indsætte: ${error instanceof Error ? error.message : String(error)}` }
+      finally { syncing.value = false; structuring = false }
+    }
+    const discard = () => {
+      if (syncing.value) return
+      for (const draft of drafts.values()) {
+        draft.node.innerHTML = draft.htmlBefore
+        if (draft.styleBefore === null) draft.node.removeAttribute('style'); else draft.node.setAttribute('style', draft.styleBefore)
+        if (draft.editableBefore === null) draft.node.removeAttribute('contenteditable'); else draft.node.setAttribute('contenteditable', draft.editableBefore)
+        draft.node.removeAttribute('data-visual-selected')
+        draft.node.removeAttribute('data-visual-rotate-mode')
+      }
+      selected.value = null
+      unlockShortcuts?.()
+      unlockShortcuts = undefined
+      drafts.clear(); failedDrafts.clear(); updateDirty()
+      failed.value = false
+      status.value = 'Ikke-synkroniserede ændringer kasseret.'
+    }
+    document.addEventListener('click', onClick, true)
+    document.addEventListener('input', onInput, true)
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('mousedown', onMouseDown, true)
+    document.addEventListener('dblclick', onDoubleClick, true)
+    document.addEventListener('pointermove', onHoverPointerMove, true)
+    document.addEventListener('pointerout', onSlidePointerOut, true)
+    document.addEventListener('pointermove', onPointerMove, true)
+    document.addEventListener('pointerup', onPointerUp, true)
+    document.addEventListener('pointercancel', onPointerCancel, true)
+    document.addEventListener('dragstart', onDragStart, true)
+    const onContextMenu = (event: MouseEvent) => { if (dragging?.mode === 'rotate' && selected.value?.contains(event.target as Node)) event.preventDefault() }
+    const onModifierChange = (event: KeyboardEvent) => {
+      modifiers.value = { alt: event.altKey, rotate: event.ctrlKey || event.metaKey, shift: event.shiftKey }
+      applyModifierToSelection([...drafts.values()].find(item => item.node === selected.value))
+    }
+    const clearModifier = () => {
+      modifiers.value = { alt: false, rotate: false, shift: false }
+      if (selected.value) { delete selected.value.dataset.visualRotateMode; delete selected.value.dataset.visualScaleMode }
+    }
+    document.addEventListener('contextmenu', onContextMenu, true)
+    document.addEventListener('keydown', onModifierChange, true)
+    document.addEventListener('keyup', onModifierChange, true)
+    window.addEventListener('blur', clearModifier)
+    const onCompositionStart = () => { composing = true }
+    const onCompositionEnd = () => { composing = false; if (dirty.value) scheduleSync() }
+    const onBlur = (event: FocusEvent) => {
+      if (event.target !== selected.value) return
+      if (dirty.value) scheduleSync()
+      // HMR detaches the focused node with no new focus target; do not unlock then.
+      if (event.relatedTarget && event.relatedTarget !== document.body) {
+        unlockShortcuts?.()
+        unlockShortcuts = undefined
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && event.target === selected.value) { event.preventDefault(); return }
+      if (event.key === 'Tab' && event.target === selected.value) {
+        unlockShortcuts?.()
+        unlockShortcuts = undefined
+      }
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || composing) return
+      const key = event.key.toLowerCase()
+      const selection = window.getSelection()
+      const textRange = !!selection && !selection.isCollapsed && !!selection.toString()
+      if (key === 'c' && textRange) { clipboardReceipt = undefined; clipboardToken = undefined; clipboardVersion.value++; return }
+      if (key === 'c' && selected.value && identify(selected.value) && !textRange) {
+        event.stopPropagation()
+        if (copyComponent()) {
+          copyingComponent = true
+          setTimeout(() => { copyingComponent = false }, 100)
+        }
+        return
+      }
+      if (key === 'd' && selected.value && identify(selected.value)) { event.preventDefault(); event.stopPropagation(); void insertComponent(true); return }
+      const direction = key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null
+      if (!direction || (direction === 'undo' ? !dirty.value && !history.undo.length : dirty.value || !history.redo.length)) return
+      const target = event.target
+      if (target instanceof Element && target.closest('input,textarea,[contenteditable]') && target !== selected.value) return
+      event.preventDefault(); event.stopPropagation()
+      void runHistory(direction)
+    }
+    const onSelectionChange = () => { if (!dragging && selected.value?.isConnected) captureCaret() }
+    const updateHandleGeometry = () => { geometryVersion.value++ }
+    const onBeforeInput = (event: InputEvent) => {
+      if (event.target === selected.value && ['insertParagraph', 'insertLineBreak'].includes(event.inputType)) event.preventDefault()
+    }
+    const onCopy = (event: ClipboardEvent) => {
+      if (!copyingComponent || !clipboardToken || !selected.value || !event.clipboardData) return
+      copyingComponent = false
+      event.clipboardData.setData('text/plain', clipboardToken)
+      event.preventDefault()
+    }
+    const onPaste = (event: ClipboardEvent) => {
+      const value = event.clipboardData?.getData('text/plain') ?? ''
+      const selection = window.getSelection()
+      const textRange = !!selection && !selection.isCollapsed && !!selection.toString()
+      if (value.startsWith('syv-component:')) {
+        event.preventDefault()
+        if (value === clipboardToken && (clipboardReceipt || pendingCopy) && !textRange
+          && slide()?.querySelector('.slidev-layout.default')) void insertComponent(false)
+        return
+      }
+      if (!selected.value?.isConnected || !(event.target instanceof Node)
+        || !selected.value.contains(event.target)
+        || !selection?.rangeCount || !selected.value.contains(selection.anchorNode)) return
+      event.preventDefault()
+      const text = value.replace(/\s*[\r\n]+\s*/g, ' ')
+      const range = selection.getRangeAt(0)
+      range.deleteContents()
+      const inserted = document.createTextNode(text)
+      range.insertNode(inserted)
+      range.setStartAfter(inserted); range.collapse(true)
+      selection.removeAllRanges(); selection.addRange(range)
+      selected.value.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: text }))
+    }
+    document.addEventListener('beforeinput', onBeforeInput, true)
+    document.addEventListener('copy', onCopy, true)
+    document.addEventListener('paste', onPaste, true)
+    document.addEventListener('compositionstart', onCompositionStart, true)
+    document.addEventListener('compositionend', onCompositionEnd, true)
+    document.addEventListener('focusout', onBlur, true)
+    document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('selectionchange', onSelectionChange)
+    window.addEventListener('resize', updateHandleGeometry)
+    window.addEventListener('scroll', updateHandleGeometry, true)
+    void loadRevision().catch(() => { status.value = 'Kunne ikke hente deck-versionen. Gemning forsøges igen automatisk.' })
+    onBeforeUnmount(() => {
+      if (debounce !== undefined) clearTimeout(debounce)
+      unlockShortcuts?.()
+      restoreUserSelect()
+      document.removeEventListener('click', onClick, true)
+      document.removeEventListener('input', onInput, true)
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('mousedown', onMouseDown, true)
+      document.removeEventListener('dblclick', onDoubleClick, true)
+      clearHover()
+      document.removeEventListener('pointermove', onHoverPointerMove, true)
+      document.removeEventListener('pointerout', onSlidePointerOut, true)
+      document.removeEventListener('pointermove', onPointerMove, true)
+      document.removeEventListener('pointerup', onPointerUp, true)
+      document.removeEventListener('pointercancel', onPointerCancel, true)
+      document.removeEventListener('dragstart', onDragStart, true)
+      document.removeEventListener('contextmenu', onContextMenu, true)
+      document.removeEventListener('keydown', onModifierChange, true)
+      document.removeEventListener('keyup', onModifierChange, true)
+      window.removeEventListener('blur', clearModifier)
+      document.removeEventListener('beforeinput', onBeforeInput, true)
+      document.removeEventListener('copy', onCopy, true)
+      document.removeEventListener('paste', onPaste, true)
+      document.removeEventListener('compositionstart', onCompositionStart, true)
+      document.removeEventListener('compositionend', onCompositionEnd, true)
+      document.removeEventListener('focusout', onBlur, true)
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('selectionchange', onSelectionChange)
+      window.removeEventListener('resize', updateHandleGeometry)
+      window.removeEventListener('scroll', updateHandleGeometry, true)
+      observer.disconnect()
+    })
+    return () => {
+      // Unsaved typing is undoable after its serialized save completes. A new edit
+      // invalidates redo, so never offer redo while a draft is waiting to save.
+      void historyVersion.value
+      void clipboardVersion.value
+      void geometryVersion.value
+      const canUndo = !syncing.value && !failed.value && (dirty.value > 0 || history.undo.length > 0)
+      const canRedo = !syncing.value && !failed.value && !dirty.value && history.redo.length > 0
+      const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
+      const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
+      const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
+      return [
+        selected.value ? h('div', { 'data-visual-editor': '', 'aria-label': 'Move selected component' }, (() => {
+          const node = selected.value!
+          const rect = node.getBoundingClientRect()
+          const canvas = slide()?.getBoundingClientRect()
+          if (!canvas) return []
+          const factorX = canvas.width / 1280, factorY = canvas.height / 720
+          const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+          const width = node.offsetWidth * renderedScale(node) * factorX
+          const height = node.offsetHeight * renderedScale(node) * factorY
+          const angle = renderedRotation(node)
+          const active = !modifiers.value.alt && !modifiers.value.rotate && !modifiers.value.shift
+          const draft = selectionDraft
+          const textSurface = draft?.textEditable ? h('div', { 'data-visual-text-drag': '', 'aria-label': 'Move selected text', style: `position:fixed;left:${center.x - width / 2}px;top:${center.y - height / 2}px;width:${width}px;height:${height}px;z-index:2147483644;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center;cursor:move` }) : null
+          const targets = [
+            { name: 'n', handle: 'n', w: width, h: 8 }, { name: 'e', handle: 'e', w: 8, h: height },
+            { name: 's', handle: 's', w: width, h: 8 }, { name: 'w', handle: 'w', w: 8, h: height },
+            ...(['nw','ne','se','sw'].map(name => ({ name, handle: name, w: 12, h: 12 }))),
+          ]
+          return [textSurface, ...targets.map(({ name, handle, w, h: targetHeight }) => {
+            const point = rotatedHandlePoint(center, width, height, angle, handle)
+            return h('div', { 'data-visual-move-border': name, style: `position:fixed;left:${point.x - w / 2}px;top:${point.y - targetHeight / 2}px;width:${w}px;height:${targetHeight}px;z-index:2147483645;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center;cursor:move` })
+          })]
+        })()) : null,
+        selected.value && canTransform ? h('div', { 'data-visual-editor': '', 'aria-label': 'Resize handles' }, ['nw','n','ne','e','se','s','sw','w'].map((handle) => {
+          const node = selected.value!
+          const rect = node.getBoundingClientRect()
+          const canvas = slide()?.getBoundingClientRect()
+          if (!canvas) return null
+          const factorX = canvas.width / 1280, factorY = canvas.height / 720
+          const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+          const width = node.offsetWidth * renderedScale(node) * factorX
+          const height = node.offsetHeight * renderedScale(node) * factorY
+          const point = rotatedHandlePoint(center, width, height, renderedRotation(node), handle)
+          const edge = handle.length === 1
+          const horizontal = handle === 'n' || handle === 's'
+          const inset = 12
+          const targetWidth = edge && horizontal ? Math.max(20, width - inset * 2) : 20
+          const targetHeight = edge && !horizontal ? Math.max(20, height - inset * 2) : 20
+          const left = point.x - targetWidth / 2
+          const top = point.y - targetHeight / 2
+          const rotation = edge ? `transform:rotate(${renderedRotation(node)}deg);transform-origin:center` : ''
+          return h('button', { 'data-visual-handle': handle, class: edge ? 'visual-handle-edge' : 'visual-handle-corner',
+            'aria-label': `Resize ${handle}`, title: 'Alt/Option-træk for at skalere · Ctrl/Cmd-træk for at rotere',
+            style: `position:fixed;left:${left}px;top:${top}px;width:${targetWidth}px;height:${targetHeight}px;padding:0;z-index:2147483647;cursor:${handle}-resize;pointer-events:${scaleMode ? 'auto' : 'none'};visibility:${scaleMode ? 'visible' : 'hidden'};touch-action:none;${rotation}` })
+        })) : null,
+        dirty.value || history.undo.length || history.redo.length ? h('nav', {
+          'data-visual-editor': '',
+          'aria-label': 'Fortryd og gendan',
+          style: 'position:fixed;right:16px;bottom:12px;z-index:2147483647;display:flex;gap:6px',
+        }, [
+          h('button', { onClick: () => void runHistory('undo'), disabled: !canUndo, 'aria-label': 'Fortryd', style: `${canUndo ? buttonStyle : inactiveButtonStyle};font-size:20px;line-height:1`, title: 'Fortryd (Ctrl/Cmd+Z)' }, '↶'),
+          h('button', { onClick: () => void runHistory('redo'), disabled: !canRedo, 'aria-label': 'Gendan', style: `${canRedo ? buttonStyle : inactiveButtonStyle};font-size:20px;line-height:1`, title: 'Gendan (Ctrl/Cmd+Shift+Z)' }, '↷'),
+        ]) : null,
+        failed.value ? h('aside', {
+      'data-visual-editor': '',
+      role: 'alert',
+      style: 'position:fixed;right:16px;bottom:16px;z-index:2147483647;max-width:340px;padding:12px;border:1px solid #fda4af;border-radius:8px;background:#fff1f2;color:#9f1239;font:14px/1.4 system-ui',
+    }, [
+      h('span', status.value),
+      h('button', { onClick: discard, disabled: syncing.value, style: `${buttonStyle};display:block;margin:10px 0 0` }, 'Kassér'),
+        ]) : null,
+      ]
+    }
+  },
+})
+
+export function setupVisualEditor() {
+  if (!__DEV__ || typeof document === 'undefined' || document.getElementById('pi-visual-editor')) return
+  // The side editor persists its last state; start this deck with only the slides visible.
+  showEditor.value = false
+  const root = document.createElement('div'); root.id = 'pi-visual-editor'; document.body.append(root); createApp(VisualEditor).mount(root)
+}

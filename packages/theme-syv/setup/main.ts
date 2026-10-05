@@ -1,6 +1,7 @@
 import { defineAppSetup } from '@slidev/types'
 import { watchEffect } from 'vue'
 import { configs } from '@slidev/client/env.ts'
+import { setupVisualEditor } from './visual-editor'
 
 type Preset = 'paper' | 'night'
 
@@ -16,4 +17,5 @@ export default defineAppSetup(() => {
     const themeConfig = (configs as { themeConfig?: { preset?: unknown } }).themeConfig ?? {}
     document.documentElement.setAttribute('data-preset', resolvePreset(themeConfig.preset))
   })
+  setupVisualEditor()
 })

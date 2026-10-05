@@ -16,6 +16,7 @@ and organizes each deck as a workspace.
 
   ```bash
   DECK='<slug>' pnpm dev
+  pnpm visual /path/to/slides.md  # Syv-themed deck; vendored CLI + visual editor
   DECK='<slug>' pnpm export
   DECK='<slug>' pnpm build
   pnpm engine:build

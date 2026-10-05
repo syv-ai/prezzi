@@ -685,6 +685,18 @@ importers:
       '@slidev/cli':
         specifier: ^52.16.0
         version: 52.19.1(@nuxt/kit@3.21.8)(@oxc-project/types@0.148.0)(@types/markdown-it@14.1.2)(@types/node@26.1.0)(@vitejs/devtools-kit@0.4.12(@modelcontextprotocol/server@2.0.0)(cac@7.0.0)(srvx@1.0.1)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)))(@vue/compiler-sfc@3.5.42)(cac@7.0.0)(hono@4.13.5)(lightningcss@1.33.0)(markdown-it@14.3.0)(oxc-parser@0.137.0)(playwright-chromium@1.61.1)(postcss@8.5.27)(rolldown@1.2.7)(srvx@1.0.1)
+      '@slidev/client':
+        specifier: workspace:*
+        version: link:../client
+      '@slidev/parser':
+        specifier: workspace:*
+        version: link:../parser
+      '@slidev/types':
+        specifier: workspace:*
+        version: link:../types
+      '@vue/compiler-dom':
+        specifier: ^3.5.39
+        version: 3.5.42
       '@vueuse/math':
         specifier: catalog:frontend
         version: 14.3.0(vue@3.5.39(typescript@6.0.3))
@@ -7322,8 +7334,8 @@ snapshots:
   '@vue/language-core@3.3.6':
     dependencies:
       '@volar/language-core': 2.4.28
-      '@vue/compiler-dom': 3.5.39
-      '@vue/shared': 3.5.39
+      '@vue/compiler-dom': 3.5.42
+      '@vue/shared': 3.5.42
       alien-signals: 3.2.1
       muggle-string: 0.4.1
       path-browserify: 1.0.1
