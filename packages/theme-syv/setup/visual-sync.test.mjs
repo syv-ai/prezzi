@@ -665,3 +665,23 @@ test('cover resize persists independent axes and restores legacy scalar frontmat
   const stretched = applyVisualChanges(legacy, [{ ...base, dimensions: { before: { x: 1.5, y: 1.5 }, after: { x: 1.8, y: 1.5 } } }])
   assert.deepEqual(parseSync(stretched, 'slides.md').slides[0].frontmatter.visualScale.title, { x: 1.8, y: 1.5 })
 })
+
+test('text width is a source-owned reversible CSS width for HTML and cover fields', () => {
+  const source = `---\nlayout: default\n---\n<p>Natural wrap</p>\n`
+  const target = { kind: 'html', path: [0], tag: 'p' }
+  const change = { slideNumber: 1, target, textBefore: 'Natural wrap', textAfter: 'Natural wrap', delta: { x: 0, y: 0 }, width: { before: 120, after: 240 } }
+  const resized = applyVisualChanges(source, [change])
+  assert.match(resized, /data-visual-width="120"/)
+  assert.match(resized, /width: 240px/)
+  const restored = applyVisualChanges(resized, [{ ...change, width: { before: 240, after: 120 } }])
+  assert.doesNotMatch(restored, /data-visual-width/)
+  assert.doesNotMatch(restored, /width: 240px/)
+  assert.throws(() => applyVisualChanges(source.replace('<p>', '<p style="width: 120px">'), [change]), /Existing width belongs/)
+
+  const cover = `---\nlayout: cover-classic\ntitle: Heading\n---\n`
+  const coverChange = { ...change, target: { kind: 'cover', field: 'title' }, textBefore: 'Heading', width: { before: 300, after: 420 } }
+  const coverResized = applyVisualChanges(cover, [coverChange])
+  assert.equal(parseSync(coverResized, 'slides.md').slides[0].frontmatter.visualWidth.title.value, 420)
+  const coverRestored = applyVisualChanges(coverResized, [{ ...coverChange, width: { before: 420, after: 300 } }])
+  assert.equal(parseSync(coverRestored, 'slides.md').slides[0].frontmatter.visualWidth, undefined)
+})

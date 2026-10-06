@@ -38,6 +38,22 @@ export function anchoredResizeDelta(width: number, height: number, scaleRatio: n
 }
 
 /** Offset the element center while resizing local dimensions, keeping the opposite edge(s) fixed. */
+/** Width-only resize displacement; horizontal handles and corners keep the opposite side fixed. */
+export function anchoredResizeWidth(width: number, nextWidth: number, handle: string, angle = 0): Point {
+  const direction = handle.includes('e') ? 1 : handle.includes('w') ? -1 : 0
+  const shift = (nextWidth - width) / 2 * direction
+  const radians = angle * Math.PI / 180
+  return { x: Math.round(shift * Math.cos(radians) * 100) / 100, y: Math.round(shift * Math.sin(radians) * 100) / 100 }
+}
+
+export function resizedWidth(start: Point, current: Point, width: number, handle: string, angle: number): number {
+  const radians = angle * Math.PI / 180
+  const dx = current.x - start.x, dy = current.y - start.y
+  const localX = dx * Math.cos(radians) + dy * Math.sin(radians)
+  const direction = handle.includes('e') ? 1 : handle.includes('w') ? -1 : 0
+  return Math.max(24, Math.round((width + localX * direction) * 100) / 100)
+}
+
 export function anchoredResizeDimensions(width: number, height: number, nextWidth: number, nextHeight: number, handle: string, angle = 0): Point {
   const opposite: Record<string, [number, number]> = {
     nw: [1, 1], n: [0.5, 1], ne: [0, 1], e: [0, 0.5],

@@ -17,6 +17,8 @@ export interface VisualChange {
   rotation?: { before: number; after: number }
   /** Independent local-axis scale; omitted for legacy uniform scaling. */
   dimensions?: { before: { x: number; y: number }; after: { x: number; y: number } }
+  /** CSS width in pixels, owned by data-visual-width rather than element scale. */
+  width?: { before: number; after: number }
 }
 
 export class VisualSyncError extends Error {
@@ -41,6 +43,8 @@ function assertChange(change: VisualChange) {
     || [change.dimensions.before.x, change.dimensions.before.y, change.dimensions.after.x, change.dimensions.after.y].some(n => !Number.isFinite(n) || n < 0.25 || n > 4)))
     throw new VisualSyncError('Dimensions must be between 0.25 and 4')
   if (change.dimensions && change.scale) throw new VisualSyncError('Cannot resize and scale at the same time')
+  if (change.width && (change.dimensions || change.scale)) throw new VisualSyncError('Cannot change text width and scale together')
+  if (change.width && (![change.width.before, change.width.after].every(Number.isFinite) || change.width.before <= 0 || change.width.after <= 0 || change.width.after > 1280)) throw new VisualSyncError('Invalid width')
   if (change.rotation && (![change.rotation.before, change.rotation.after].every(Number.isFinite)
     || [change.rotation.before, change.rotation.after].some(n => n < -180 || n > 180)))
     throw new VisualSyncError('Rotation must be finite degrees between -180 and 180')
@@ -130,12 +134,14 @@ function editHTML(content: string, changes: VisualChange[]): string {
     const dimensioning = change.dimensions && (change.dimensions.after.x !== change.dimensions.before.x || change.dimensions.after.y !== change.dimensions.before.y)
     const moving = change.delta.x !== 0 || change.delta.y !== 0
     const rotating = change.rotation && change.rotation.after !== change.rotation.before
-    if (scaling || dimensioning || moving || rotating) {
+    const widthChange = change.width && change.width.after !== change.width.before
+    if (scaling || dimensioning || moving || rotating || widthChange) {
       const insertion = openingTagInsertion(content, node.loc.start.offset)
       const styleProp = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'style')
       const scaleMarker = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-scale')
       const offsetMarker = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-offset')
       const rotateMarker = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-rotate')
+      const widthMarker = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-width')
       let style: string = String(styleProp?.value?.content ?? '')
       const appendStyle = (declaration: string) => style = style.trim() ? `${style.trim().replace(/;?$/, ';')} ${declaration}` : declaration
       if (dimensioning) {
@@ -168,6 +174,19 @@ function editHTML(content: string, changes: VisualChange[]): string {
           appendStyle(`scale: ${rounded(change.scale!.after)}`)
           if (!scaleMarker) patches.push({ start: insertion, end: insertion, text: ' data-visual-scale=""' })
         }
+      }
+      if (widthChange) {
+        const current = style.match(/(?:^|;)\s*width\s*:\s*([^;]+?)\s*(?=;|$)/i)
+        if (current && !widthMarker) throw new VisualSyncError('Existing width belongs to this slide, not the visual editor')
+        if (current && (!/^-?(?:\d+\.?\d*|\.\d+)px$/i.test(current[1].trim()) || Math.abs(Number.parseFloat(current[1]) - change.width!.before) > 0.01))
+          throw new VisualSyncError('Width no longer matches', 409)
+        if (change.width!.after <= 0 || !Number.isFinite(change.width!.after)) throw new VisualSyncError('Invalid width')
+        if (widthMarker && Number(widthMarker.value?.content) === change.width!.after) {
+          style = style.replace(/(^|;)\s*width\s*:\s*[^;]+(;|$)/i, (_: string, before: string, after: string) => before && after ? ';' : '').trim()
+          const start = widthMarker.loc.start.offset
+          patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: widthMarker.loc.end.offset, text: '' })
+        } else if (current) style = style.replace(/((?:^|;)\s*width\s*:\s*)[^;]+/i, `$1${rounded(change.width!.after)}px`)
+        else { appendStyle(`width: ${rounded(change.width!.after)}px`); if (!widthMarker) patches.push({ start: insertion, end: insertion, text: ` data-visual-width="${rounded(change.width!.before)}"` }) }
       }
       if (rotating) {
         const current = style.match(/(?:^|;)\s*rotate\s*:\s*(-?\d+(?:\.\d+)?)deg\s*(?=;|$)/i)
@@ -217,7 +236,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
 export function applyVisualChanges(source: string, changes: VisualChange[], filepath = 'slides.md'): string {
   if (!Array.isArray(changes) || !changes.length || changes.length > 100) throw new VisualSyncError('Provide 1–100 changes')
   for (const change of changes) assertChange(change)
-  changes = changes.filter(change => change.textAfter !== change.textBefore || change.delta.x !== 0 || change.delta.y !== 0 || (change.scale && change.scale.after !== change.scale.before) || (change.dimensions && (change.dimensions.after.x !== change.dimensions.before.x || change.dimensions.after.y !== change.dimensions.before.y)) || (change.rotation && change.rotation.after !== change.rotation.before))
+  changes = changes.filter(change => change.textAfter !== change.textBefore || change.delta.x !== 0 || change.delta.y !== 0 || (change.scale && change.scale.after !== change.scale.before) || (change.dimensions && (change.dimensions.after.x !== change.dimensions.before.x || change.dimensions.after.y !== change.dimensions.before.y)) || (change.rotation && change.rotation.after !== change.rotation.before) || (change.width && change.width.after !== change.width.before))
   if (!changes.length) return source
   const parsed = parseSync(source, filepath)
   const bySlide = new Map<number, VisualChange[]>()
@@ -253,6 +272,17 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
           if (Math.abs(current - change.rotation.before) > 0.001) throw new VisualSyncError('Cover rotation no longer matches', 409)
           if (change.rotation.after === 0) delete rotations[field]
           else rotations[field] = rounded(change.rotation.after)
+        }
+        if (change.width) {
+          const widths = { ...(slide.frontmatter.visualWidth ?? {}) }
+          const rawWidth = widths[field]
+          const current = typeof rawWidth === 'number' ? rawWidth : Number(rawWidth?.value ?? 0)
+          const initial = typeof rawWidth === 'object' ? Number(rawWidth.initial) : change.width.before
+          if (current && Math.abs(current - change.width.before) > 0.01) throw new VisualSyncError('Cover width no longer matches', 409)
+          if (rawWidth && Math.abs(change.width.after - initial) < 0.01) delete widths[field]
+          else if (change.width.after !== change.width.before) widths[field] = { value: rounded(change.width.after), initial: rounded(initial) }
+          if (Object.keys(widths).length) doc.set('visualWidth', widths)
+          else doc.delete('visualWidth')
         }
         if (change.scale || change.dimensions) {
           const scales = { ...(slide.frontmatter.visualScale ?? {}) }

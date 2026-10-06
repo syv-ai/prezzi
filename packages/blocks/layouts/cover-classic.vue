@@ -15,9 +15,10 @@ const validationError =
   validateMaxLength('cover-classic', 'title', props.title, fieldMax('cover-classic', 'title')) ??
   validateMaxLength('cover-classic', 'subtitle', props.subtitle, fieldMax('cover-classic', 'subtitle'))
 
-function positionStyle(offset?: { x: number, y: number }, scale: number | { x: number, y: number } = 1, rotate = 0) {
+function positionStyle(offset?: { x: number, y: number }, scale: number | { x: number, y: number } = 1, rotate = 0, width?: number | { value: number }) {
   const value = typeof scale === 'number' ? String(scale) : `${scale.x} ${scale.y}`
-  return { ...(offset && { translate: `${offset.x}px ${offset.y}px` }), scale: scale === 1 ? undefined : value, rotate: rotate ? `${rotate}deg` : undefined }
+  const cssWidth = typeof width === 'number' ? width : width?.value
+  return { ...(offset && { translate: `${offset.x}px ${offset.y}px` }), scale: scale === 1 ? undefined : value, rotate: rotate ? `${rotate}deg` : undefined, width: cssWidth ? `${cssWidth}px` : undefined }
 }
 </script>
 
@@ -26,9 +27,9 @@ function positionStyle(offset?: { x: number, y: number }, scale: number | { x: n
     <BlockError v-if="validationError" :message="validationError" />
     <div v-else class="cover-classic-grid">
       <div class="cover-classic-left">
-        <div v-if="$frontmatter.chip" class="chip-tag cover-classic-chip" :style="positionStyle($frontmatter.visualPos?.chip, $frontmatter.visualScale?.chip, $frontmatter.visualRotate?.chip)">{{ $frontmatter.chip }}</div>
-        <h1 class="cover-classic-title" :style="positionStyle($frontmatter.visualPos?.title, $frontmatter.visualScale?.title, $frontmatter.visualRotate?.title)">{{ $frontmatter.title }}</h1>
-        <div v-if="$frontmatter.subtitle" class="cover-classic-sub" :style="positionStyle($frontmatter.visualPos?.subtitle, $frontmatter.visualScale?.subtitle, $frontmatter.visualRotate?.subtitle)">{{ $frontmatter.subtitle }}</div>
+        <div v-if="$frontmatter.chip" class="chip-tag cover-classic-chip" :style="positionStyle($frontmatter.visualPos?.chip, $frontmatter.visualScale?.chip, $frontmatter.visualRotate?.chip, $frontmatter.visualWidth?.chip)">{{ $frontmatter.chip }}</div>
+        <h1 class="cover-classic-title" :style="positionStyle($frontmatter.visualPos?.title, $frontmatter.visualScale?.title, $frontmatter.visualRotate?.title, $frontmatter.visualWidth?.title)">{{ $frontmatter.title }}</h1>
+        <div v-if="$frontmatter.subtitle" class="cover-classic-sub" :style="positionStyle($frontmatter.visualPos?.subtitle, $frontmatter.visualScale?.subtitle, $frontmatter.visualRotate?.subtitle, $frontmatter.visualWidth?.subtitle)">{{ $frontmatter.subtitle }}</div>
       </div>
       <div class="cover-classic-right">
         <SyvLogo class="cover-classic-logo" />
