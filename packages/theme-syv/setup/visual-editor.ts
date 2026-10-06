@@ -115,7 +115,7 @@ const VisualEditor = defineComponent({
       return r.width > 0 && r.height > 0 && getComputedStyle(page).display !== 'none'
     })
     const currentTranslate = (node: HTMLElement): Position => {
-      const values = node.style.translate.match(/^(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px$/)
+      const values = node.style.translate.match(/^(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?$/)
       return { x: Number(values?.[1] ?? 0), y: Number(values?.[2] ?? 0) }
     }
     const elementPath = (node: HTMLElement, layout: HTMLElement): number[] | null => {
@@ -171,6 +171,21 @@ const VisualEditor = defineComponent({
       return { x: values[0] || 1, y: values[1] || values[0] || 1 }
     }
     const renderedScale = (node: HTMLElement) => renderedDimensions(node).x
+    // offsetWidth/Height round CSS's fractional box sizes to integers. A resize
+    // anchored against those rounded values drifts on percentage-sized elements.
+    const layoutBoxSize = (node: HTMLElement): Position => {
+      const style = getComputedStyle(node)
+      const dimension = (size: string, fallback: number, sides: string[]) => {
+        const parsed = Number.parseFloat(size)
+        return Number.isFinite(parsed)
+          ? parsed + (style.boxSizing === 'border-box' ? 0 : sides.reduce((sum, side) => sum + (Number.parseFloat(side) || 0), 0))
+          : fallback
+      }
+      return {
+        x: dimension(style.width, node.offsetWidth, [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]),
+        y: dimension(style.height, node.offsetHeight, [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]),
+      }
+    }
     const renderedRotation = (node: HTMLElement) => { const value = node.dataset.visualRotate || node.style.rotate || '0'; return Number.parseFloat(value) || 0 }
     const applyModifierToSelection = (draft?: Draft) => {
       if (!selected.value) return
@@ -504,10 +519,11 @@ const VisualEditor = defineComponent({
         const mode = event.ctrlKey || event.metaKey ? 'rotate' : 'resize'
         const handleName = handle.dataset.visualHandle ?? 'se'
         const centerPoint = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
-        // offsetWidth/Height already use the 1280×720 slide's local units.
-        // Only pointer coordinates need conversion from viewport to slide space.
-        const width = node.offsetWidth * draft.dimensions.x
-        const height = node.offsetHeight * draft.dimensions.y
+        // Layout box dimensions are already in slide units; only pointer
+        // coordinates need conversion from viewport to slide space.
+        const box = layoutBoxSize(node)
+        const width = box.x * draft.dimensions.x
+        const height = box.y * draft.dimensions.y
         const center = mode === 'resize'
           ? rotatedHandlePoint(centerPoint, width, height, draft.rotation, ({ nw:'se', n:'s', ne:'sw', e:'w', se:'nw', s:'n', sw:'ne', w:'e' } as Record<string, string>)[handleName] ?? 'nw')
           : centerPoint
@@ -630,7 +646,7 @@ const VisualEditor = defineComponent({
     }
     const currentSourceTranslate = (draft: Draft, axis: 'x' | 'y' = 'x') => {
       const style = draft.styleBefore ?? ''
-      const match = style.match(/(?:^|;)\s*translate\s*:\s*(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px/)
+      const match = style.match(/(?:^|;)\s*translate\s*:\s*(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?(?:\s*;|$)/)
       return Number(match?.[axis === 'x' ? 1 : 2] ?? 0)
     }
     const onPointerUp = (event: PointerEvent) => {
@@ -771,10 +787,12 @@ const VisualEditor = defineComponent({
       drafts.clear(); failedDrafts.clear(); updateDirty()
     }
     const runHistory = async (direction: 'undo' | 'redo') => {
-      if (locked.value || dragging || syncing.value || composing || failedDrafts.size) return
+      if (locked.value || dragging || composing || failedDrafts.size) return
       if (debounce !== undefined) { clearTimeout(debounce); debounce = undefined }
-      // Finish any current typing before reversing the latest saved action.
-      if (dirty.value) await sync()
+      // A quick undo may arrive while the resize save is still in flight.
+      // Wait for it to enter history instead of silently dropping the shortcut.
+      if (syncPromise) await syncPromise
+      if (dirty.value && !failed.value) await sync()
       if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return
@@ -804,6 +822,13 @@ const VisualEditor = defineComponent({
         return
       }
       const changes: VisualChange[] = direction === 'undo' ? entry.backward : entry.forward
+      const renderedBefore = changes.map(change => {
+        const draft = [...drafts.values()].find(item => item.slideNumber === change.slideNumber
+          && JSON.stringify(item.target.kind === 'html' && item.sourcePath
+            ? { ...item.target, path: item.sourcePath } : item.target) === JSON.stringify(change.target))
+        const node = draft?.node ?? findRenderedNode(change.slideNumber, change.target)
+        return { draft, node, position: node ? currentTranslate(node) : null }
+      })
       syncing.value = true
       try {
         const response = await fetch('/__pi_visual_edit/sync', {
@@ -813,14 +838,44 @@ const VisualEditor = defineComponent({
         const result = await response.json()
         if (!response.ok) throw new Error(result.error ?? 'Kunne ikke fortryde ændringen')
         sourceRevision = result.revision
-        // The Markdown save can finish before Slidev's HMR updates the visible
-        // slide. Keep the rendered text aligned with the confirmed source so a
-        // quick follow-up edit does not start from the pre-undo value.
-        for (const change of changes) {
-          if (change.textAfter === change.textBefore) continue
-          const node = findRenderedNode(change.slideNumber, change.target)
-          if (node && readText(node, change.target) === change.textBefore)
+        // HMR may replace the slide later than this response. Apply the
+        // confirmed inverse to the old node now, so undo visibly takes effect.
+        for (const [index, change] of changes.entries()) {
+          const before = renderedBefore[index]
+          const node = before.draft?.node.isConnected ? before.draft.node
+            : findRenderedNode(change.slideNumber, before.draft?.target ?? change.target)
+          if (!node) continue
+          if (change.textAfter !== change.textBefore && readText(node, change.target) === change.textBefore)
             writeText(node, change.target, change.textAfter)
+          // A replacement node already contains the saved source transforms.
+          if (node !== before.node) continue
+          if (before.position && (change.delta.x || change.delta.y)) {
+            const current = currentTranslate(node)
+            if (Math.abs(current.x - before.position.x) < 0.01 && Math.abs(current.y - before.position.y) < 0.01) {
+              const x = Math.round((before.position.x + change.delta.x) * 100) / 100
+              const y = Math.round((before.position.y + change.delta.y) * 100) / 100
+              node.style.translate = x || y ? `${x}px ${y}px` : ''
+              if (change.target.kind === 'html') {
+                if (x || y) node.dataset.visualOffset = ''
+                else node.removeAttribute('data-visual-offset')
+              }
+            }
+          }
+          if (change.dimensions || change.scale) {
+            const dimensions = change.dimensions?.after ?? { x: change.scale!.after, y: change.scale!.after }
+            node.style.scale = dimensions.x === 1 && dimensions.y === 1 ? '' : `${dimensions.x} ${dimensions.y}`
+            if (change.target.kind === 'html') {
+              if (dimensions.x === 1 && dimensions.y === 1) node.removeAttribute('data-visual-scale')
+              else node.dataset.visualScale = ''
+            }
+          }
+          if (change.rotation) {
+            node.style.rotate = change.rotation.after ? `${change.rotation.after}deg` : ''
+            if (change.target.kind === 'html') {
+              if (change.rotation.after) node.dataset.visualRotate = String(change.rotation.after)
+              else node.removeAttribute('data-visual-rotate')
+            }
+          }
         }
         history.step(direction)
         historyVersion.value++
@@ -1097,7 +1152,7 @@ const VisualEditor = defineComponent({
       void historyVersion.value
       void clipboardVersion.value
       void geometryVersion.value
-      const canUndo = !syncing.value && !failed.value && (dirty.value > 0 || history.undo.length > 0)
+      const canUndo = !failed.value && (dirty.value > 0 || history.undo.length > 0)
       const canRedo = !syncing.value && !failed.value && !dirty.value && history.redo.length > 0
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
       const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
@@ -1110,8 +1165,9 @@ const VisualEditor = defineComponent({
           if (!canvas) return []
           const factorX = canvas.width / 1280, factorY = canvas.height / 720
           const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-          const width = node.offsetWidth * renderedDimensions(node).x * factorX
-          const height = node.offsetHeight * renderedDimensions(node).y * factorY
+          const box = layoutBoxSize(node)
+          const width = box.x * renderedDimensions(node).x * factorX
+          const height = box.y * renderedDimensions(node).y * factorY
           const angle = renderedRotation(node)
           const active = !modifiers.value.alt && !modifiers.value.rotate && !modifiers.value.shift
           const draft = selectionDraft
@@ -1133,8 +1189,9 @@ const VisualEditor = defineComponent({
           if (!canvas) return null
           const factorX = canvas.width / 1280, factorY = canvas.height / 720
           const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-          const width = node.offsetWidth * renderedDimensions(node).x * factorX
-          const height = node.offsetHeight * renderedDimensions(node).y * factorY
+          const box = layoutBoxSize(node)
+          const width = box.x * renderedDimensions(node).x * factorX
+          const height = box.y * renderedDimensions(node).y * factorY
           const point = rotatedHandlePoint(center, width, height, renderedRotation(node), handle)
           const edge = handle.length === 1
           const horizontal = handle === 'n' || handle === 's'

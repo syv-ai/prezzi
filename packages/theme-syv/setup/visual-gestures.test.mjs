@@ -63,6 +63,20 @@ test('pointer resize moves only requested local edges for every handle, includin
   assert.deepEqual(resizedDimensions({ x: 0, y: 0 }, { x: -500, y: 100 }, 100, 50, { x: 1, y: 1 }, 'e', 0), { x: 0.25, y: 1 })
 })
 
+test('fractional CSS box sizes keep anchored edges within a hundredth of a pixel', () => {
+  const center = { x: 330, y: 370 }, width = 144.031, height = 154.688
+  for (const angle of [0, 45, -30]) {
+    for (const [handle, opposite] of Object.entries({ nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' })) {
+      const nextWidth = handle.includes('e') || handle.includes('w') ? width * 1.37 : width
+      const nextHeight = handle.includes('n') || handle.includes('s') ? height * 1.28 : height
+      const offset = anchoredResizeDimensions(width, height, nextWidth, nextHeight, handle, angle)
+      const before = rotatedHandlePoint(center, width, height, angle, opposite)
+      const after = rotatedHandlePoint({ x: center.x + offset.x, y: center.y + offset.y }, nextWidth, nextHeight, angle, opposite)
+      assert.ok(Math.hypot(before.x - after.x, before.y - after.y) < 0.01, `${angle}° ${handle}`)
+    }
+  }
+})
+
 test('scaled viewport pointer coordinates keep the opposite local edge fixed', () => {
   // offsetWidth is already in slide units; the viewport is displayed at 50%.
   const bounds = { left: 20, top: 30, width: 640, height: 360 }

@@ -298,7 +298,7 @@ test('sync errors retain drafts and expose discard', () => {
 })
 
 test('undo/redo controls disable and dim unavailable actions', () => {
-  assert.match(editorSource, /const canUndo = !syncing\.value && !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
+  assert.match(editorSource, /const canUndo = !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
   assert.match(editorSource, /const canRedo = !syncing\.value && !failed\.value && !dirty\.value && history\.redo\.length > 0/)
   assert.match(editorSource, /disabled: locked\.value \|\| !canUndo, 'aria-label': 'Fortryd'/)
   assert.match(editorSource, /disabled: locked\.value \|\| !canRedo, 'aria-label': 'Gendan'/)
@@ -306,7 +306,7 @@ test('undo/redo controls disable and dim unavailable actions', () => {
   assert.match(editorSource, /style: `\$\{canRedo \? buttonStyle : inactiveButtonStyle\}/)
   assert.match(editorSource, /}, '↶'\)/)
   assert.match(editorSource, /}, '↷'\)/)
-  assert.match(editorSource, /if \(node && readText\(node, change\.target\) === change\.textBefore\)\s*writeText\(node, change\.target, change\.textAfter\)/)
+  assert.match(editorSource, /if \(change\.textAfter !== change\.textBefore && readText\(node, change\.target\) === change\.textBefore\)\s*writeText\(node, change\.target, change\.textAfter\)/)
 })
 
 test('undo/redo groups typing, reverses drags, and invalidates redo after a new edit', () => {
@@ -615,9 +615,23 @@ test('rendered-node hints resolve only unique raw HTML source nodes', () => {
 })
 
 
-test('resize captures local box size without applying the viewport zoom twice', () => {
-  assert.match(editorSource, /const width = node\.offsetWidth \* draft\.dimensions\.x\s*\n\s*const height = node\.offsetHeight \* draft\.dimensions\.y/)
+test('resize uses fractional local box size without applying viewport zoom twice', () => {
+  assert.match(editorSource, /const box = layoutBoxSize\(node\)\s*\n\s*const width = box\.x \* draft\.dimensions\.x\s*\n\s*const height = box\.y \* draft\.dimensions\.y/)
+  assert.match(editorSource, /Number\.parseFloat\(size\)/)
   assert.doesNotMatch(editorSource, /node\.offsetWidth \* draft\.dimensions\.x \* factorX/)
+})
+
+test('undo waits for autosave and updates visible transforms before HMR', () => {
+  assert.match(editorSource, /if \(syncPromise\) await syncPromise[\s\S]*?if \(dirty\.value && !failed\.value\) await sync\(\)/)
+  assert.match(editorSource, /const canUndo = !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
+  assert.match(editorSource, /node\.style\.scale = dimensions\.x === 1 && dimensions\.y === 1 \? ''/)
+  assert.match(editorSource, /node\.style\.translate = x \|\| y \? `\$\{x\}px \$\{y\}px` : ''/)
+  assert.match(editorSource, /if \(node !== before\.node\) continue/)
+})
+
+test('CSSOM single-axis translate is read as x rather than zero on later drags', () => {
+  assert.ok(editorSource.includes(String.raw`node.style.translate.match(/^(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?$/)`))
+  assert.ok(editorSource.includes(String.raw`translate\s*:\s*(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?`))
 })
 
 test('independent HTML resize survives parsing and reverses across repeated saves', () => {
