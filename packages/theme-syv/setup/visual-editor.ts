@@ -5,7 +5,7 @@ import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
 import type { VisualChange } from './visual-sync'
-import { anchoredResizeDimensions, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint } from './visual-gestures'
+import { anchoredResizeDimensions, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 
 declare const __DEV__: boolean
 type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
@@ -114,10 +114,7 @@ const VisualEditor = defineComponent({
       const r = page.getBoundingClientRect()
       return r.width > 0 && r.height > 0 && getComputedStyle(page).display !== 'none'
     })
-    const currentTranslate = (node: HTMLElement): Position => {
-      const values = node.style.translate.match(/^(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?$/)
-      return { x: Number(values?.[1] ?? 0), y: Number(values?.[2] ?? 0) }
-    }
+    const currentTranslate = (node: HTMLElement): Position => visualTranslate(node.style.translate)
     const elementPath = (node: HTMLElement, layout: HTMLElement): number[] | null => {
       const path: number[] = []
       for (let current: HTMLElement | null = node; current && current !== layout; current = current.parentElement) {
@@ -644,11 +641,7 @@ const VisualEditor = defineComponent({
       updateDirty()
       geometryVersion.value++
     }
-    const currentSourceTranslate = (draft: Draft, axis: 'x' | 'y' = 'x') => {
-      const style = draft.styleBefore ?? ''
-      const match = style.match(/(?:^|;)\s*translate\s*:\s*(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?(?:\s*;|$)/)
-      return Number(match?.[axis === 'x' ? 1 : 2] ?? 0)
-    }
+    const currentSourceTranslate = (draft: Draft, axis: 'x' | 'y' = 'x') => visualTranslate(draft.styleBefore ?? '')[axis]
     const onPointerUp = (event: PointerEvent) => {
       if (!dragging || event.pointerId !== dragging.pointerId) return
       const capturedSurface = document.querySelector<HTMLElement>('[data-visual-text-drag]')

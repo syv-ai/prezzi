@@ -1,6 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { anchoredResizeDelta, anchoredResizeDimensions, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint } from './visual-gestures.ts'
+import { anchoredResizeDelta, anchoredResizeDimensions, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
+
+test('visual translate parses CSSOM and whitespace-formatted inline source', () => {
+  assert.deepEqual(visualTranslate('10px'), { x: 10, y: 0 })
+  assert.deepEqual(visualTranslate('10px -3px'), { x: 10, y: -3 })
+  assert.deepEqual(visualTranslate('color: red; translate: 10px 0px '), { x: 10, y: 0 })
+  assert.deepEqual(visualTranslate('translate: -2.5px 4px ; color: blue'), { x: -2.5, y: 4 })
+  assert.deepEqual(visualTranslate('none'), { x: 0, y: 0 })
+})
 
 test('resize scales uniformly from the opposite anchor with clamping', () => {
   assert.equal(resizeScale(1, { x: 10, y: 10 }, { x: 20, y: 20 }, { x: 0, y: 0 }), 2)

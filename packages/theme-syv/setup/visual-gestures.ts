@@ -1,5 +1,12 @@
 export type Point = { x: number; y: number }
 
+/** Read a CSSOM translate value or a translate declaration from an inline style. */
+export function visualTranslate(value: string): Point {
+  const match = value.match(/(?:^|;)\s*translate\s*:\s*(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?\s*(?:;|$)/)
+    ?? value.match(/^\s*(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?\s*$/)
+  return { x: Number(match?.[1] ?? 0), y: Number(match?.[2] ?? 0) }
+}
+
 export function resizeScale(startScale: number, start: Point, current: Point, center: Point, uniform = true, axis?: 'x' | 'y' | Point) {
   const startDistance = Math.hypot(start.x - center.x, start.y - center.y)
   const currentDistance = Math.hypot(current.x - center.x, current.y - center.y)

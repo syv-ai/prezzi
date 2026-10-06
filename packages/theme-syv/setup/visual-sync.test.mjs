@@ -629,9 +629,9 @@ test('undo waits for autosave and updates visible transforms before HMR', () => 
   assert.match(editorSource, /if \(node !== before\.node\) continue/)
 })
 
-test('CSSOM single-axis translate is read as x rather than zero on later drags', () => {
-  assert.ok(editorSource.includes(String.raw`node.style.translate.match(/^(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?$/)`))
-  assert.ok(editorSource.includes(String.raw`translate\s*:\s*(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?`))
+test('CSSOM and saved translation share the same parser across drags', () => {
+  assert.match(editorSource, /currentTranslate = \(node: HTMLElement\): Position => visualTranslate\(node\.style\.translate\)/)
+  assert.match(editorSource, /currentSourceTranslate = \(draft: Draft, axis: 'x' \| 'y' = 'x'\) => visualTranslate\(draft\.styleBefore \?\? ''\)\[axis\]/)
 })
 
 test('independent HTML resize survives parsing and reverses across repeated saves', () => {
