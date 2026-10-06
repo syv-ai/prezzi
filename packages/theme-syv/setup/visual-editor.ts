@@ -1230,8 +1230,8 @@ const VisualEditor = defineComponent({
             return h('div', { 'data-visual-move-border': name, style: `position:fixed;left:${point.x - w / 2}px;top:${point.y - targetHeight / 2}px;width:${w}px;height:${targetHeight}px;z-index:2147483645;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center;cursor:move` })
           })]
         })()) : null,
-        // Text boxes resize width only; omit n/s handles so vertical-only drags cannot scale the font.
-        !locked.value && selected.value && canTransform && (!selectionDraft || canResizeText(selectionDraft)) ? h('div', { 'data-visual-editor': '', 'aria-label': 'Resize handles' }, (selectionDraft?.textBox ? ['nw','ne','e','se','sw','w'] : ['nw','n','ne','e','se','s','sw','w']).map((handle) => {
+        // Text boxes resize width only; vertical and corner handles imply scaling.
+        !locked.value && selected.value && canTransform && (!selectionDraft || canResizeText(selectionDraft)) ? h('div', { 'data-visual-editor': '', 'aria-label': 'Resize handles' }, (selectionDraft?.textBox ? ['e','w'] : ['nw','n','ne','e','se','s','sw','w']).map((handle) => {
           const node = selected.value!
           const rect = node.getBoundingClientRect()
           const canvas = slide()?.getBoundingClientRect()

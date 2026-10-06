@@ -321,6 +321,7 @@ test('undo/redo groups typing, reverses drags, and invalidates redo after a new 
   assert.match(editorSource, /__pi_visual_edit\/structure/)
   assert.match(editorSource, /key === 'd'/)
   assert.match(editorSource, /data-visual-handle/)
+  assert.match(editorSource, /selectionDraft\?\.textBox \? \['e','w'\] : \['nw','n','ne','e','se','s','sw','w'\]/)
   assert.doesNotMatch(editorSource, /changeScale\(-0\.1\)/)
   history.record([cover('Shared AB', { x: 25, y: 10 }, 'Shared AB')])
   assert.equal(history.undo.length, 2)
