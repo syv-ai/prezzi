@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import SyvLogo from '../components/SyvLogo.vue'
 
-function positionStyle(offset?: { x: number; y: number }, scale: number | { x: number; y: number } = 1, rotate = 0) {
+function positionStyle(offset?: { x: number; y: number }, scale: number | { x: number; y: number } = 1, rotate = 0, width?: number | { value: number }) {
   const value = typeof scale === 'number' ? String(scale) : `${scale.x} ${scale.y}`
-  return { ...(offset && { translate: `${offset.x}px ${offset.y}px` }), scale: scale === 1 ? undefined : value, rotate: rotate ? `${rotate}deg` : undefined }
+  const cssWidth = typeof width === 'number' ? width : width?.value
+  return { ...(offset && { translate: `${offset.x}px ${offset.y}px` }), scale: scale === 1 ? undefined : value, rotate: rotate ? `${rotate}deg` : undefined, width: cssWidth ? `${cssWidth}px` : undefined }
 }
 
 </script>
@@ -15,7 +16,7 @@ function positionStyle(offset?: { x: number; y: number }, scale: number | { x: n
         <h1
           class="syv-cover-title text-9xl font-light leading-[0.95] tracking-tight"
           style="color: var(--fg); font-family: var(--font-display); font-variation-settings: var(--display-variation);"
-          :style="positionStyle($frontmatter.visualPos?.title, $frontmatter.visualScale?.title, $frontmatter.visualRotate?.title)"
+          :style="positionStyle($frontmatter.visualPos?.title, $frontmatter.visualScale?.title, $frontmatter.visualRotate?.title, $frontmatter.visualWidth?.title)"
         >
           <slot>{{ $frontmatter.title }}</slot>
         </h1>
@@ -23,7 +24,7 @@ function positionStyle(offset?: { x: number; y: number }, scale: number | { x: n
           v-if="$frontmatter.subtitle"
           class="syv-cover-subtitle mt-6 text-3xl font-light"
           style="color: var(--subtitle); font-family: var(--font-display);"
-          :style="positionStyle($frontmatter.visualPos?.subtitle, $frontmatter.visualScale?.subtitle, $frontmatter.visualRotate?.subtitle)"
+          :style="positionStyle($frontmatter.visualPos?.subtitle, $frontmatter.visualScale?.subtitle, $frontmatter.visualRotate?.subtitle, $frontmatter.visualWidth?.subtitle)"
         >
           {{ $frontmatter.subtitle }}
         </div>
