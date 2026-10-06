@@ -27,14 +27,19 @@ export function rotateDelta(delta: Point, angle: number, origin: Point = { x: 0,
 }
 
 export function anchoredResizeDelta(width: number, height: number, scaleRatio: number, handle: string, angle = 0): Point {
+  return anchoredResizeDimensions(width, height, width * scaleRatio, height * scaleRatio, handle, angle)
+}
+
+/** Offset the element center while resizing local dimensions, keeping the opposite edge(s) fixed. */
+export function anchoredResizeDimensions(width: number, height: number, nextWidth: number, nextHeight: number, handle: string, angle = 0): Point {
   const opposite: Record<string, [number, number]> = {
     nw: [1, 1], n: [0.5, 1], ne: [0, 1], e: [0, 0.5],
     se: [0, 0], s: [0.5, 0], sw: [1, 0], w: [1, 0.5],
   }
   const [x, y] = opposite[handle] ?? [0, 0]
   const local = {
-    x: Math.round((x - 0.5) * width * (1 - scaleRatio) * 100) / 100 || 0,
-    y: Math.round((y - 0.5) * height * (1 - scaleRatio) * 100) / 100 || 0,
+    x: Math.round((x - 0.5) * (width - nextWidth) * 100) / 100 || 0,
+    y: Math.round((y - 0.5) * (height - nextHeight) * 100) / 100 || 0,
   }
   return rotateDelta(local, angle)
 }
