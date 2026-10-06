@@ -63,6 +63,22 @@ test('pointer resize moves only requested local edges for every handle, includin
   assert.deepEqual(resizedDimensions({ x: 0, y: 0 }, { x: -500, y: 100 }, 100, 50, { x: 1, y: 1 }, 'e', 0), { x: 0.25, y: 1 })
 })
 
+test('scaled viewport pointer coordinates keep the opposite local edge fixed', () => {
+  // offsetWidth is already in slide units; the viewport is displayed at 50%.
+  const bounds = { left: 20, top: 30, width: 640, height: 360 }
+  const center = { x: 320, y: 180 }, width = 120, height = 60, angle = 45
+  const start = rotatedHandlePoint(center, width, height, angle, 'e')
+  const toClient = (point) => ({ x: bounds.left + point.x / 2, y: bounds.top + point.y / 2 })
+  const screenStart = toClient(start)
+  const screenCurrent = { x: screenStart.x + 12 * Math.cos(Math.PI / 4), y: screenStart.y + 12 * Math.sin(Math.PI / 4) }
+  const dimensions = resizedDimensions(slidePoint(screenStart, bounds), slidePoint(screenCurrent, bounds), width, height, { x: 1, y: 1 }, 'e', angle)
+  assert.deepEqual(dimensions, { x: 1.2, y: 1 })
+  const offset = anchoredResizeDimensions(width, height, width * dimensions.x, height, 'e', angle)
+  const fixedBefore = rotatedHandlePoint(center, width, height, angle, 'w')
+  const fixedAfter = rotatedHandlePoint({ x: center.x + offset.x, y: center.y + offset.y }, width * dimensions.x, height, angle, 'w')
+  assert.ok(Math.hypot(fixedBefore.x - fixedAfter.x, fixedBefore.y - fixedAfter.y) < 0.02)
+})
+
 test('rotated handle geometry stays on local corners and edge centers', () => {
   const center = { x: 100, y: 80 }, width = 80, height = 40
   const expected = {

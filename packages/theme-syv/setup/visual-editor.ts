@@ -503,10 +503,11 @@ const VisualEditor = defineComponent({
         if (!canvas) return
         const mode = event.ctrlKey || event.metaKey ? 'rotate' : 'resize'
         const handleName = handle.dataset.visualHandle ?? 'se'
-        const factorX = 1280 / canvas.width, factorY = 720 / canvas.height
         const centerPoint = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
-        const width = node.offsetWidth * draft.dimensions.x * factorX
-        const height = node.offsetHeight * draft.dimensions.y * factorY
+        // offsetWidth/Height already use the 1280×720 slide's local units.
+        // Only pointer coordinates need conversion from viewport to slide space.
+        const width = node.offsetWidth * draft.dimensions.x
+        const height = node.offsetHeight * draft.dimensions.y
         const center = mode === 'resize'
           ? rotatedHandlePoint(centerPoint, width, height, draft.rotation, ({ nw:'se', n:'s', ne:'sw', e:'w', se:'nw', s:'n', sw:'ne', w:'e' } as Record<string, string>)[handleName] ?? 'nw')
           : centerPoint

@@ -615,6 +615,11 @@ test('rendered-node hints resolve only unique raw HTML source nodes', () => {
 })
 
 
+test('resize captures local box size without applying the viewport zoom twice', () => {
+  assert.match(editorSource, /const width = node\.offsetWidth \* draft\.dimensions\.x\s*\n\s*const height = node\.offsetHeight \* draft\.dimensions\.y/)
+  assert.doesNotMatch(editorSource, /node\.offsetWidth \* draft\.dimensions\.x \* factorX/)
+})
+
 test('independent HTML resize survives parsing and reverses across repeated saves', () => {
   const base = heading('Agenda for today', { x: 20, y: -5 }, 'Agenda for today')
   const first = { ...base, dimensions: { before: { x: 1, y: 1 }, after: { x: 1.4, y: 1 } } }
