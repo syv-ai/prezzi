@@ -20,7 +20,6 @@ interface Draft {
   width: number
   widthInitial: number
   widthOriginal: string
-  widthInlineBefore: string
   textState: ReturnType<typeof createDraftTextState>
   htmlBefore: string
   styleBefore: string | null
@@ -73,7 +72,7 @@ const VisualEditor = defineComponent({
     let caretOffset = 0
     let rebinding = false
     let unlockShortcuts: (() => void) | undefined
-    let dragging: { draft: Draft; startX: number; startY: number; x: number; y: number; pointerId: number; moved: boolean; delta: Position; mode: 'move' | 'resize' | 'resize-width' | 'rotate'; startScale: number; dimensions: { x: number; y: number }; startRotation: number; center: { x: number; y: number }; handle: string; width: number; height: number; angle: number; caretOnRelease?: boolean } | undefined
+    let dragging: { draft: Draft; startX: number; startY: number; x: number; y: number; pointerId: number; moved: boolean; delta: Position; mode: 'move' | 'resize' | 'resize-width' | 'rotate'; startScale: number; dimensions: { x: number; y: number }; startWidth?: number; startInlineWidth?: string; startRotation: number; center: { x: number; y: number }; handle: string; width: number; height: number; angle: number; caretOnRelease?: boolean } | undefined
     let suppressDragClick = false
     let priorUserSelect: string | undefined
     const restoreUserSelect = () => {
@@ -96,8 +95,10 @@ const VisualEditor = defineComponent({
           active.draft.scale = active.startScale
           active.draft.dimensions = { ...active.dimensions }
           active.draft.node.style.scale = `${active.dimensions.x} ${active.dimensions.y}`
-          active.draft.width = active.draft.widthBefore
-          active.draft.node.style.width = active.draft.widthInlineBefore
+          if (active.mode === 'resize-width') {
+            active.draft.width = active.startWidth!
+            active.draft.node.style.width = active.startInlineWidth!
+          }
           active.draft.rotation = active.startRotation
           active.draft.node.style.rotate = active.startRotation ? `${active.startRotation}deg` : ''
           active.draft.node.dataset.visualRotate = String(active.startRotation)
@@ -285,7 +286,6 @@ const VisualEditor = defineComponent({
           const saving = inFlightMoves.get(draft)
           const position = rebaseVisualPosition(rendered, baseline, draft.delta, saving)
           draft.node = node
-          draft.widthInlineBefore = node.style.width
           if (draft.width !== draft.widthBefore) node.style.width = `${draft.width}px`
           if (wasSelected) clearHover()
           draft.styleBefore = node.getAttribute('style')
@@ -374,7 +374,7 @@ const VisualEditor = defineComponent({
       const key = draftKey(no, target)
       let draft = drafts.get(key)
       if (!draft) {
-        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName)), widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, widthInlineBefore: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName)), widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
         draft.textBox = target.kind === 'cover' || (draft.textEditable && !!readText(node, target).trim())
         drafts.set(key, draft)
         if (target.kind === 'html') {
@@ -544,7 +544,7 @@ const VisualEditor = defineComponent({
         const center = mode === 'resize' || mode === 'resize-width'
           ? rotatedHandlePoint(centerPoint, width, height, draft.rotation, ({ nw:'se', n:'s', ne:'sw', e:'w', se:'nw', s:'n', sw:'ne', w:'e' } as Record<string, string>)[handleName] ?? 'nw')
           : centerPoint
-        dragging = { draft, startX: event.clientX, startY: event.clientY, x: currentTranslate(node).x, y: currentTranslate(node).y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode, startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: handleName, width, height, angle: draft.rotation }
+        dragging = { draft, startX: event.clientX, startY: event.clientY, x: currentTranslate(node).x, y: currentTranslate(node).y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode, startScale: draft.scale, dimensions: { ...draft.dimensions }, ...(mode === 'resize-width' && { startWidth: draft.width, startInlineWidth: node.style.width }), startRotation: draft.rotation, center, handle: handleName, width, height, angle: draft.rotation }
         event.preventDefault(); event.stopPropagation()
         return
       }
@@ -711,7 +711,10 @@ const VisualEditor = defineComponent({
       restoreUserSelect()
       dragging.draft.delta = dragging.delta
       dragging.draft.scale = dragging.startScale; dragging.draft.dimensions = { ...dragging.dimensions }; dragging.draft.node.style.scale = `${dragging.dimensions.x} ${dragging.dimensions.y}`
-      dragging.draft.width = dragging.draft.widthBefore; dragging.draft.node.style.width = dragging.draft.widthInlineBefore
+      if (dragging.mode === 'resize-width') {
+        dragging.draft.width = dragging.startWidth!
+        dragging.draft.node.style.width = dragging.startInlineWidth!
+      }
       dragging.draft.rotation = dragging.startRotation; dragging.draft.node.style.rotate = dragging.startRotation ? `${dragging.startRotation}deg` : ''; dragging.draft.node.dataset.visualRotate = String(dragging.startRotation)
       dragging = undefined
       updateDirty()
@@ -776,8 +779,6 @@ const VisualEditor = defineComponent({
             draft.scaleBefore = scale
             draft.dimensionsBefore = dimensions
             draft.widthBefore = width
-            draft.width = width
-            draft.widthInlineBefore = draft.node.style.width
             draft.rotationBefore = rotation
             draft.delta = { x: draft.delta.x - delta.x, y: draft.delta.y - delta.y }
           }

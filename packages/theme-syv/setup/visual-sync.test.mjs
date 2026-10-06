@@ -666,6 +666,14 @@ test('cover resize persists independent axes and restores legacy scalar frontmat
   assert.deepEqual(parseSync(stretched, 'slides.md').slides[0].frontmatter.visualScale.title, { x: 1.8, y: 1.5 })
 })
 
+test('a second text resize survives an in-flight save and cancellation restores gesture-start width', () => {
+  assert.match(editorSource, /draft\.widthBefore = width\s*\n\s*draft\.rotationBefore = rotation/)
+  assert.doesNotMatch(editorSource, /draft\.widthBefore = width\s*\n\s*draft\.width = width/)
+  assert.match(editorSource, /startWidth: draft\.width, startInlineWidth: node\.style\.width/)
+  assert.match(editorSource, /dragging\.draft\.width = dragging\.startWidth!/)
+  assert.match(editorSource, /active\.draft\.width = active\.startWidth!/)
+})
+
 test('text width is a source-owned reversible CSS width for HTML and cover fields', () => {
   const source = `---\nlayout: default\n---\n<p>Natural wrap</p>\n`
   const target = { kind: 'html', path: [0], tag: 'p' }
