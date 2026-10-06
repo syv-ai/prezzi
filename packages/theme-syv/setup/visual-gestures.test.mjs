@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { anchoredResizeDelta, anchoredResizeDimensions, resizeAxis, resizeScale, rotatedHandlePoint, rotationDegrees, slidePoint } from './visual-gestures.ts'
+import { anchoredResizeDelta, anchoredResizeDimensions, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint } from './visual-gestures.ts'
 
 test('resize scales uniformly from the opposite anchor with clamping', () => {
   assert.equal(resizeScale(1, { x: 10, y: 10 }, { x: 20, y: 20 }, { x: 0, y: 0 }), 2)
@@ -37,6 +37,30 @@ test('independent resize dimensions affect only the dragged local axes and prese
       if (handle === 'n' || handle === 's') assert.equal(nextWidth, width)
     }
   }
+})
+
+test('pointer resize moves only requested local edges for every handle, including rotation', () => {
+  const opposite = { nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' }
+  for (const angle of [0, 45, 90, -30]) {
+    for (const handle of Object.keys(opposite)) {
+      const center = { x: 100, y: 80 }, dimensions = { x: 1.2, y: 0.8 }
+      const width = 120, height = 60
+      const start = rotatedHandlePoint(center, width, height, angle, handle)
+      const move = rotateDelta({ x: handle.includes('e') ? 24 : handle.includes('w') ? -24 : 0,
+        y: handle.includes('s') ? 15 : handle.includes('n') ? -15 : 0 }, angle)
+      const next = resizedDimensions(start, { x: start.x + move.x, y: start.y + move.y }, width, height, dimensions, handle, angle)
+      assert.deepEqual(next, {
+        x: handle.includes('e') || handle.includes('w') ? 1.44 : 1.2,
+        y: handle.includes('n') || handle.includes('s') ? 1 : 0.8,
+      }, `${angle}° ${handle} dimensions`)
+      const nextWidth = width * next.x / dimensions.x, nextHeight = height * next.y / dimensions.y
+      const delta = anchoredResizeDimensions(width, height, nextWidth, nextHeight, handle, angle)
+      const before = rotatedHandlePoint(center, width, height, angle, opposite[handle])
+      const after = rotatedHandlePoint({ x: center.x + delta.x, y: center.y + delta.y }, nextWidth, nextHeight, angle, opposite[handle])
+      assert.ok(Math.abs(before.x - after.x) < 0.02 && Math.abs(before.y - after.y) < 0.02, `${angle}° ${handle} anchored`)
+    }
+  }
+  assert.deepEqual(resizedDimensions({ x: 0, y: 0 }, { x: -500, y: 100 }, 100, 50, { x: 1, y: 1 }, 'e', 0), { x: 0.25, y: 1 })
 })
 
 test('rotated handle geometry stays on local corners and edge centers', () => {

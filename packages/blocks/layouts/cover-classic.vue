@@ -15,8 +15,9 @@ const validationError =
   validateMaxLength('cover-classic', 'title', props.title, fieldMax('cover-classic', 'title')) ??
   validateMaxLength('cover-classic', 'subtitle', props.subtitle, fieldMax('cover-classic', 'subtitle'))
 
-function positionStyle(offset?: { x: number, y: number }, scale = 1, rotate = 0) {
-  return { ...(offset && { translate: `${offset.x}px ${offset.y}px` }), scale: scale === 1 ? undefined : String(scale), rotate: rotate ? `${rotate}deg` : undefined }
+function positionStyle(offset?: { x: number, y: number }, scale: number | { x: number, y: number } = 1, rotate = 0) {
+  const value = typeof scale === 'number' ? String(scale) : `${scale.x} ${scale.y}`
+  return { ...(offset && { translate: `${offset.x}px ${offset.y}px` }), scale: scale === 1 ? undefined : value, rotate: rotate ? `${rotate}deg` : undefined }
 }
 </script>
 

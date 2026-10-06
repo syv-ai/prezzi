@@ -44,6 +44,20 @@ export function anchoredResizeDimensions(width: number, height: number, nextWidt
   return rotateDelta(local, angle)
 }
 
+export function resizedDimensions(start: Point, current: Point, width: number, height: number, dimensions: Point, handle: string, angle: number): Point {
+  const radians = angle * Math.PI / 180
+  const dx = current.x - start.x, dy = current.y - start.y
+  const localX = dx * Math.cos(radians) + dy * Math.sin(radians)
+  const localY = -dx * Math.sin(radians) + dy * Math.cos(radians)
+  const clamp = (value: number) => Math.round(Math.min(4, Math.max(0.25, value)) * 100) / 100
+  return {
+    x: handle.includes('e') || handle.includes('w')
+      ? clamp(dimensions.x * (1 + (handle.includes('e') ? localX : -localX) / width)) : dimensions.x,
+    y: handle.includes('n') || handle.includes('s')
+      ? clamp(dimensions.y * (1 + (handle.includes('s') ? localY : -localY) / height)) : dimensions.y,
+  }
+}
+
 export function resizeAxis(handle: string, angle: number): Point | undefined {
   if (handle === 'e' || handle === 'w') return rotateDelta({ x: handle === 'e' ? 1 : -1, y: 0 }, angle)
   if (handle === 'n' || handle === 's') return rotateDelta({ x: 0, y: handle === 'n' ? -1 : 1 }, angle)

@@ -5,7 +5,7 @@ import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
 import type { VisualChange } from './visual-sync'
-import { anchoredResizeDelta, anchoredResizeDimensions, resizeAxis, resizeScale, rotatedHandlePoint, rotationDegrees, slidePoint } from './visual-gestures'
+import { anchoredResizeDimensions, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint } from './visual-gestures'
 
 declare const __DEV__: boolean
 type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
@@ -88,7 +88,8 @@ const VisualEditor = defineComponent({
           active.draft.node.style.translate = `${active.x}px ${active.y}px`
           active.draft.delta = active.delta
           active.draft.scale = active.startScale
-          active.draft.dimensions = { ...active.dimensions }; active.draft.node.style.scale = `${active.dimensions.x} ${active.dimensions.y}`
+          active.draft.dimensions = { ...active.dimensions }
+          active.draft.node.style.scale = `${active.dimensions.x} ${active.dimensions.y}`
           active.draft.rotation = active.startRotation
           active.draft.node.style.rotate = active.startRotation ? `${active.startRotation}deg` : ''
           active.draft.node.dataset.visualRotate = String(active.startRotation)
@@ -165,7 +166,11 @@ const VisualEditor = defineComponent({
     }
     const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.path.join('.')}`
     const hasChange = (draft: Draft) => (draft.textEditable && draftTextIsDirty(draft.textState)) || draft.delta.x !== 0 || draft.delta.y !== 0 || draft.scale !== draft.scaleBefore || draft.dimensions.x !== draft.dimensionsBefore.x || draft.dimensions.y !== draft.dimensionsBefore.y || draft.rotation !== draft.rotationBefore
-    const renderedScale = (node: HTMLElement) => Math.min(4, Math.max(0.25, Number(node.style.scale || node.dataset.visualScale || 1)))
+    const renderedDimensions = (node: HTMLElement): Position => {
+      const values = node.style.scale.trim().split(/\s+/).map(Number)
+      return { x: values[0] || 1, y: values[1] || values[0] || 1 }
+    }
+    const renderedScale = (node: HTMLElement) => renderedDimensions(node).x
     const renderedRotation = (node: HTMLElement) => { const value = node.dataset.visualRotate || node.style.rotate || '0'; return Number.parseFloat(value) || 0 }
     const applyModifierToSelection = (draft?: Draft) => {
       if (!selected.value) return
@@ -247,6 +252,8 @@ const VisualEditor = defineComponent({
           const pendingText = draft.textEditable ? draftTextForRender(draft.textState) : draft.textBefore
           const rendered = currentTranslate(node)
           const renderedScaleBefore = renderedScale(node)
+          const renderedDimensionsBefore = renderedDimensions(node)
+          const pendingDimensions = { ...draft.dimensions }
           const baseline = { x: currentSourceTranslate(draft), y: currentSourceTranslate(draft, 'y') }
           const saving = inFlightMoves.get(draft)
           const position = rebaseVisualPosition(rendered, baseline, draft.delta, saving)
@@ -254,7 +261,10 @@ const VisualEditor = defineComponent({
           if (wasSelected) clearHover()
           draft.styleBefore = node.getAttribute('style')
           draft.scaleBefore = renderedScaleBefore
-          if (draft.scale !== draft.scaleBefore) node.style.scale = String(draft.scale)
+          draft.dimensionsBefore = renderedDimensionsBefore
+          draft.dimensions = pendingDimensions
+          if (draft.dimensions.x !== renderedDimensionsBefore.x || draft.dimensions.y !== renderedDimensionsBefore.y)
+            node.style.scale = `${draft.dimensions.x} ${draft.dimensions.y}`
           draft.htmlBefore = node.innerHTML
           if (draft.textEditable && pendingText !== draft.textBefore) writeText(node, draft.target, pendingText)
           if (draft.delta.x || draft.delta.y) {
@@ -335,7 +345,7 @@ const VisualEditor = defineComponent({
       const key = draftKey(no, target)
       let draft = drafts.get(key)
       if (!draft) {
-        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName)), textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: { x: renderedScale(node), y: renderedScale(node) }, dimensions: { x: renderedScale(node), y: renderedScale(node) }, rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName)), textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
         drafts.set(key, draft)
         if (target.kind === 'html') {
           void receiptFor(no, target.path, node).then(({ receipt }) => {
@@ -351,8 +361,9 @@ const VisualEditor = defineComponent({
               draft!.node.style.translate = currentSourceTranslate(draft!) === 0 && currentSourceTranslate(draft!, 'y') === 0
                 ? '' : `${currentSourceTranslate(draft!)}px ${currentSourceTranslate(draft!, 'y')}px`
               draft!.delta = { x: 0, y: 0 }
-              draft!.node.style.scale = draft!.scaleBefore === 1 ? '' : String(draft!.scaleBefore)
+              draft!.node.style.scale = draft!.dimensionsBefore.x === 1 && draft!.dimensionsBefore.y === 1 ? '' : `${draft!.dimensionsBefore.x} ${draft!.dimensionsBefore.y}`
               draft!.scale = draft!.scaleBefore
+              draft!.dimensions = { ...draft!.dimensionsBefore }
               draft!.node.style.rotate = draft!.rotationBefore === 0 ? '' : `${draft!.rotationBefore}deg`
               draft!.rotation = draft!.rotationBefore
               updateDirty()
@@ -494,8 +505,8 @@ const VisualEditor = defineComponent({
         const handleName = handle.dataset.visualHandle ?? 'se'
         const factorX = 1280 / canvas.width, factorY = 720 / canvas.height
         const centerPoint = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
-        const width = node.offsetWidth * draft.scale * factorX
-        const height = node.offsetHeight * draft.scale * factorY
+        const width = node.offsetWidth * draft.dimensions.x * factorX
+        const height = node.offsetHeight * draft.dimensions.y * factorY
         const center = mode === 'resize'
           ? rotatedHandlePoint(centerPoint, width, height, draft.rotation, ({ nw:'se', n:'s', ne:'sw', e:'w', se:'nw', s:'n', sw:'ne', w:'e' } as Record<string, string>)[handleName] ?? 'nw')
           : centerPoint
@@ -602,18 +613,12 @@ const VisualEditor = defineComponent({
         draft.node.style.rotate = `${draft.rotation}deg`; draft.node.dataset.visualRotate = String(draft.rotation)
       } else {
         const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
-        const center = dragging.center
-        const axis = resizeAxis(dragging.handle, dragging.angle)
-        draft.scale = resizeScale(dragging.startScale, slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point, center, true, axis)
-        draft.node.style.scale = String(draft.scale)
-        const factor = resizeScale(1, slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point, center, false, axis)
-        const independent = dragging.handle.length === 1
-        const nextDimensions = { x: dragging.dimensions.x, y: dragging.dimensions.y }
-        if (independent && (dragging.handle === 'e' || dragging.handle === 'w')) nextDimensions.x = Math.min(4, Math.max(0.25, Math.round(dragging.dimensions.x * factor * 100) / 100))
-        else if (independent) nextDimensions.y = Math.min(4, Math.max(0.25, Math.round(dragging.dimensions.y * factor * 100) / 100))
-        else { nextDimensions.x = Math.min(4, Math.max(0.25, Math.round(dragging.dimensions.x * factor * 100) / 100)); nextDimensions.y = Math.min(4, Math.max(0.25, Math.round(dragging.dimensions.y * factor * 100) / 100)) }
+        const nextDimensions = resizedDimensions(
+          slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point,
+          dragging.width, dragging.height, dragging.dimensions, dragging.handle, dragging.angle,
+        )
         draft.dimensions = nextDimensions
-        draft.scale = nextDimensions.x === nextDimensions.y ? nextDimensions.x : draft.scale
+        draft.scale = nextDimensions.x
         draft.node.style.scale = `${nextDimensions.x} ${nextDimensions.y}`
         const offset = anchoredResizeDimensions(dragging.width, dragging.height, dragging.width * nextDimensions.x / dragging.dimensions.x, dragging.height * nextDimensions.y / dragging.dimensions.y, dragging.handle, dragging.angle)
         draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
@@ -658,7 +663,7 @@ const VisualEditor = defineComponent({
       dragging.draft.node.style.translate = `${dragging.x}px ${dragging.y}px`
       restoreUserSelect()
       dragging.draft.delta = dragging.delta
-      dragging.draft.scale = dragging.startScale; dragging.draft.node.style.scale = String(dragging.startScale)
+      dragging.draft.scale = dragging.startScale; dragging.draft.dimensions = { ...dragging.dimensions }; dragging.draft.node.style.scale = `${dragging.dimensions.x} ${dragging.dimensions.y}`
       dragging.draft.rotation = dragging.startRotation; dragging.draft.node.style.rotate = dragging.startRotation ? `${dragging.startRotation}deg` : ''; dragging.draft.node.dataset.visualRotate = String(dragging.startRotation)
       dragging = undefined
       updateDirty()
@@ -692,7 +697,8 @@ const VisualEditor = defineComponent({
         target: draft.target.kind === 'html' && draft.sourcePath
           ? { ...draft.target, path: draft.sourcePath } : draft.target,
         textBefore, textAfter, delta,
-        ...(draft.dimensions.x !== draft.dimensionsBefore.x || draft.dimensions.y !== draft.dimensionsBefore.y ? { dimensions: { before: { ...draft.dimensionsBefore }, after: { ...draft.dimensions } } } : draft.scale !== draft.scaleBefore && { scale: { before: draft.scaleBefore, after: draft.scale } }),
+        ...((draft.dimensions.x !== draft.dimensionsBefore.x || draft.dimensions.y !== draft.dimensionsBefore.y)
+          && { dimensions: { before: { ...draft.dimensionsBefore }, after: { ...draft.dimensions } } }),
         ...(draft.rotation !== draft.rotationBefore && { rotation: { before: draft.rotationBefore, after: draft.rotation } }),
       }))
       syncing.value = true
@@ -1103,8 +1109,8 @@ const VisualEditor = defineComponent({
           if (!canvas) return []
           const factorX = canvas.width / 1280, factorY = canvas.height / 720
           const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-          const width = node.offsetWidth * renderedScale(node) * factorX
-          const height = node.offsetHeight * renderedScale(node) * factorY
+          const width = node.offsetWidth * renderedDimensions(node).x * factorX
+          const height = node.offsetHeight * renderedDimensions(node).y * factorY
           const angle = renderedRotation(node)
           const active = !modifiers.value.alt && !modifiers.value.rotate && !modifiers.value.shift
           const draft = selectionDraft
@@ -1126,8 +1132,8 @@ const VisualEditor = defineComponent({
           if (!canvas) return null
           const factorX = canvas.width / 1280, factorY = canvas.height / 720
           const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-          const width = node.offsetWidth * renderedScale(node) * factorX
-          const height = node.offsetHeight * renderedScale(node) * factorY
+          const width = node.offsetWidth * renderedDimensions(node).x * factorX
+          const height = node.offsetHeight * renderedDimensions(node).y * factorY
           const point = rotatedHandlePoint(center, width, height, renderedRotation(node), handle)
           const edge = handle.length === 1
           const horizontal = handle === 'n' || handle === 's'

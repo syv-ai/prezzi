@@ -613,3 +613,36 @@ test('rendered-node hints resolve only unique raw HTML source nodes', () => {
   assert.deepEqual(receipt.path, [0, 0])
   assert.throws(() => inspectStructureSource(`${deck}<div><span class="target">Unique &amp; exact</span></div>`, 1, [0, 7], { tag: 'span', className: 'target', text: 'Unique & exact' }), { status: 409 })
 })
+
+
+test('independent HTML resize survives parsing and reverses across repeated saves', () => {
+  const base = heading('Agenda for today', { x: 20, y: -5 }, 'Agenda for today')
+  const first = { ...base, dimensions: { before: { x: 1, y: 1 }, after: { x: 1.4, y: 1 } } }
+  const saved = applyVisualChanges(source, [first])
+  assert.match(parseSync(saved, 'slides.md').slides[1].content, /scale: 1\.4 1; translate: 20px -5px/)
+  const second = { ...base, delta: { x: -4, y: 8 }, dimensions: { before: { x: 1.4, y: 1 }, after: { x: 1.4, y: 1.3 } } }
+  const updated = applyVisualChanges(saved, [second])
+  assert.match(parseSync(updated, 'slides.md').slides[1].content, /scale: 1\.4 1\.3; translate: 16px 3px/)
+  const history = createVisualHistory()
+  history.record([second])
+  assert.deepEqual(history.undo[0].backward[0].dimensions, { before: second.dimensions.after, after: second.dimensions.before })
+  const undone = applyVisualChanges(updated, history.undo[0].backward)
+  assert.equal(undone, saved)
+  assert.throws(() => applyVisualChanges(updated, [second]), { status: 409 })
+  assert.throws(() => applyVisualChanges(source, [{ ...first, dimensions: { before: first.dimensions.before, after: { x: 5, y: 1 } } }]), /Dimensions must be between/)
+})
+
+test('cover resize persists independent axes and restores legacy scalar frontmatter', () => {
+  const base = cover('Shared presentation')
+  const changed = { ...base, delta: { x: 15, y: -10 }, dimensions: { before: { x: 1, y: 1 }, after: { x: 1.5, y: 1 } } }
+  const saved = applyVisualChanges(source, [changed])
+  assert.deepEqual(parseSync(saved, 'slides.md').slides[0].frontmatter.visualScale.title, { x: 1.5, y: 1 })
+  const next = applyVisualChanges(saved, [{ ...base, dimensions: { before: { x: 1.5, y: 1 }, after: { x: 1.5, y: 1.2 } } }])
+  assert.deepEqual(parseSync(next, 'slides.md').slides[0].frontmatter.visualScale.title, { x: 1.5, y: 1.2 })
+  assert.throws(() => applyVisualChanges(next, [changed]), { status: 409 })
+  const back = applyVisualChanges(saved, [{ ...changed, delta: { x: -15, y: 10 }, dimensions: { before: changed.dimensions.after, after: changed.dimensions.before } }])
+  assert.equal(parseSync(back, 'slides.md').slides[0].frontmatter.visualScale, undefined)
+  const legacy = applyVisualChanges(source, [{ ...base, scale: { before: 1, after: 1.5 } }])
+  const stretched = applyVisualChanges(legacy, [{ ...base, dimensions: { before: { x: 1.5, y: 1.5 }, after: { x: 1.8, y: 1.5 } } }])
+  assert.deepEqual(parseSync(stretched, 'slides.md').slides[0].frontmatter.visualScale.title, { x: 1.8, y: 1.5 })
+})

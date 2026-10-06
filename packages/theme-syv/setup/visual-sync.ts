@@ -37,8 +37,10 @@ function assertChange(change: VisualChange) {
     throw new VisualSyncError('Invalid movement')
   if (change.scale && (!Number.isFinite(change.scale.before) || !Number.isFinite(change.scale.after) || change.scale.before < 0.25 || change.scale.before > 4 || change.scale.after < 0.25 || change.scale.after > 4))
     throw new VisualSyncError('Scale must be between 0.25 and 4')
-  if (change.dimensions && [change.dimensions.before.x, change.dimensions.before.y, change.dimensions.after.x, change.dimensions.after.y].some(n => !Number.isFinite(n) || n < 0.25 || n > 4))
+  if (change.dimensions && (!change.dimensions.before || !change.dimensions.after
+    || [change.dimensions.before.x, change.dimensions.before.y, change.dimensions.after.x, change.dimensions.after.y].some(n => !Number.isFinite(n) || n < 0.25 || n > 4)))
     throw new VisualSyncError('Dimensions must be between 0.25 and 4')
+  if (change.dimensions && change.scale) throw new VisualSyncError('Cannot resize and scale at the same time')
   if (change.rotation && (![change.rotation.before, change.rotation.after].every(Number.isFinite)
     || [change.rotation.before, change.rotation.after].some(n => n < -180 || n > 180)))
     throw new VisualSyncError('Rotation must be finite degrees between -180 and 180')
@@ -252,12 +254,22 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
           if (change.rotation.after === 0) delete rotations[field]
           else rotations[field] = rounded(change.rotation.after)
         }
-        if (change.scale) {
+        if (change.scale || change.dimensions) {
           const scales = { ...(slide.frontmatter.visualScale ?? {}) }
-          const current = Number(scales[field] ?? 1)
-          if (Math.abs(current - change.scale.before) > 0.001) throw new VisualSyncError('Cover scale no longer matches', 409)
-          if (change.scale.after === 1) delete scales[field]
-          else scales[field] = change.scale.after
+          const raw = scales[field] ?? 1
+          const current = typeof raw === 'number' ? { x: raw, y: raw } : raw
+          if (change.dimensions) {
+            const { before, after } = change.dimensions
+            if (Math.abs(current.x - before.x) > 0.001 || Math.abs(current.y - before.y) > 0.001)
+              throw new VisualSyncError('Cover dimensions no longer match', 409)
+            if (after.x === 1 && after.y === 1) delete scales[field]
+            else scales[field] = after.x === after.y ? after.x : { x: after.x, y: after.y }
+          } else if (change.scale) {
+            if (Math.abs(current.x - change.scale.before) > 0.001 || Math.abs(current.y - change.scale.before) > 0.001)
+              throw new VisualSyncError('Cover scale no longer matches', 409)
+            if (change.scale.after === 1) delete scales[field]
+            else scales[field] = change.scale.after
+          }
           if (Object.keys(scales).length) doc.set('visualScale', scales)
           else doc.delete('visualScale')
         }
