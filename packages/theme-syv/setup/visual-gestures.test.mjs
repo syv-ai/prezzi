@@ -190,16 +190,13 @@ test('client coordinates map to the 1280 by 720 Slidev canvas', () => {
   assert.deepEqual(slidePoint({ x: 150, y: 100 }, { left: 50, top: 10, width: 500, height: 360 }), { x: 256, y: 180 })
 })
 
-test('text width resize projects pointer movement onto rotated local horizontal axis and anchors opposite edge', async () => {
-  const { anchoredResizeWidth, resizedWidth } = await import('./visual-gestures.ts')
+test('text width resize projects pointer movement onto rotated local horizontal axis', async () => {
+  const { resizedWidth } = await import('./visual-gestures.ts')
   for (const angle of [0, 45, 90, -30]) {
     const width = 180
     const radians = angle * Math.PI / 180
     const delta = { x: 24 * Math.cos(radians), y: 24 * Math.sin(radians) }
-    const next = resizedWidth({ x: 0, y: 0 }, delta, width, 'e', angle)
-    assert.equal(next, 204)
-    const shift = anchoredResizeWidth(width, next, 'e', angle)
-    assert.ok(Math.abs(shift.x - 12 * Math.cos(radians)) < 0.02)
-    assert.ok(Math.abs(shift.y - 12 * Math.sin(radians)) < 0.02)
+    assert.equal(resizedWidth({ x: 0, y: 0 }, delta, width, 'e', angle), 204)
+    assert.equal(resizedWidth({ x: 0, y: 0 }, delta, width, 'w', angle), 156)
   }
 })

@@ -5,7 +5,8 @@
   [data-visual-selected="true"],
   [data-visual-offset],
   [data-visual-scale],
-  [data-visual-rotate]
+  [data-visual-rotate],
+  [data-visual-width]
 )) {
   display: inline-block;
 }

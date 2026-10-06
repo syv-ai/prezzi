@@ -673,15 +673,21 @@ test('text width is a source-owned reversible CSS width for HTML and cover field
   const resized = applyVisualChanges(source, [change])
   assert.match(resized, /data-visual-width="120"/)
   assert.match(resized, /width: 240px/)
+  const wider = applyVisualChanges(resized, [{ ...change, width: { before: 240, after: 310 } }])
+  assert.match(wider, /data-visual-width="120"[^>]*width: 310px/)
+  assert.equal(applyVisualChanges(wider, [{ ...change, width: { before: 310, after: 240 } }]), resized)
   const restored = applyVisualChanges(resized, [{ ...change, width: { before: 240, after: 120 } }])
-  assert.doesNotMatch(restored, /data-visual-width/)
-  assert.doesNotMatch(restored, /width: 240px/)
+  assert.equal(restored, source)
   assert.throws(() => applyVisualChanges(source.replace('<p>', '<p style="width: 120px">'), [change]), /Existing width belongs/)
+  const fractional = { ...change, width: { before: 498.578, after: 253.24 } }
+  const fractionalSaved = applyVisualChanges(source, [fractional])
+  assert.equal(applyVisualChanges(fractionalSaved, [{ ...fractional, width: { before: 253.24, after: 498.578 } }]), source)
 
   const cover = `---\nlayout: cover-classic\ntitle: Heading\n---\n`
-  const coverChange = { ...change, target: { kind: 'cover', field: 'title' }, textBefore: 'Heading', width: { before: 300, after: 420 } }
+  const coverChange = { ...change, target: { kind: 'cover', field: 'title' }, textBefore: 'Heading', textAfter: 'Heading', width: { before: 300, after: 420 } }
   const coverResized = applyVisualChanges(cover, [coverChange])
   assert.equal(parseSync(coverResized, 'slides.md').slides[0].frontmatter.visualWidth.title.value, 420)
-  const coverRestored = applyVisualChanges(coverResized, [{ ...coverChange, width: { before: 420, after: 300 } }])
+  const coverRestored = applyVisualChanges(coverResized, [{ ...coverChange, textAfter: 'Heading', width: { before: 420, after: 300 } }])
   assert.equal(parseSync(coverRestored, 'slides.md').slides[0].frontmatter.visualWidth, undefined)
+  assert.equal(coverRestored, cover)
 })

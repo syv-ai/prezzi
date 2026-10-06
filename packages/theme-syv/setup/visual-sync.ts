@@ -181,7 +181,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
         if (current && (!/^-?(?:\d+\.?\d*|\.\d+)px$/i.test(current[1].trim()) || Math.abs(Number.parseFloat(current[1]) - change.width!.before) > 0.01))
           throw new VisualSyncError('Width no longer matches', 409)
         if (change.width!.after <= 0 || !Number.isFinite(change.width!.after)) throw new VisualSyncError('Invalid width')
-        if (widthMarker && Number(widthMarker.value?.content) === change.width!.after) {
+        if (widthMarker && Math.abs(Number(widthMarker.value?.content) - change.width!.after) < 0.01) {
           style = style.replace(/(^|;)\s*width\s*:\s*[^;]+(;|$)/i, (_: string, before: string, after: string) => before && after ? ';' : '').trim()
           const start = widthMarker.loc.start.offset
           patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: widthMarker.loc.end.offset, text: '' })

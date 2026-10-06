@@ -5,7 +5,7 @@ import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
 import type { VisualChange } from './visual-sync'
-import { anchoredResizeDimensions, anchoredResizeWidth, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
+import { anchoredResizeDimensions, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 
 declare const __DEV__: boolean
 type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
@@ -18,6 +18,8 @@ interface Draft {
   textBox?: boolean
   widthBefore: number
   width: number
+  widthInitial: number
+  widthOriginal: string
   widthInlineBefore: string
   textState: ReturnType<typeof createDraftTextState>
   htmlBefore: string
@@ -174,6 +176,13 @@ const VisualEditor = defineComponent({
       return { x: values[0] || 1, y: values[1] || values[0] || 1 }
     }
     const renderedScale = (node: HTMLElement) => renderedDimensions(node).x
+    // Computed widths are quantized to CSS subpixels (e.g. 602.67 -> 602.656).
+    // Once saved, use the authored editor value for optimistic source checks.
+    const savedTextWidth = (node: HTMLElement, target: Target) => (target.kind === 'cover' || node.hasAttribute('data-visual-width'))
+      && /^\d+(?:\.\d+)?px$/.test(node.style.width)
+      ? Number.parseFloat(node.style.width) : layoutBoxSize(node).x
+    const canResizeText = (draft: Draft) => !draft.textBox || draft.target.kind === 'cover'
+      || !draft.widthOriginal || draft.node.hasAttribute('data-visual-width')
     // offsetWidth/Height round CSS's fractional box sizes to integers. A resize
     // anchored against those rounded values drifts on percentage-sized elements.
     const layoutBoxSize = (node: HTMLElement): Position => {
@@ -365,12 +374,13 @@ const VisualEditor = defineComponent({
       const key = draftKey(no, target)
       let draft = drafts.get(key)
       if (!draft) {
-        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName)), textBox: target.kind === 'cover' || !!(node.textContent ?? '').trim(), widthBefore: layoutBoxSize(node).x, width: layoutBoxSize(node).x, widthInlineBefore: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName)), widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, widthInlineBefore: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
+        draft.textBox = target.kind === 'cover' || (draft.textEditable && !!readText(node, target).trim())
         drafts.set(key, draft)
         if (target.kind === 'html') {
           void receiptFor(no, target.path, node).then(({ receipt }) => {
             draft!.sourceKind = receipt.kind
-            draft!.textBox = receipt.kind === 'html' && !!(node.textContent ?? '').trim()
+            draft!.textBox = receipt.kind === 'html' && !!draft!.textBox
             if (receipt.kind === 'html') draft!.sourcePath = receipt.path
             if (selected.value === draft!.node) applyModifierToSelection(draft!)
             geometryVersion.value++
@@ -519,7 +529,7 @@ const VisualEditor = defineComponent({
       if (handle && selected.value && event.altKey && !rotateModifier) {
         const node = selected.value
         const draft = [...drafts.values()].find(item => item.node === node)
-        if (!draft || draft.target.kind === 'html' && draft.sourceKind !== 'html') return
+        if (!draft || draft.target.kind === 'html' && draft.sourceKind !== 'html' || !canResizeText(draft)) return
         const rect = node.getBoundingClientRect()
         const canvas = slide()?.getBoundingClientRect()
         if (!canvas) return
@@ -531,7 +541,7 @@ const VisualEditor = defineComponent({
         const box = layoutBoxSize(node)
         const width = box.x * draft.dimensions.x
         const height = box.y * draft.dimensions.y
-        const center = mode === 'resize'
+        const center = mode === 'resize' || mode === 'resize-width'
           ? rotatedHandlePoint(centerPoint, width, height, draft.rotation, ({ nw:'se', n:'s', ne:'sw', e:'w', se:'nw', s:'n', sw:'ne', w:'e' } as Record<string, string>)[handleName] ?? 'nw')
           : centerPoint
         dragging = { draft, startX: event.clientX, startY: event.clientY, x: currentTranslate(node).x, y: currentTranslate(node).y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode, startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: handleName, width, height, angle: draft.rotation }
@@ -638,10 +648,18 @@ const VisualEditor = defineComponent({
       } else if (dragging.mode === 'resize-width') {
         const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
         const start = slidePoint({ x: dragging.startX, y: dragging.startY }, canvas)
-        const width = resizedWidth(start, point, dragging.width, dragging.handle, dragging.angle)
-        const offset = anchoredResizeWidth(dragging.width, width, dragging.handle, dragging.angle)
+        const width = Math.min(1280, resizedWidth(start, point, dragging.width, dragging.handle, dragging.angle) / dragging.dimensions.x)
         draft.width = width
+        // Reflow can also move a box through its parent's alignment. Measure
+        // the actual opposite handle after layout, not just the width delta.
+        draft.node.style.translate = `${dragging.x}px ${dragging.y}px`
         draft.node.style.width = `${width}px`
+        const rect = draft.node.getBoundingClientRect()
+        const box = layoutBoxSize(draft.node)
+        const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+        const opposite = ({ nw: 'se', ne: 'sw', e: 'w', se: 'nw', sw: 'ne', w: 'e' } as Record<string, string>)[dragging.handle]
+        const fixed = rotatedHandlePoint(center, box.x * dragging.dimensions.x, box.y * dragging.dimensions.y, dragging.angle, opposite)
+        const offset = { x: Math.round((dragging.center.x - fixed.x) * 100) / 100, y: Math.round((dragging.center.y - fixed.y) * 100) / 100 }
         draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
         draft.delta = { x: Math.round((dragging.delta.x + offset.x) * 100) / 100, y: Math.round((dragging.delta.y + offset.y) * 100) / 100 }
       } else {
@@ -879,10 +897,15 @@ const VisualEditor = defineComponent({
             }
           }
           if (change.width) {
-            node.style.width = `${change.width.after}px`
+            const restoresNaturalWidth = before.draft && !before.draft.widthOriginal
+              && Math.abs(change.width.after - before.draft.widthInitial) < 0.01
+            const marker = node.getAttribute('data-visual-width')
+            const removesMarker = change.target.kind === 'html' && marker !== null
+              && Math.abs(Number(marker) - change.width.after) < 0.01
+            node.style.width = restoresNaturalWidth || removesMarker ? '' : `${change.width.after}px`
             if (change.target.kind === 'html') {
-              if (Number(node.getAttribute('data-visual-width')) === change.width.after) node.removeAttribute('data-visual-width')
-              else if (!node.hasAttribute('data-visual-width')) node.dataset.visualWidth = ''
+              if (removesMarker || restoresNaturalWidth) node.removeAttribute('data-visual-width')
+              else if (!node.hasAttribute('data-visual-width')) node.dataset.visualWidth = String(before.draft?.widthInitial ?? change.width.before)
             }
           }
           if (change.dimensions || change.scale) {
@@ -1207,7 +1230,7 @@ const VisualEditor = defineComponent({
           })]
         })()) : null,
         // Text boxes resize width only; omit n/s handles so vertical-only drags cannot scale the font.
-        !locked.value && selected.value && canTransform ? h('div', { 'data-visual-editor': '', 'aria-label': 'Resize handles' }, (selectionDraft?.textBox ? ['nw','ne','e','se','sw','w'] : ['nw','n','ne','e','se','s','sw','w']).map((handle) => {
+        !locked.value && selected.value && canTransform && (!selectionDraft || canResizeText(selectionDraft)) ? h('div', { 'data-visual-editor': '', 'aria-label': 'Resize handles' }, (selectionDraft?.textBox ? ['nw','ne','e','se','sw','w'] : ['nw','n','ne','e','se','s','sw','w']).map((handle) => {
           const node = selected.value!
           const rect = node.getBoundingClientRect()
           const canvas = slide()?.getBoundingClientRect()
