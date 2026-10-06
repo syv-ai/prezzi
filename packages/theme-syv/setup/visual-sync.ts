@@ -15,6 +15,8 @@ export interface VisualChange {
   /** Absolute scale transition; source markup must match scaleBefore. */
   scale?: { before: number; after: number }
   rotation?: { before: number; after: number }
+  /** Independent local-axis scale; omitted for legacy uniform scaling. */
+  dimensions?: { before: { x: number; y: number }; after: { x: number; y: number } }
 }
 
 export class VisualSyncError extends Error {
@@ -35,6 +37,8 @@ function assertChange(change: VisualChange) {
     throw new VisualSyncError('Invalid movement')
   if (change.scale && (!Number.isFinite(change.scale.before) || !Number.isFinite(change.scale.after) || change.scale.before < 0.25 || change.scale.before > 4 || change.scale.after < 0.25 || change.scale.after > 4))
     throw new VisualSyncError('Scale must be between 0.25 and 4')
+  if (change.dimensions && [change.dimensions.before.x, change.dimensions.before.y, change.dimensions.after.x, change.dimensions.after.y].some(n => !Number.isFinite(n) || n < 0.25 || n > 4))
+    throw new VisualSyncError('Dimensions must be between 0.25 and 4')
   if (change.rotation && (![change.rotation.before, change.rotation.after].every(Number.isFinite)
     || [change.rotation.before, change.rotation.after].some(n => n < -180 || n > 180)))
     throw new VisualSyncError('Rotation must be finite degrees between -180 and 180')
@@ -121,9 +125,10 @@ function editHTML(content: string, changes: VisualChange[]): string {
       else throw new VisualSyncError('Text no longer matches a plain-text element', 409)
     }
     const scaling = change.scale && change.scale.after !== change.scale.before
+    const dimensioning = change.dimensions && (change.dimensions.after.x !== change.dimensions.before.x || change.dimensions.after.y !== change.dimensions.before.y)
     const moving = change.delta.x !== 0 || change.delta.y !== 0
     const rotating = change.rotation && change.rotation.after !== change.rotation.before
-    if (scaling || moving || rotating) {
+    if (scaling || dimensioning || moving || rotating) {
       const insertion = openingTagInsertion(content, node.loc.start.offset)
       const styleProp = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'style')
       const scaleMarker = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-scale')
@@ -131,7 +136,22 @@ function editHTML(content: string, changes: VisualChange[]): string {
       const rotateMarker = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-rotate')
       let style: string = String(styleProp?.value?.content ?? '')
       const appendStyle = (declaration: string) => style = style.trim() ? `${style.trim().replace(/;?$/, ';')} ${declaration}` : declaration
-      if (scaling) {
+      if (dimensioning) {
+        const current = style.match(/(?:^|;)\s*scale\s*:\s*([\d.]+)(?:\s+([\d.]+))?\s*(?=;|$)/i)
+        if (current && !scaleMarker) throw new VisualSyncError('Existing scale belongs to this slide, not the visual editor')
+        const x = Number(current?.[1] ?? 1), y = Number(current?.[2] ?? current?.[1] ?? 1)
+        if (Math.abs(x - change.dimensions!.before.x) > 0.001 || Math.abs(y - change.dimensions!.before.y) > 0.001) throw new VisualSyncError('Dimensions no longer match', 409)
+        const next = change.dimensions!.after
+        if (next.x === 1 && next.y === 1 && scaleMarker) {
+          style = style.replace(/(^|;)\s*scale\s*:\s*[\d.]+(?:\s+[\d.]+)?\s*(;|$)/i, (_: string, before: string, after: string) => before && after ? ';' : '').trim()
+          const start = scaleMarker.loc.start.offset
+          patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: scaleMarker.loc.end.offset, text: '' })
+        } else {
+          const value = `${rounded(next.x)} ${rounded(next.y)}`
+          if (current) style = style.replace(/((?:^|;)\s*scale\s*:\s*)[\d.]+(?:\s+[\d.]+)?/i, `$1${value}`)
+          else { appendStyle(`scale: ${value}`); if (!scaleMarker) patches.push({ start: insertion, end: insertion, text: ' data-visual-scale=""' }) }
+        }
+      } else if (scaling) {
         const current = style.match(/(?:^|;)\s*scale\s*:\s*([\d.]+)\s*(?=;|$)/i)
         if (current && !scaleMarker) throw new VisualSyncError('Existing scale belongs to this slide, not the visual editor')
         if (Math.abs(Number(current?.[1] ?? 1) - change.scale!.before) > 0.001)
@@ -195,7 +215,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
 export function applyVisualChanges(source: string, changes: VisualChange[], filepath = 'slides.md'): string {
   if (!Array.isArray(changes) || !changes.length || changes.length > 100) throw new VisualSyncError('Provide 1–100 changes')
   for (const change of changes) assertChange(change)
-  changes = changes.filter(change => change.textAfter !== change.textBefore || change.delta.x !== 0 || change.delta.y !== 0 || (change.scale && change.scale.after !== change.scale.before) || (change.rotation && change.rotation.after !== change.rotation.before))
+  changes = changes.filter(change => change.textAfter !== change.textBefore || change.delta.x !== 0 || change.delta.y !== 0 || (change.scale && change.scale.after !== change.scale.before) || (change.dimensions && (change.dimensions.after.x !== change.dimensions.before.x || change.dimensions.after.y !== change.dimensions.before.y)) || (change.rotation && change.rotation.after !== change.rotation.before))
   if (!changes.length) return source
   const parsed = parseSync(source, filepath)
   const bySlide = new Map<number, VisualChange[]>()
