@@ -89,3 +89,9 @@
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
+
+/* A cover title that wraps splits into even lines instead of leaving one
+   word alone on the last line. */
+.slidev-layout .syv-cover-title {
+  text-wrap: balance;
+}
