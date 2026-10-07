@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useNav } from '../composables/useNav'
 import { useDynamicSlideInfo } from '../composables/useSlideInfo'
 import { mutateSlideElements } from '../composables/slideElementMutations'
+import { nextSlideElementPlacement, type SlideElementData } from '../composables/slideElements'
 import { resolveAssetUrl } from '../layoutHelper'
 import IconButton from './IconButton.vue'
 
@@ -25,8 +26,11 @@ async function persist(slideNo: number, mutate: (items: any[]) => any[]) {
 }
 function addText() {
   const slideNo = currentSlideNo.value
-  void persist(slideNo, items => [...items, { id: crypto.randomUUID(), type: 'text', x: 34, y: 46, width: 30, height: 12, text: 'Text' }])
-    .catch(showError)
+  void persist(slideNo, items => {
+    const width = 30, height = 12
+    const placement = nextSlideElementPlacement(items as SlideElementData[], width, height)
+    return [...items, { id: crypto.randomUUID(), type: 'text', ...placement, width, height, text: 'Text' }]
+  }).catch(showError)
   open.value = false
 }
 async function addImage(event: Event) {
@@ -41,7 +45,11 @@ async function addImage(event: Event) {
     if (!response.ok) throw new Error(`Image upload failed (${response.status})`)
     const data = await response.json() as { url?: string }
     if (!data.url) throw new Error('Image upload returned no URL')
-    await persist(slideNo, items => [...items, { id: crypto.randomUUID(), type: 'image', x: 69, y: 54, width: 28, height: 28, url: data.url!, alt: file.name }])
+    await persist(slideNo, items => {
+      const width = 28, height = 28
+      const placement = nextSlideElementPlacement(items as SlideElementData[], width, height)
+      return [...items, { id: crypto.randomUUID(), type: 'image', ...placement, width, height, url: data.url!, alt: file.name }]
+    })
     open.value = false
   }
   catch (cause) { showError(cause) }
@@ -67,7 +75,7 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', onKeydown); docu
 </script>
 
 <template>
-  <div ref="root" class="relative">
+  <div ref="root" class="relative" data-visual-editor>
     <IconButton title="Add slide element" :active="open" aria-haspopup="menu" :aria-expanded="open" @click="toggleMenu">
       <div class="i-carbon:add" />
     </IconButton>

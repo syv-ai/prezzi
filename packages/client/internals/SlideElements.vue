@@ -58,7 +58,7 @@ function move(event: PointerEvent) {
     : { x: drag.x + dx, y: drag.y + dy })
 }
 function endMove() { drag = undefined }
-function onTextInput(item: SlideElement, event: Event) {
+function onTextBlur(item: SlideElement, event: FocusEvent) {
   if (editing.value)
     change(item.id, { text: (event.target as HTMLElement).innerText })
 }
@@ -83,7 +83,7 @@ watch(no, () => { activeId.value = ''; drag = undefined })
 <template>
   <div class="slide-elements" @pointermove="move" @pointerup="endMove" @pointercancel="endMove">
     <div
-      v-for="item in elements" :key="item.id" class="slide-element"
+      v-for="item in elements" :key="item.id" class="slide-element" data-visual-editor
       :class="{ editable: editing, selected: activeId === item.id }"
       :style="{ left: `${item.x}%`, top: `${item.y}%`, width: `${item.width}%`, height: `${item.height}%` }"
       :tabindex="editing ? 0 : undefined"
@@ -92,7 +92,7 @@ watch(no, () => { activeId.value = ''; drag = undefined })
       @focus="activeId = item.id"
       @keydown="onElementKeydown($event, item)"
     >
-      <div v-if="item.type === 'text'" :contenteditable="editing" role="textbox" aria-label="Slide text element" @input="onTextInput(item, $event)">{{ item.text }}</div>
+      <div v-if="item.type === 'text'" :contenteditable="editing" role="textbox" aria-label="Slide text element" @blur="onTextBlur(item, $event)">{{ item.text }}</div>
       <img v-else :src="item.url" :alt="item.alt || 'Slide image'" draggable="false">
       <button v-if="editing" class="resize-handle" aria-label="Resize element" @pointerdown.stop="beginMove($event, item)" />
     </div>
@@ -106,7 +106,7 @@ watch(no, () => { activeId.value = ''; drag = undefined })
 .slide-element { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
 .slide-element img { width: 100%; height: 100%; object-fit: contain; }
 .slide-element.editable { cursor: move; pointer-events: auto; }
-.slide-element.selected { outline: 1px dashed #888; }
+.slide-element.editable:hover, .slide-element.selected { outline: 1px dashed #888; }
 [contenteditable="true"] { min-width: 100%; min-height: 100%; outline: none; cursor: text; }
 .resize-handle { position: absolute; width: 12px; height: 12px; right: -6px; bottom: -6px; background: white; border: 1px solid #555; cursor: nwse-resize; }
 .element-error { position: absolute; left: 1rem; bottom: 1rem; padding: .5rem; color: #b91c1c; background: white; pointer-events: auto; }
