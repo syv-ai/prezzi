@@ -1,11 +1,22 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { anchoredResizeDelta, resizeScale, rotationDegrees } from './slideElementGeometry.ts'
+import { anchoredResizeDelta, resizeAxis, resizeScale, rotationDegrees } from './slideElementGeometry.ts'
 
 test('uniform scaling clamps to the theme gesture range', () => {
   assert.equal(resizeScale(1, { x: 10, y: 10 }, { x: 20, y: 20 }, { x: 0, y: 0 }), 2)
   assert.equal(resizeScale(1, { x: 10, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 0 }), 0.25)
   assert.equal(resizeScale(3.9, { x: 10, y: 0 }, { x: 20, y: 0 }, { x: 0, y: 0 }), 4)
+})
+
+test('edge scaling follows the handle axis instead of pointer distance', () => {
+  const center = { x: 0, y: 0 }
+  const eastAxis = resizeAxis('e', 0)
+  assert.equal(resizeScale(1, { x: 100, y: 0 }, { x: 100, y: 40 }, center, eastAxis), 1)
+
+  const rotatedAxis = resizeAxis('e', 90)
+  assert.ok(rotatedAxis)
+  assert.equal(resizeScale(1, { x: 0, y: 100 }, { x: 40, y: 100 }, center, rotatedAxis), 1)
+  assert.equal(resizeScale(1, { x: 0, y: 100 }, { x: 0, y: 150 }, center, rotatedAxis), 1.5)
 })
 
 test('scale offsets preserve the opposite anchor and rotate the offset', () => {

@@ -1,11 +1,29 @@
 export interface Point { x: number, y: number }
 
-export function resizeScale(startScale: number, start: Point, current: Point, center: Point): number {
-  const startDistance = Math.hypot(start.x - center.x, start.y - center.y)
+export function resizeScale(startScale: number, start: Point, current: Point, center: Point, axis?: Point): number {
+  const startX = start.x - center.x, startY = start.y - center.y
+  const startDistance = Math.hypot(startX, startY)
   if (!startDistance)
     return startScale
-  const ratio = Math.hypot(current.x - center.x, current.y - center.y) / startDistance
+  const ratio = axis
+    ? ((current.x - center.x) * axis.x + (current.y - center.y) * axis.y) / (startX * axis.x + startY * axis.y)
+    : Math.hypot(current.x - center.x, current.y - center.y) / startDistance
   return Math.min(4, Math.max(0.25, Math.round(startScale * ratio * 100) / 100))
+}
+
+export function resizeAxis(handle: string, angle: number): Point | undefined {
+  const direction = handle === 'e' ? { x: 1, y: 0 }
+    : handle === 'w' ? { x: -1, y: 0 }
+      : handle === 'n' ? { x: 0, y: -1 }
+        : handle === 's' ? { x: 0, y: 1 }
+          : undefined
+  if (!direction)
+    return undefined
+  const radians = angle * Math.PI / 180
+  return {
+    x: direction.x * Math.cos(radians) - direction.y * Math.sin(radians),
+    y: direction.x * Math.sin(radians) + direction.y * Math.cos(radians),
+  }
 }
 
 export function rotatedHandlePoint(center: Point, width: number, height: number, angle: number, handle: string): Point {

@@ -3,13 +3,13 @@ import type { SlideRoute } from '@slidev/types'
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { injectionRenderContext, injectionRoute } from '../constants'
 import { patchSlideElement, type SlideElementData } from '../composables/slideElements'
-import { anchoredResizeDelta, resizeScale, rotatedHandlePoint, rotationDegrees } from '../composables/slideElementGeometry'
+import { anchoredResizeDelta, resizeAxis, resizeScale, rotatedHandlePoint, rotationDegrees } from '../composables/slideElementGeometry'
 import { mutateSlideElements } from '../composables/slideElementMutations'
 import { useDynamicSlideInfo } from '../composables/useSlideInfo'
 
 type SlideElement = SlideElementData
 type Patch = Partial<SlideElement>
-type Gesture = { id: string, base: SlideElement, start: { x: number, y: number }, center: { x: number, y: number }, bounds: DOMRect, mode: 'move' | 'resize' | 'scale' | 'rotate', handle?: string }
+type Gesture = { id: string, pointerId: number, base: SlideElement, start: { x: number, y: number }, center: { x: number, y: number }, bounds: DOMRect, mode: 'move' | 'resize' | 'scale' | 'rotate', handle?: string }
 const route = inject(injectionRoute) as SlideRoute
 const renderContext = inject(injectionRenderContext)!
 const no = computed(() => route.no)
@@ -64,7 +64,7 @@ function change(id: string, patch: Patch) {
     .catch((cause) => { error.value = cause instanceof Error ? cause.message : String(cause) })
 }
 function beginMove(event: PointerEvent, item: SlideElement) {
-  if (!editing.value) return
+  if (!editing.value || gesture) return
   activeId.value = item.id
   if (event.target instanceof HTMLElement && event.target.closest('[contenteditable="true"]') && !event.ctrlKey && !event.metaKey && !event.altKey) return
   const handle = (event.target as HTMLElement).dataset.scaleHandle
@@ -72,11 +72,11 @@ function beginMove(event: PointerEvent, item: SlideElement) {
   const element = (event.target as HTMLElement).closest('.slide-element') as HTMLElement
   const bounds = element.parentElement!.getBoundingClientRect()
   const mode = event.ctrlKey || event.metaKey ? 'rotate' : (event.altKey || altDown.value) ? 'scale' : (event.target as HTMLElement).classList.contains('resize-handle') ? 'resize' : 'move'
-  gesture = { id: item.id, base: item, start: { x: event.clientX, y: event.clientY }, center: { x: bounds.left + bounds.width * item.x / 100, y: bounds.top + bounds.height * item.y / 100 }, bounds, mode, handle }
+  gesture = { id: item.id, pointerId: event.pointerId, base: item, start: { x: event.clientX, y: event.clientY }, center: { x: bounds.left + bounds.width * item.x / 100, y: bounds.top + bounds.height * item.y / 100 }, bounds, mode, handle }
   element.setPointerCapture(event.pointerId)
 }
 function move(event: PointerEvent) {
-  if (!gesture || !editing.value) return
+  if (!gesture || event.pointerId !== gesture.pointerId || !editing.value) return
   const current = { x: event.clientX, y: event.clientY }, g = gesture, item = g.base
   const dx = (current.x - g.start.x) * 100 / g.bounds.width
   const dy = (current.y - g.start.y) * 100 / g.bounds.height
@@ -90,7 +90,7 @@ function move(event: PointerEvent) {
     const width = item.width * g.bounds.width / 100 * (item.scale ?? 1)
     const height = item.height * g.bounds.height / 100 * (item.scale ?? 1)
     const anchor = rotatedHandlePoint(g.center, width, height, item.rotation ?? 0, opposite)
-    const scale = resizeScale(item.scale ?? 1, g.start, current, anchor)
+    const scale = resizeScale(item.scale ?? 1, g.start, current, anchor, resizeAxis(handle, item.rotation ?? 0))
     const delta = anchoredResizeDelta(width, height, scale / (item.scale ?? 1), handle, item.rotation ?? 0)
     patch = { scale, x: item.x + delta.x * 100 / g.bounds.width, y: item.y + delta.y * 100 / g.bounds.height }
   }
@@ -99,7 +99,7 @@ function move(event: PointerEvent) {
   preview.value = { id: g.id, patch }
 }
 function endMove(event: PointerEvent) {
-  if (!gesture) return
+  if (!gesture || event.pointerId !== gesture.pointerId) return
   const current = gesture, patch = preview.value?.id === current.id ? preview.value.patch : undefined
   cancelGesture()
   if (event.type === 'pointerup' && editing.value && no.value === route.no && patch)
