@@ -36,11 +36,10 @@
 .agenda-marker {
   font-family: var(--font-display);
   font-variant-numeric: tabular-nums;
-  font-size: 2.4rem;
+  /* Same size and line box as .row-title, so time and title read as one line. */
+  font-size: 1.75rem;
   font-weight: 400;
-  /* Same line box as .row-title (1.75rem × 1.18); the larger digits overflow
-     it evenly, so both lines share a vertical centre. */
-  line-height: calc(1.75rem * 1.18);
+  line-height: 1.18;
   letter-spacing: 0.02em;
   color: var(--accent);
   font-variation-settings: var(--display-variation);
