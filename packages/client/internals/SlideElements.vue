@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { SlideRoute } from '@slidev/types'
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { injectionRenderContext, injectionRoute } from '../constants'
 import { patchSlideElement, type SlideElementData } from '../composables/slideElements'
+import { mutateSlideElements } from '../composables/slideElementMutations'
 import { useDynamicSlideInfo } from '../composables/useSlideInfo'
 
 type SlideElement = SlideElementData
@@ -12,31 +13,35 @@ const renderContext = inject(injectionRenderContext)!
 const no = computed(() => route.no)
 const { info, update } = useDynamicSlideInfo(no)
 const elements = computed<SlideElement[]>(() => (info.value?.frontmatter.slideElements as SlideElement[] | undefined) ?? (route.meta.slide.frontmatter.slideElements as SlideElement[] | undefined) ?? [])
-const editing = __DEV__ && __SLIDEV_FEATURE_EDITOR__ && renderContext.value === 'slide'
+const editorAllowed = __DEV__ && __SLIDEV_FEATURE_EDITOR__ && renderContext.value === 'slide'
+const locked = ref(typeof document !== 'undefined' && document.documentElement.dataset.visualEditorLocked === 'true')
+const editing = computed(() => editorAllowed && !locked.value)
 const error = ref('')
 const activeId = ref('')
 let drag: { id: string, x: number, y: number, width: number, height: number, startX: number, startY: number, resize: boolean } | undefined
-let saveChain = Promise.resolve()
 
-function persist(next: SlideElement[]) {
-  // Patch only this field, and serialize writes so rapid edits cannot restore stale frontmatter.
-  const snapshot = next.map(item => ({ ...item }))
-  saveChain = saveChain.then(async () => {
-    const current = info.value
-    if (current)
-      info.value = { ...current, frontmatter: { ...current.frontmatter, slideElements: snapshot } }
-    const result = await update({ frontmatter: { slideElements: snapshot } })
-    if (result)
-      info.value = result
-  }).catch((cause) => { error.value = cause instanceof Error ? cause.message : String(cause) })
+function onLockChange() {
+  locked.value = document.documentElement.dataset.visualEditorLocked === 'true'
+  if (locked.value)
+    drag = undefined
 }
+onMounted(() => document.addEventListener('syv-visual-editor-lock-change', onLockChange))
+onBeforeUnmount(() => document.removeEventListener('syv-visual-editor-lock-change', onLockChange))
 
 function change(id: string, patch: Partial<SlideElement>) {
-  persist(patchSlideElement(elements.value, id, patch))
+  const slideNo = no.value
+  const target = useDynamicSlideInfo(slideNo)
+  void mutateSlideElements(
+    slideNo,
+    () => target.info.value,
+    value => { target.info.value = value },
+    target.update,
+    items => patchSlideElement(items, id, patch),
+  ).catch((cause) => { error.value = cause instanceof Error ? cause.message : String(cause) })
 }
 
 function beginMove(event: PointerEvent, item: SlideElement) {
-  if (!editing || event.target instanceof HTMLElement && event.target.closest('[contenteditable="true"]'))
+  if (!editing.value || event.target instanceof HTMLElement && event.target.closest('[contenteditable="true"]'))
     return
   event.preventDefault()
   activeId.value = item.id
@@ -44,7 +49,7 @@ function beginMove(event: PointerEvent, item: SlideElement) {
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
 function move(event: PointerEvent) {
-  if (!drag) return
+  if (!drag || !editing.value) { drag = undefined; return }
   const bounds = (event.currentTarget as HTMLElement).parentElement!.getBoundingClientRect()
   const dx = (event.clientX - drag.startX) * 100 / bounds.width
   const dy = (event.clientY - drag.startY) * 100 / bounds.height
@@ -53,8 +58,26 @@ function move(event: PointerEvent) {
     : { x: drag.x + dx, y: drag.y + dy })
 }
 function endMove() { drag = undefined }
-function onTextInput(item: SlideElement, event: Event) { change(item.id, { text: (event.target as HTMLElement).innerText }) }
-watch(no, () => { activeId.value = '' })
+function onTextInput(item: SlideElement, event: Event) {
+  if (editing.value)
+    change(item.id, { text: (event.target as HTMLElement).innerText })
+}
+function onElementKeydown(event: KeyboardEvent, item: SlideElement) {
+  if (!editing.value || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key))
+    return
+  if (event.target instanceof HTMLElement && event.target.isContentEditable && !event.altKey && !event.ctrlKey && !event.metaKey)
+    return
+  event.preventDefault()
+  event.stopPropagation()
+  activeId.value = item.id
+  const step = event.shiftKey ? 5 : 1
+  const horizontal = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0
+  const vertical = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
+  change(item.id, event.ctrlKey || event.metaKey
+    ? { width: Math.max(3, item.width + horizontal), height: Math.max(3, item.height + vertical) }
+    : { x: item.x + horizontal, y: item.y + vertical })
+}
+watch(no, () => { activeId.value = ''; drag = undefined })
 </script>
 
 <template>
@@ -63,12 +86,17 @@ watch(no, () => { activeId.value = '' })
       v-for="item in elements" :key="item.id" class="slide-element"
       :class="{ editable: editing, selected: activeId === item.id }"
       :style="{ left: `${item.x}%`, top: `${item.y}%`, width: `${item.width}%`, height: `${item.height}%` }"
+      :tabindex="editing ? 0 : undefined"
+      :aria-describedby="editing ? 'slide-element-keyboard-help' : undefined"
       @pointerdown="beginMove($event, item)"
+      @focus="activeId = item.id"
+      @keydown="onElementKeydown($event, item)"
     >
-      <div v-if="item.type === 'text'" :contenteditable="editing" role="textbox" aria-label="Slide text element" @input="onTextInput(item, $event)" @keydown.stop>{{ item.text }}</div>
+      <div v-if="item.type === 'text'" :contenteditable="editing" role="textbox" aria-label="Slide text element" @input="onTextInput(item, $event)">{{ item.text }}</div>
       <img v-else :src="item.url" :alt="item.alt || 'Slide image'" draggable="false">
       <button v-if="editing" class="resize-handle" aria-label="Resize element" @pointerdown.stop="beginMove($event, item)" />
     </div>
+    <p v-if="editing" id="slide-element-keyboard-help" class="sr-only">Use arrow keys to move the selected element. Hold Shift to move faster. Hold Control or Command with an arrow key to resize. In text, use Alt with an arrow key to move without changing the caret.</p>
     <div v-if="error" class="element-error" role="alert">{{ error }}</div>
   </div>
 </template>
