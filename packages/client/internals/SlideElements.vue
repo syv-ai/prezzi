@@ -20,13 +20,32 @@ const error = ref('')
 const activeId = ref('')
 let drag: { id: string, x: number, y: number, width: number, height: number, startX: number, startY: number, resize: boolean } | undefined
 
+function setEditableText(element: HTMLElement, text?: string) {
+  if (document.activeElement !== element)
+    element.innerText = text ?? ''
+}
+const vEditableText = {
+  mounted(element: HTMLElement, binding: { value: string | undefined }) { setEditableText(element, binding.value) },
+  updated(element: HTMLElement, binding: { value: string | undefined }) { setEditableText(element, binding.value) },
+}
+
+function onOutsidePointerDown(event: PointerEvent) {
+  if (!(event.target instanceof Element) || !event.target.closest('.slide-element'))
+    activeId.value = ''
+}
 function onLockChange() {
   locked.value = document.documentElement.dataset.visualEditorLocked === 'true'
   if (locked.value)
     drag = undefined
 }
-onMounted(() => document.addEventListener('syv-visual-editor-lock-change', onLockChange))
-onBeforeUnmount(() => document.removeEventListener('syv-visual-editor-lock-change', onLockChange))
+onMounted(() => {
+  document.addEventListener('syv-visual-editor-lock-change', onLockChange)
+  document.addEventListener('pointerdown', onOutsidePointerDown)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('syv-visual-editor-lock-change', onLockChange)
+  document.removeEventListener('pointerdown', onOutsidePointerDown)
+})
 
 function change(id: string, patch: Partial<SlideElement>) {
   const slideNo = no.value
@@ -41,10 +60,12 @@ function change(id: string, patch: Partial<SlideElement>) {
 }
 
 function beginMove(event: PointerEvent, item: SlideElement) {
-  if (!editing.value || event.target instanceof HTMLElement && event.target.closest('[contenteditable="true"]'))
+  if (!editing.value)
+    return
+  activeId.value = item.id
+  if (event.target instanceof HTMLElement && event.target.closest('[contenteditable="true"]'))
     return
   event.preventDefault()
-  activeId.value = item.id
   drag = { id: item.id, x: item.x, y: item.y, width: item.width, height: item.height, startX: event.clientX, startY: event.clientY, resize: (event.target as HTMLElement).classList.contains('resize-handle') }
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
@@ -58,6 +79,10 @@ function move(event: PointerEvent) {
     : { x: drag.x + dx, y: drag.y + dy })
 }
 function endMove() { drag = undefined }
+function onTextInput(item: SlideElement, event: InputEvent) {
+  if (editing.value)
+    change(item.id, { text: (event.currentTarget as HTMLElement).innerText })
+}
 function onTextBlur(item: SlideElement, event: FocusEvent) {
   if (editing.value)
     change(item.id, { text: (event.target as HTMLElement).innerText })
@@ -92,7 +117,7 @@ watch(no, () => { activeId.value = ''; drag = undefined })
       @focus="activeId = item.id"
       @keydown="onElementKeydown($event, item)"
     >
-      <div v-if="item.type === 'text'" :contenteditable="editing" role="textbox" aria-label="Slide text element" @blur="onTextBlur(item, $event)">{{ item.text }}</div>
+      <div v-if="item.type === 'text'" v-editable-text="item.text" :contenteditable="editing" role="textbox" aria-label="Slide text element" @input="onTextInput(item, $event)" @blur="onTextBlur(item, $event)" />
       <img v-else :src="item.url" :alt="item.alt || 'Slide image'" draggable="false">
       <button v-if="editing" class="resize-handle" aria-label="Resize element" @pointerdown.stop="beginMove($event, item)" />
     </div>
@@ -106,7 +131,7 @@ watch(no, () => { activeId.value = ''; drag = undefined })
 .slide-element { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
 .slide-element img { width: 100%; height: 100%; object-fit: contain; }
 .slide-element.editable { cursor: move; pointer-events: auto; }
-.slide-element.editable:hover, .slide-element.selected { outline: 1px dashed #888; }
+.slide-element.editable:hover, .slide-element.selected { outline: 1px dashed var(--syv-accent, #888); outline-offset: 3px; }
 [contenteditable="true"] { min-width: 100%; min-height: 100%; outline: none; cursor: text; }
 .resize-handle { position: absolute; width: 12px; height: 12px; right: -6px; bottom: -6px; background: white; border: 1px solid #555; cursor: nwse-resize; }
 .element-error { position: absolute; left: 1rem; bottom: 1rem; padding: .5rem; color: #b91c1c; background: white; pointer-events: auto; }
