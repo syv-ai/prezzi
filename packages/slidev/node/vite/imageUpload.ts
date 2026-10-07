@@ -1,6 +1,7 @@
 import type { ResolvedSlidevOptions } from '@slidev/types'
 import type { Plugin, ViteDevServer } from 'vite'
 import { randomBytes } from 'node:crypto'
+import { inflateSync } from 'node:zlib'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -8,12 +9,108 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 const maxImageSize = 10 * 1024 * 1024
 const maxRequestSize = maxImageSize + 64 * 1024
 
+const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+
+function validPng(data: Buffer): boolean {
+  try {
+    if (data.length < 57 || !data.subarray(0, 8).equals(pngSignature))
+      return false
+    let offset = 8
+    let width = 0
+    let height = 0
+    let bitDepth = 0
+    let colorType = 0
+    const compressed: Buffer[] = []
+    let ended = false
+    while (offset + 12 <= data.length) {
+      const length = data.readUInt32BE(offset)
+      const end = offset + 12 + length
+      if (end > data.length)
+        return false
+      const type = data.toString('ascii', offset + 4, offset + 8)
+      const payload = data.subarray(offset + 8, offset + 8 + length)
+      if (type === 'IHDR') {
+        if (offset !== 8 || length !== 13)
+          return false
+        width = payload.readUInt32BE(0)
+        height = payload.readUInt32BE(4)
+        bitDepth = payload[8]
+        colorType = payload[9]
+        if (!width || !height || width * height > 100_000_000 || payload[10] || payload[11] || payload[12])
+          return false
+      } else if (type === 'IDAT') {
+        compressed.push(payload)
+      } else if (type === 'IEND') {
+        if (length || end !== data.length)
+          return false
+        ended = true
+        break
+      }
+      offset = end
+    }
+    if (!ended || !width || !compressed.length || ![0, 2, 3, 4, 6].includes(colorType))
+      return false
+    const channels = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[colorType]
+    const bitsPerPixel = channels * bitDepth
+    if (![1, 2, 4, 8, 16].includes(bitDepth) || (colorType === 2 && bitDepth < 8) || (colorType === 4 && bitDepth < 8) || (colorType === 6 && bitDepth < 8) || (colorType === 3 && bitDepth === 16))
+      return false
+    const rowBytes = Math.ceil(width * bitsPerPixel / 8)
+    const decoded = inflateSync(Buffer.concat(compressed), { maxOutputLength: (rowBytes + 1) * height })
+    return decoded.length === (rowBytes + 1) * height && Array.from({ length: height }, (_, y) => decoded[y * (rowBytes + 1)]).every(filter => filter <= 4)
+  } catch {
+    return false
+  }
+}
+
+function validJpeg(data: Buffer): boolean {
+  if (data.length < 20 || data[0] !== 0xFF || data[1] !== 0xD8 || data[data.length - 2] !== 0xFF || data[data.length - 1] !== 0xD9)
+    return false
+  let offset = 2
+  let frame = false
+  while (offset < data.length - 2) {
+    if (data[offset++] !== 0xFF)
+      return false
+    while (data[offset] === 0xFF) offset++
+    const marker = data[offset++]
+    if (marker === 0xD9 || marker === 0xDA)
+      return marker === 0xDA && frame && data.subarray(offset).includes(Buffer.from([0xFF, 0xD9]))
+    if (marker === 0xD8 || marker === 0x00 || (marker >= 0xD0 && marker <= 0xD7))
+      return false
+    if (offset + 2 > data.length)
+      return false
+    const length = data.readUInt16BE(offset)
+    if (length < 2 || offset + length > data.length)
+      return false
+    if ([0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF].includes(marker)) {
+      if (length < 8 || data.readUInt16BE(offset + 3) === 0 || data.readUInt16BE(offset + 5) === 0)
+        return false
+      frame = true
+    }
+    offset += length
+  }
+  return false
+}
+
 const imageTypes = [
-  { ext: 'png', mime: 'image/png', matches: (data: Buffer) => data.length >= 45 && data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) && data.readUInt32BE(8) === 13 && data.toString('ascii', 12, 16) === 'IHDR' && data.readUInt32BE(16) > 0 && data.readUInt32BE(20) > 0 && data.includes(Buffer.from('IEND')) },
-  { ext: 'jpg', mime: 'image/jpeg', matches: (data: Buffer) => data.length >= 4 && data[0] === 0xFF && data[1] === 0xD8 && data[2] === 0xFF && data[data.length - 2] === 0xFF && data[data.length - 1] === 0xD9 },
-  { ext: 'gif', mime: 'image/gif', matches: (data: Buffer) => data.length >= 14 && ['GIF87a', 'GIF89a'].includes(data.toString('ascii', 0, 6)) && data[data.length - 1] === 0x3B },
-  { ext: 'webp', mime: 'image/webp', matches: (data: Buffer) => data.length >= 20 && data.toString('ascii', 0, 4) === 'RIFF' && data.readUInt32LE(4) + 8 === data.length && data.toString('ascii', 8, 12) === 'WEBP' },
+  { ext: 'png', mime: 'image/png', matches: validPng },
+  { ext: 'jpg', mime: 'image/jpeg', matches: validJpeg },
 ] as const
+
+export function isTrustedSameOriginRequest(req: IncomingMessage): boolean {
+  const site = req.headers['sec-fetch-site']
+  if (site && site !== 'same-origin')
+    return false
+  const origin = req.headers.origin
+  const host = req.headers.host
+  if (!origin || !host)
+    return false
+  try {
+    const parsed = new URL(origin)
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.host.toLowerCase() === host.toLowerCase()
+  } catch {
+    return false
+  }
+}
 
 function json(res: ServerResponse, status: number, body: object) {
   res.statusCode = status
@@ -66,6 +163,10 @@ export function createImageUploadPlugin({ userRoot }: ResolvedSlidevOptions): Pl
     apply: 'serve',
     configureServer(server: ViteDevServer) {
       server.middlewares.use('/__slidev/upload-image', (req, res) => {
+        if (!isTrustedSameOriginRequest(req)) {
+          json(res, 403, { error: 'Cross-origin upload is not allowed' })
+          return
+        }
         if (req.method !== 'POST') {
           json(res, 405, { error: 'Method not allowed' })
           return
