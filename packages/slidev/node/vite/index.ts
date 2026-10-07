@@ -7,6 +7,7 @@ import { createContextInjectionPlugin } from './contextInjection'
 import { createConfigPlugin } from './extendConfig'
 import { createHmrPatchPlugin } from './hmrPatch'
 import { createIconsPlugin } from './icons'
+import { createImageUploadPlugin } from './imageUpload'
 import { createSlideImportGuardPlugin } from './importGuard'
 import { createInspectPlugin } from './inspect'
 import { createLayoutWrapperPlugin } from './layoutWrapper'
@@ -36,6 +37,7 @@ export function ViteSlidevPlugin(
     createHmrPatchPlugin(),
     createComponentsPlugin(options, pluginOptions),
     createIconsPlugin(options, pluginOptions),
+    createImageUploadPlugin(options),
     createRemoteAssetsPlugin(options, pluginOptions),
     createServerRefPlugin(options, pluginOptions),
     createConfigPlugin(options),
