@@ -16,8 +16,8 @@
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 1.75rem;
-  /* The time sits on the title's baseline, not on the centre of the entry. */
-  align-items: first baseline;
+  /* The time is centred on the title line, not on the centre of the entry. */
+  align-items: start;
   padding: var(--row-pad, 0.6rem) 0;
 }
 .agenda-row.no-marker {
@@ -38,7 +38,9 @@
   font-variant-numeric: tabular-nums;
   font-size: 2.4rem;
   font-weight: 400;
-  line-height: 1;
+  /* Same line box as .row-title (1.75rem × 1.18); the larger digits overflow
+     it evenly, so both lines share a vertical centre. */
+  line-height: calc(1.75rem * 1.18);
   letter-spacing: 0.02em;
   color: var(--accent);
   font-variation-settings: var(--display-variation);
