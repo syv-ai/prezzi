@@ -12,7 +12,6 @@ fonts:
   serif: Fraunces
   mono: JetBrains Mono
   provider: google
-  fallbacks: false
   weights: '300,400,500,600,700'
 highlighter: shiki
 transition: slide-left
