@@ -25,7 +25,7 @@ async function persist(slideNo: number, mutate: (items: any[]) => any[]) {
 }
 function addText() {
   const slideNo = currentSlideNo.value
-  void persist(slideNo, items => [...items, { id: crypto.randomUUID(), type: 'text', x: 50, y: 50, width: 30, height: 12, text: 'Text' }])
+  void persist(slideNo, items => [...items, { id: crypto.randomUUID(), type: 'text', x: 34, y: 46, width: 30, height: 12, text: 'Text' }])
     .catch(showError)
   open.value = false
 }
@@ -41,7 +41,7 @@ async function addImage(event: Event) {
     if (!response.ok) throw new Error(`Image upload failed (${response.status})`)
     const data = await response.json() as { url?: string }
     if (!data.url) throw new Error('Image upload returned no URL')
-    await persist(slideNo, items => [...items, { id: crypto.randomUUID(), type: 'image', x: 50, y: 50, width: 28, height: 28, url: data.url!, alt: file.name }])
+    await persist(slideNo, items => [...items, { id: crypto.randomUUID(), type: 'image', x: 69, y: 54, width: 28, height: 28, url: data.url!, alt: file.name }])
     open.value = false
   }
   catch (cause) { showError(cause) }
