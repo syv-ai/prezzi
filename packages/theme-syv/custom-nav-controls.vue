@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-
-type Preset = 'paper' | 'night'
+import { choosePreset, type Preset } from './setup/preset'
 
 const preset = ref<Preset>('night')
 const editorLocked = ref(typeof document !== 'undefined' && document.documentElement.dataset.visualEditorLocked === 'true')
@@ -35,7 +34,7 @@ function toggleEditorLock(event: MouseEvent) {
 function toggle() {
   const next: Preset = preset.value === 'paper' ? 'night' : 'paper'
   preset.value = next
-  document.documentElement.setAttribute('data-preset', next)
+  choosePreset(next)
 }
 </script>
 

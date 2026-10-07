@@ -20,6 +20,11 @@ A setup hook (`setup/main.ts`) reads this value and sets `data-preset` on the ro
 element; preset-specific tokens resolve via `[data-preset="paper"]` /
 `[data-preset="night"]` selectors in `styles/tokens.css`.
 
+The contrast button in the nav bar flips the preset and remembers the choice in
+`localStorage`, per deck title, so a reload keeps it. It is per browser: exports and
+other viewers follow headmatter. Editing `themeConfig.preset` in headmatter overrides
+and forgets the remembered choice.
+
 Default when `themeConfig.preset` is missing: `night`. Existing decks delivered before
 the preset rebuild continue to work without changes.
 
