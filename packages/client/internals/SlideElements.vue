@@ -117,15 +117,22 @@ function onElementKeydown(event: KeyboardEvent, item: SlideElement) {
   const vertical = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
   change(item.id, event.ctrlKey || event.metaKey ? { width: Math.max(3, item.width + horizontal), height: Math.max(3, item.height + vertical) } : { x: item.x + horizontal, y: item.y + vertical })
 }
-function displayStyle(item: SlideElement) {
+function positionStyle(item: SlideElement) {
   const patch = preview.value?.id === item.id ? preview.value.patch : undefined
   return {
     left: `${patch?.x ?? item.x}%`, top: `${patch?.y ?? item.y}%`, width: `${patch?.width ?? item.width}%`, height: `${patch?.height ?? item.height}%`,
     transform: 'translate(-50%, -50%)',
-    translate: item.type === 'text'
-      ? `${patch?.offset?.x ?? item.offset?.x ?? 0}px ${patch?.offset?.y ?? item.offset?.y ?? 0}px`
-      : undefined,
-    scale: String(patch?.scale ?? item.scale ?? 1), rotate: `${patch?.rotation ?? item.rotation ?? 0}deg`,
+  }
+}
+function displayStyle(item: SlideElement) {
+  const patch = preview.value?.id === item.id ? preview.value.patch : undefined
+  const scale = patch?.scale ?? item.scale ?? 1
+  const rotation = patch?.rotation ?? item.rotation ?? 0
+  if (item.type === 'image')
+    return { transform: `translate(-50%, -50%) rotate(${rotation}deg) scale(${scale})` }
+  return {
+    translate: `${patch?.offset?.x ?? item.offset?.x ?? 0}px ${patch?.offset?.y ?? item.offset?.y ?? 0}px`,
+    scale: String(scale), rotate: `${rotation}deg`,
   }
 }
 watch(no, cancelGesture)
@@ -134,14 +141,18 @@ watch(locked, value => { if (value) cancelGesture() })
 
 <template>
   <div class="slide-elements" @pointermove="move" @pointerup="endMove" @pointercancel="endMove">
-    <div v-for="item in elements" :key="item.id" class="slide-element" :data-visual-editor="item.type === 'image' ? '' : undefined" :data-visual-id="item.type === 'text' ? item.id : undefined" :class="{ editable: editing, selected: activeId === item.id, scaling: activeId === item.id && altDown }" :style="displayStyle(item)" :tabindex="editing ? 0 : undefined" :aria-describedby="editing ? 'slide-element-keyboard-help' : undefined" v-editable-text="item.type === 'text' ? item.text : undefined" :role="item.type === 'text' ? 'textbox' : undefined" :aria-label="item.type === 'text' ? 'Slide text element' : undefined" @pointerdown="beginMove($event, item)" @focus="activeId = item.id" @keydown="onElementKeydown($event, item)">
-      <template v-if="item.type === 'text'">{{ item.text }}</template>
-      <img v-else :src="item.url" :alt="item.alt || 'Slide image'" draggable="false">
-      <button v-if="editing && item.type === 'image'" class="resize-handle" aria-label="Resize element" @pointerdown.stop="beginMove($event, item)" />
-      <template v-if="editing && item.type === 'image' && activeId === item.id && altDown">
-        <button v-for="handle in ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']" :key="handle" class="scale-handle" :class="`handle-${handle}`" :data-scale-handle="handle" :aria-label="`Scale element from ${handle} handle`" @pointerdown.stop="beginMove($event, item)" />
-      </template>
-    </div>
+    <template v-for="item in elements" :key="item.id">
+      <div v-if="item.type === 'text'" class="slide-element-position" :style="positionStyle(item)">
+        <div class="slide-element" :data-visual-id="item.id" :class="{ editable: editing, selected: activeId === item.id }" :style="displayStyle(item)" :tabindex="editing ? 0 : undefined" :aria-describedby="editing ? 'slide-element-keyboard-help' : undefined" v-editable-text="item.text" role="textbox" aria-label="Slide text element" @pointerdown="beginMove($event, item)" @focus="activeId = item.id" @keydown="onElementKeydown($event, item)">{{ item.text }}</div>
+      </div>
+      <div v-else class="slide-element" data-visual-editor="" :class="{ editable: editing, selected: activeId === item.id, scaling: activeId === item.id && altDown }" :style="{ ...positionStyle(item), ...displayStyle(item) }" :tabindex="editing ? 0 : undefined" :aria-describedby="editing ? 'slide-element-keyboard-help' : undefined" @pointerdown="beginMove($event, item)" @focus="activeId = item.id" @keydown="onElementKeydown($event, item)">
+        <img :src="item.url" :alt="item.alt || 'Slide image'" draggable="false">
+        <button v-if="editing" class="resize-handle" aria-label="Resize element" @pointerdown.stop="beginMove($event, item)" />
+        <template v-if="editing && activeId === item.id && altDown">
+          <button v-for="handle in ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']" :key="handle" class="scale-handle" :class="`handle-${handle}`" :data-scale-handle="handle" :aria-label="`Scale element from ${handle} handle`" @pointerdown.stop="beginMove($event, item)" />
+        </template>
+      </div>
+    </template>
     <p v-if="editing" id="slide-element-keyboard-help" class="sr-only">Use arrow keys to move the selected element. Hold Shift to move faster. Hold Control or Command with an arrow key to resize. Hold Control or Command and drag to rotate; hold Option or Alt and drag a scale handle to scale uniformly. In text, use Alt with an arrow key to move without changing the caret.</p>
     <div v-if="error" class="element-error" role="alert">{{ error }}</div>
   </div>
@@ -150,6 +161,8 @@ watch(locked, value => { if (value) cancelGesture() })
 <style scoped>
 .slide-elements { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
 .slide-element { position: absolute; transform-origin: center; pointer-events: none; }
+.slide-element-position { position: absolute; transform-origin: center; pointer-events: none; }
+.slide-element-position > .slide-element { position: relative; width: 100%; height: 100%; }
 .slide-element img { width: 100%; height: 100%; object-fit: contain; }
 .slide-element.editable { cursor: move; pointer-events: auto; }
 .slide-element.editable:not([data-visual-id]):hover, .slide-element.selected:not([data-visual-id]) { outline: 1px dashed var(--syv-accent, #888); outline-offset: 3px; }

@@ -60,7 +60,8 @@ test('text overlay moves add slide-pixel offsets without changing authored posit
   history.step('undo');
   const redone = applyVisualChanges(undone, history.redo[0].forward);
   assert.deepEqual(parseSync(redone, 'slides.md').slides[0].frontmatter.slideElements[0].offset, { x: 108, y: -28 });
-  assert.match(await readFile(new URL('../../client/internals/SlideElements.vue', import.meta.url), 'utf8'), /translate: item\.type === 'text'[\s\S]*?item\.offset/);
+  const overlays = await readFile(new URL('../../client/internals/SlideElements.vue', import.meta.url), 'utf8');
+  assert.match(overlays, /translate: `\$\{patch\?\.offset\?\.x \?\? item\.offset\?\.x \?\? 0\}px/);
 });
 
 test('overlay sync refreshes client-mutated deck revision while text guards still reject concurrent edits', async () => {
@@ -109,8 +110,10 @@ test('overlay text is routed into shared visual-editor selection before UI exclu
   assert.match(editorSource, /target\.kind === 'overlay' \|\|/);
   assert.match(editorSource, /target\.kind === 'overlay' \? `overlay:\$\{target\.id\}`/);
   const overlays = await readEditorFile(new URL('../../client/internals/SlideElements.vue', import.meta.url), 'utf8');
-  assert.match(overlays, /data-visual-id="item\.type === 'text' \? item\.id : undefined"/);
-  assert.match(overlays, /if \(item\.type === 'text'\) return/);
+  assert.match(overlays, /class="slide-element-position" :style="positionStyle\(item\)"/);
+  assert.match(overlays, /class="slide-element" :data-visual-id="item\.id"/);
+  assert.match(overlays, /transform: `translate\(-50%, -50%\) rotate\(\$\{rotation\}deg\) scale\(\$\{scale\}\)`/);
+  assert.match(overlays, /translate: `\$\{patch\?\.offset\?\.x \?\? item\.offset\?\.x \?\? 0\}px/);
   assert.match(overlays, /not\(\[data-visual-id\]\)/);
 });
 
