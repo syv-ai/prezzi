@@ -16,7 +16,8 @@
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 1.75rem;
-  align-items: center;
+  /* The time sits on the title's baseline, not on the centre of the entry. */
+  align-items: first baseline;
   padding: var(--row-pad, 0.6rem) 0;
 }
 .agenda-row.no-marker {
@@ -25,12 +26,12 @@
 }
 /* The text side reserves a title line, the mt-2 gap and one subtitle line
    (.row-title 1.75rem × 1.18, 0.5rem, .body-muted 0.95rem × 1.5), so a row
-   without a subtitle keeps the height of one with it; its title is centred. */
+   without a subtitle keeps the height of one with it and the times stay evenly
+   spaced. */
 .agenda-row > :last-child {
   min-height: calc(1.75rem * 1.18 + 0.5rem + 0.95rem * 1.5);
   display: flex;
   flex-direction: column;
-  justify-content: center;
 }
 .agenda-marker {
   font-family: var(--font-display);
@@ -41,7 +42,6 @@
   letter-spacing: 0.02em;
   color: var(--accent);
   font-variation-settings: var(--display-variation);
-  align-self: center;
 }
 
 /* ---------- compare ---------- */
