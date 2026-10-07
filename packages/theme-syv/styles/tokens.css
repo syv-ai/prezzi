@@ -10,6 +10,10 @@
   --subtitle: #d1d5db;    /* gray-300 — subtitles read as content, not chrome */
   --muted: #9ca3af;       /* gray-400 */
   --rule: #374151;        /* gray-700 */
+  /* Neutral fills that set a box, chip or card off the background without a
+     border. --surface-strong is for the one box on a slide that must stand out. */
+  --surface: rgba(255, 255, 255, 0.07);
+  --surface-strong: rgba(255, 255, 255, 0.13);
 
   /* Accent */
   --accent: #0d9488;      /* teal-600 */
@@ -36,6 +40,8 @@
   --subtitle: #4d4438;    /* between ink and muted — subtitles read as content */
   --muted: #6b6357;
   --rule: #d6cdb8;
+  --surface: rgba(26, 23, 20, 0.055);
+  --surface-strong: rgba(26, 23, 20, 0.1);
 
   /* Accent */
   --accent: #b95433;      /* terracotta */
