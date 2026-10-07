@@ -207,6 +207,20 @@
 .frame-title {
   flex: none;
   margin-bottom: 1.5rem;
+  /* The eyebrow line is always reserved, so the title sits at the same y on
+     every slide whether or not it has an eyebrow. */
+  --frame-eyebrow-h: 1.1rem;
+  --frame-eyebrow-gap: 0.7rem;
+  padding-top: calc(var(--frame-eyebrow-h) + var(--frame-eyebrow-gap));
+}
+.frame-title > .frame-eyebrow:first-child {
+  margin-top: calc(-1 * (var(--frame-eyebrow-h) + var(--frame-eyebrow-gap)));
+  margin-bottom: var(--frame-eyebrow-gap);
+  height: var(--frame-eyebrow-h);
+  /* A chip in the eyebrow (exercise slides) must not push the title down. */
+  display: flex;
+  align-items: center;
+  line-height: 1;
 }
 .frame-title-text {
   font-family: var(--font-display);
@@ -242,6 +256,14 @@
    scales with the block's own height, unlike a fixed top margin. */
 .frame-content.is-high {
   justify-content: flex-start;
+}
+/* For a slide whose content is a graphic: each child keeps its own max-width
+   and is centred horizontally. Width stays 100% so a graphic sized to its
+   container does not collapse. */
+.frame-content.is-centred > * {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
 }
 .frame-content.is-high::before,
 .frame-content.is-high::after {
