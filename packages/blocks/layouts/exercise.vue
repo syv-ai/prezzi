@@ -42,7 +42,6 @@ const hasNotes = (props.notes?.length ?? 0) > 0
     :title="$frontmatter.title"
     :subtitle="$frontmatter.subtitle"
     :source="$frontmatter.source"
-    align="high"
   >
     <template #eyebrow>
       <span v-if="$frontmatter.label" class="chip is-accent exercise-chip">{{ $frontmatter.label }}</span>
@@ -73,84 +72,3 @@ const hasNotes = (props.notes?.length ?? 0) > 0
     </div>
   </SlideFrame>
 </template>
-
-<style scoped>
-/* The chip sits inline with the eyebrow text; .frame-eyebrow supplies the
-   shared uppercase tracking, so only the gap is set here. */
-.exercise-chip {
-  margin-right: 0.9rem;
-}
-
-.exercise-body {
-  width: 100%;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 3.5rem;
-}
-.exercise-body.has-notes {
-  grid-template-columns: 1.15fr 1fr;
-}
-
-/* One grid for the whole list rather than one per row: the numeral column is
-   then exactly as wide as the widest number and every title lines up on the
-   same edge. The rows are <li>, which inherit the default theme's list indent
-   (margin-left plus padding-left) — `display: contents` drops that box, and
-   the numeral rail lands flush with the headline above it. */
-.exercise-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  column-gap: 0.9rem;
-  row-gap: 1.35rem;
-  align-items: baseline;
-}
-.exercise-step {
-  display: contents;
-}
-.exercise-num {
-  font-family: var(--font-display);
-  font-variation-settings: var(--display-variation);
-  font-variant-numeric: tabular-nums;
-  font-size: 1.35rem;
-  line-height: 1.2;
-  color: var(--accent);
-}
-.exercise-step-title {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  line-height: 1.2;
-  color: var(--fg);
-}
-.exercise-step-body {
-  font-family: var(--font-body);
-  font-size: 0.95rem;
-  line-height: 1.45;
-  color: var(--muted);
-  margin-top: 0.3rem;
-}
-
-.exercise-notes {
-  padding-left: 3rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.35rem;
-}
-.exercise-notes-title {
-  margin-bottom: -0.35rem;
-}
-.exercise-note-title {
-  font-family: var(--font-display);
-  font-size: 1.1rem;
-  line-height: 1.2;
-  color: var(--accent);
-  margin-bottom: 0.3rem;
-}
-.exercise-note-body {
-  font-family: var(--font-body);
-  font-size: 0.95rem;
-  line-height: 1.45;
-  color: var(--fg);
-}
-</style>

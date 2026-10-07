@@ -13,6 +13,7 @@ import { readFile as readEditorFile } from 'node:fs/promises'
 
 const source = await readFile(new URL('../test/fixtures/visual-slides.md', import.meta.url), 'utf8')
 const editorSource = await readEditorFile(new URL('./visual-editor.ts', import.meta.url), 'utf8')
+const controlsSource = await readEditorFile(new URL('../custom-nav-controls.vue', import.meta.url), 'utf8')
 const cover = (after = 'Shared presentatio', delta = { x: 0, y: 0 }, before = 'Shared presentation') => ({
   slideNumber: 1, target: { kind: 'cover', field: 'title' }, textBefore: before, textAfter: after, delta,
 })
@@ -252,6 +253,27 @@ test('editable slide text disables browser spelling marks, including after HMR',
   assert.equal(editorSource.match(/enableTextEditing\(node\)/g)?.length, 3)
 })
 
+test('visual editor lock toggle disables edits without discarding selected drafts', () => {
+  assert.match(controlsSource, /const editorLocked = ref\(typeof document !== 'undefined' && document\.documentElement\.dataset\.visualEditorLocked === 'true'\)/)
+  assert.match(controlsSource, /syncEditorLock\(\)/)
+  assert.match(controlsSource, /document\.addEventListener\('syv-visual-editor-lock-change', syncEditorLock\)/)
+  assert.match(controlsSource, /const button = event\.currentTarget as HTMLButtonElement\s*button\.blur\(\)/)
+  assert.match(controlsSource, /syv-visual-editor-lock-change/)
+  assert.match(editorSource, /locked\.value = \(event as CustomEvent<boolean>\)\.detail/)
+  assert.match(editorSource, /if \(locked\.value\) \{[\s\S]*?clearHover\(\)\s*deselectPreservingDrafts\(\)/)
+  assert.match(editorSource, /const deselectPreservingDrafts = \(\) => \{[\s\S]*?node\.removeAttribute\('data-visual-selected'\)/)
+  assert.match(editorSource, /else if \(selected\.value\) \{[\s\S]*?enableTextEditing\(selected\.value\)/)
+  assert.match(editorSource, /if \(locked\.value\) node\.removeAttribute\('contenteditable'\)\s*else \{\s*enableTextEditing\(node\)/)
+  assert.match(editorSource, /target instanceof Node && selected\.value\?\.contains\(target\)/)
+  assert.doesNotMatch(editorSource, /if \(locked\.value\) \{\s*if \(\(event\.ctrlKey \|\| event\.metaKey\).*?event\.preventDefault\(\)/s)
+  for (const action of ['onClick', 'onInput', 'onPointerDown', 'onPaste'])
+    assert.match(editorSource, new RegExp(`const ${action} = \\([^)]*\\) => \\{\\s*if \\(locked\\.value\\)`))
+  assert.match(editorSource, /const onKeyDown = \(event: KeyboardEvent\) => \{\s*if \(locked\.value\) \{\s*const target = event\.target/)
+  assert.match(editorSource, /const onPointerMove = \(event: PointerEvent\) => \{\s*if \(locked\.value \|\| !dragging/)
+  assert.match(editorSource, /!locked\.value && selected\.value \? h\('div'/)
+  assert.match(editorSource, /disabled: locked\.value \|\| !canUndo/)
+})
+
 test('contenteditable typing locks Slidev shortcuts until pointer leaves the selection', () => {
   assert.match(editorSource, /unlockShortcuts = lockShortcuts\(\)/)
   assert.match(editorSource, /if \(!node\) \{[\s\S]*?deselectPreservingDrafts\(\)[\s\S]*?else \{ unlockShortcuts\?\.\(\)/)
@@ -278,8 +300,8 @@ test('sync errors retain drafts and expose discard', () => {
 test('undo/redo controls disable and dim unavailable actions', () => {
   assert.match(editorSource, /const canUndo = !syncing\.value && !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
   assert.match(editorSource, /const canRedo = !syncing\.value && !failed\.value && !dirty\.value && history\.redo\.length > 0/)
-  assert.match(editorSource, /disabled: !canUndo, 'aria-label': 'Fortryd'/)
-  assert.match(editorSource, /disabled: !canRedo, 'aria-label': 'Gendan'/)
+  assert.match(editorSource, /disabled: locked\.value \|\| !canUndo, 'aria-label': 'Fortryd'/)
+  assert.match(editorSource, /disabled: locked\.value \|\| !canRedo, 'aria-label': 'Gendan'/)
   assert.match(editorSource, /style: `\$\{canUndo \? buttonStyle : inactiveButtonStyle\}/)
   assert.match(editorSource, /style: `\$\{canRedo \? buttonStyle : inactiveButtonStyle\}/)
   assert.match(editorSource, /}, '↶'\)/)

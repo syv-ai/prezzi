@@ -40,6 +40,7 @@ const enableTextEditing = (node: HTMLElement) => {
 const VisualEditor = defineComponent({
   setup() {
     const status = ref('Vælg et element på sliden for at redigere eller flytte det.')
+    const locked = ref(document.documentElement.dataset.visualEditorLocked === 'true')
     const dirty = ref(0)
     const syncing = ref(false)
     const failed = ref(false)
@@ -77,6 +78,33 @@ const VisualEditor = defineComponent({
     let clipboardToken: string | undefined
     let copyingComponent = false
     let structuring = false
+    const onLockChange = (event: Event) => {
+      locked.value = (event as CustomEvent<boolean>).detail
+      if (locked.value) {
+        if (dragging) {
+          const active = dragging
+          active.draft.node.style.translate = `${active.x}px ${active.y}px`
+          active.draft.delta = active.delta
+          active.draft.scale = active.startScale
+          active.draft.node.style.scale = String(active.startScale)
+          active.draft.rotation = active.startRotation
+          active.draft.node.style.rotate = active.startRotation ? `${active.startRotation}deg` : ''
+          active.draft.node.dataset.visualRotate = String(active.startRotation)
+          dragging = undefined
+          restoreUserSelect()
+          updateDirty()
+        }
+        clearHover()
+        deselectPreservingDrafts()
+      } else if (selected.value) {
+        const draft = [...drafts.values()].find(item => item.node === selected.value)
+        if (draft?.textEditable) {
+          enableTextEditing(selected.value)
+          unlockShortcuts = lockShortcuts()
+        }
+      }
+    }
+    document.addEventListener('syv-visual-editor-lock-change', onLockChange)
 
     const slideNumber = () => Number(location.pathname.match(/\/(\d+)\/?$/)?.[1] ?? 1)
     const slide = () => [...document.querySelectorAll<HTMLElement>('.slidev-page')].find(page => {
@@ -235,8 +263,11 @@ const VisualEditor = defineComponent({
             node.setAttribute('data-visual-selected', 'true')
             applyModifierToSelection(draft)
             if (draft.textEditable) {
-              enableTextEditing(node)
-              if (slideNumber() === draft.slideNumber) { node.focus(); restoreCaret(node) }
+              if (locked.value) node.removeAttribute('contenteditable')
+              else {
+                enableTextEditing(node)
+                if (slideNumber() === draft.slideNumber) { node.focus(); restoreCaret(node) }
+              }
             }
           }
         }
@@ -289,6 +320,7 @@ const VisualEditor = defineComponent({
       debounce = window.setTimeout(() => { debounce = undefined; void sync() }, delay)
     }
     const choose = (node: HTMLElement) => {
+      if (locked.value) return
       const target = identify(node)
       if (!target) return
       if (selected.value === node) return
@@ -359,6 +391,7 @@ const VisualEditor = defineComponent({
       status.value = 'Klik og skriv; træk for at flytte. Shift-træk markerer tekst.'
     }
     const onClick = (event: MouseEvent) => {
+      if (locked.value) return
       if (suppressDragClick) {
         suppressDragClick = false
         event.preventDefault(); event.stopPropagation()
@@ -402,6 +435,7 @@ const VisualEditor = defineComponent({
       event.preventDefault(); event.stopPropagation(); choose(item)
     }
     const onInput = (event: Event) => {
+      if (locked.value) return
       const node = event.target
       if (!(node instanceof HTMLElement)) return
       let draft = [...drafts.values()].find(item => item.node === node)
@@ -429,7 +463,7 @@ const VisualEditor = defineComponent({
       scheduleSync()
     }
     const onHoverPointerMove = (event: PointerEvent) => {
-      if (dragging) return
+      if (locked.value || dragging) return
       const raw = (event.target as Element).closest?.('[data-visual-text-drag]')
         ? targetAtPoint(event.clientX, event.clientY) : event.target as Element
       if (raw) setHover(resolveEditableTarget(raw))
@@ -439,6 +473,7 @@ const VisualEditor = defineComponent({
       if (page?.contains(event.target as Node) && (!event.relatedTarget || !page.contains(event.relatedTarget as Node))) clearHover()
     }
     const onPointerDown = (event: PointerEvent) => {
+      if (locked.value) return
       const raw = event.target as Element
       const textDragSurface = raw.closest<HTMLElement>('[data-visual-text-drag]')
       const handle = raw.closest<HTMLElement>('[data-visual-handle]')
@@ -541,7 +576,7 @@ const VisualEditor = defineComponent({
       captureCaret()
     }
     const onPointerMove = (event: PointerEvent) => {
-      if (!dragging || event.pointerId !== dragging.pointerId) return
+      if (locked.value || !dragging || event.pointerId !== dragging.pointerId) return
       const dx = event.clientX - dragging.startX, dy = event.clientY - dragging.startY
       if (!dragging.moved && Math.hypot(dx, dy) < 3) return
       dragging.moved = true
@@ -717,11 +752,11 @@ const VisualEditor = defineComponent({
       drafts.clear(); failedDrafts.clear(); updateDirty()
     }
     const runHistory = async (direction: 'undo' | 'redo') => {
-      if (dragging || syncing.value || composing || failedDrafts.size) return
+      if (locked.value || dragging || syncing.value || composing || failedDrafts.size) return
       if (debounce !== undefined) { clearTimeout(debounce); debounce = undefined }
       // Finish any current typing before reversing the latest saved action.
       if (dirty.value) await sync()
-      if (syncing.value || dirty.value || failed.value) return
+      if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return
       if (entry.structure) {
@@ -824,6 +859,7 @@ const VisualEditor = defineComponent({
       return !syncPromise && !dirty.value && !failed.value
     }
     const copyComponent = () => {
+      if (locked.value) return
       const path = selectedHtmlPath() ?? []
       if (!selected.value || !identify(selected.value) || structuring || failed.value || composing || dragging) return
       const sourceSlide = slideNumber()
@@ -843,12 +879,13 @@ const VisualEditor = defineComponent({
       return request
     }
     const insertComponent = async (duplicate: boolean) => {
+      if (locked.value) return
       const path = selectedHtmlPath() ?? []
       if (structuring || failed.value || composing || dragging || (!duplicate && !clipboardReceipt && !pendingCopy)) return
       structuring = true
       try {
         if (pendingCopy && !duplicate) await pendingCopy
-        if (!(await flushDrafts())) return
+        if (!(await flushDrafts()) || locked.value) return
         syncing.value = true
         if (duplicate && selected.value) clipboardReceipt = await receiptFor(slideNumber(), path, selected.value)
         const clipboard = clipboardReceipt
@@ -871,7 +908,7 @@ const VisualEditor = defineComponent({
       finally { syncing.value = false; structuring = false }
     }
     const discard = () => {
-      if (syncing.value) return
+      if (locked.value || syncing.value) return
       for (const draft of drafts.values()) {
         draft.node.innerHTML = draft.htmlBefore
         if (draft.styleBefore === null) draft.node.removeAttribute('style'); else draft.node.setAttribute('style', draft.styleBefore)
@@ -922,6 +959,14 @@ const VisualEditor = defineComponent({
       }
     }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (locked.value) {
+        const target = event.target
+        if (target instanceof Node && selected.value?.contains(target)
+          && (event.ctrlKey || event.metaKey) && ['c', 'd', 'v', 'x', 'z', 'y'].includes(event.key.toLowerCase())) {
+          event.preventDefault(); event.stopPropagation()
+        }
+        return
+      }
       if (event.key === 'Enter' && event.target === selected.value) { event.preventDefault(); return }
       if (event.key === 'Tab' && event.target === selected.value) {
         unlockShortcuts?.()
@@ -960,6 +1005,7 @@ const VisualEditor = defineComponent({
       event.preventDefault()
     }
     const onPaste = (event: ClipboardEvent) => {
+      if (locked.value) return
       const value = event.clipboardData?.getData('text/plain') ?? ''
       const selection = window.getSelection()
       const textRange = !!selection && !selection.isCollapsed && !!selection.toString()
@@ -997,6 +1043,7 @@ const VisualEditor = defineComponent({
       if (debounce !== undefined) clearTimeout(debounce)
       unlockShortcuts?.()
       restoreUserSelect()
+      document.removeEventListener('syv-visual-editor-lock-change', onLockChange)
       document.removeEventListener('click', onClick, true)
       document.removeEventListener('input', onInput, true)
       document.removeEventListener('pointerdown', onPointerDown, true)
@@ -1037,7 +1084,7 @@ const VisualEditor = defineComponent({
       const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
       return [
-        selected.value ? h('div', { 'data-visual-editor': '', 'aria-label': 'Move selected component' }, (() => {
+        !locked.value && selected.value ? h('div', { 'data-visual-editor': '', 'aria-label': 'Move selected component' }, (() => {
           const node = selected.value!
           const rect = node.getBoundingClientRect()
           const canvas = slide()?.getBoundingClientRect()
@@ -1060,7 +1107,7 @@ const VisualEditor = defineComponent({
             return h('div', { 'data-visual-move-border': name, style: `position:fixed;left:${point.x - w / 2}px;top:${point.y - targetHeight / 2}px;width:${w}px;height:${targetHeight}px;z-index:2147483645;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center;cursor:move` })
           })]
         })()) : null,
-        selected.value && canTransform ? h('div', { 'data-visual-editor': '', 'aria-label': 'Resize handles' }, ['nw','n','ne','e','se','s','sw','w'].map((handle) => {
+        !locked.value && selected.value && canTransform ? h('div', { 'data-visual-editor': '', 'aria-label': 'Resize handles' }, ['nw','n','ne','e','se','s','sw','w'].map((handle) => {
           const node = selected.value!
           const rect = node.getBoundingClientRect()
           const canvas = slide()?.getBoundingClientRect()
@@ -1087,8 +1134,8 @@ const VisualEditor = defineComponent({
           'aria-label': 'Fortryd og gendan',
           style: 'position:fixed;right:16px;bottom:12px;z-index:2147483647;display:flex;gap:6px',
         }, [
-          h('button', { onClick: () => void runHistory('undo'), disabled: !canUndo, 'aria-label': 'Fortryd', style: `${canUndo ? buttonStyle : inactiveButtonStyle};font-size:20px;line-height:1`, title: 'Fortryd (Ctrl/Cmd+Z)' }, '↶'),
-          h('button', { onClick: () => void runHistory('redo'), disabled: !canRedo, 'aria-label': 'Gendan', style: `${canRedo ? buttonStyle : inactiveButtonStyle};font-size:20px;line-height:1`, title: 'Gendan (Ctrl/Cmd+Shift+Z)' }, '↷'),
+          h('button', { onClick: () => void runHistory('undo'), disabled: locked.value || !canUndo, 'aria-label': 'Fortryd', style: `${canUndo ? buttonStyle : inactiveButtonStyle};font-size:20px;line-height:1`, title: 'Fortryd (Ctrl/Cmd+Z)' }, '↶'),
+          h('button', { onClick: () => void runHistory('redo'), disabled: locked.value || !canRedo, 'aria-label': 'Gendan', style: `${canRedo ? buttonStyle : inactiveButtonStyle};font-size:20px;line-height:1`, title: 'Gendan (Ctrl/Cmd+Shift+Z)' }, '↷'),
         ]) : null,
         failed.value ? h('aside', {
       'data-visual-editor': '',
@@ -1096,7 +1143,7 @@ const VisualEditor = defineComponent({
       style: 'position:fixed;right:16px;bottom:16px;z-index:2147483647;max-width:340px;padding:12px;border:1px solid #fda4af;border-radius:8px;background:#fff1f2;color:#9f1239;font:14px/1.4 system-ui',
     }, [
       h('span', status.value),
-      h('button', { onClick: discard, disabled: syncing.value, style: `${buttonStyle};display:block;margin:10px 0 0` }, 'Kassér'),
+      h('button', { onClick: discard, disabled: locked.value || syncing.value, style: `${buttonStyle};display:block;margin:10px 0 0` }, 'Kassér'),
         ]) : null,
       ]
     }

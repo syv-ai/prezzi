@@ -31,6 +31,10 @@
   color: var(--fg);
   font-family: var(--font-body);
 }
+/* Inline-HTML slides position their .frame-shell against the layout box. */
+.slidev-layout.default {
+  position: relative;
+}
 
 /* Slidev's Goto-dialog has a layout bug where the autocomplete list
    extends below the slide-out animation, so even when the search input

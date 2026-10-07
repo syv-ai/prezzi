@@ -187,9 +187,14 @@
   position: relative;
   height: 100%;
 }
-.frame-body {
+/* .frame-body is SlideFrame's own box. .frame-shell is the same box for a
+   slide written as inline HTML on the default layout (the editable form; see
+   @syv/slidev-blocks README). The bottom edge sits above the footer, whose
+   logo starts 3rem up, rather than on it. */
+.frame-body,
+.frame-shell {
   position: absolute;
-  inset: 4.5rem 5rem 3rem;
+  inset: 4.5rem 5rem 4.5rem;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -201,7 +206,7 @@
    short one looked fine. */
 .frame-title {
   flex: none;
-  margin-bottom: 2.25rem;
+  margin-bottom: 1.5rem;
 }
 .frame-title-text {
   font-family: var(--font-display);
@@ -228,6 +233,8 @@
   flex-direction: column;
   justify-content: center;
   min-height: 0;
+  /* Stacked blocks on one slide read as separate groups. */
+  row-gap: 2.5rem;
 }
 /* Centring leaves a wide float between the headline and a short block. The
    weighted spacers split the free space 1:5 instead of 1:1, which roughly
