@@ -3,6 +3,7 @@ import type { Plugin, ViteDevServer } from 'vite'
 import { randomBytes } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
 import fs from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
@@ -157,11 +158,75 @@ export function getImageType(data: Buffer) {
   return imageTypes.find(candidate => candidate.matches(data))
 }
 
+function serveUploadedImage(userRoot: string, req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    next()
+    return
+  }
+
+  const match = /^\/uploads\/([a-f0-9]{32})\.(png|jpg)$/.exec((req.url || '').split('?')[0])
+  if (!match) {
+    next()
+    return
+  }
+
+  const [, filename, ext] = match
+  const mime = ext === 'png' ? 'image/png' : 'image/jpeg'
+  const publicDir = path.resolve(userRoot, 'public')
+  const uploadDir = path.resolve(publicDir, 'uploads')
+  const filePath = path.join(uploadDir, `${filename}.${ext}`)
+
+  void (async () => {
+    let handle: Awaited<ReturnType<typeof fs.open>> | undefined
+    try {
+      const [publicInfo, uploadInfo] = await Promise.all([fs.lstat(publicDir), fs.lstat(uploadDir)])
+      if (!publicInfo.isDirectory() || publicInfo.isSymbolicLink()
+        || !uploadInfo.isDirectory() || uploadInfo.isSymbolicLink()) {
+        next()
+        return
+      }
+
+      handle = await fs.open(filePath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW)
+      const info = await handle.stat()
+      if (!info.isFile()) {
+        await handle.close()
+        next()
+        return
+      }
+
+      res.statusCode = 200
+      res.setHeader('Content-Type', mime)
+      res.setHeader('Content-Length', info.size)
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      if (req.method === 'HEAD') {
+        res.end()
+        return
+      }
+      res.end(await handle.readFile())
+    }
+    catch (error) {
+      if (handle)
+        await handle.close().catch(() => {})
+      const code = (error as NodeJS.ErrnoException).code
+      if (code === 'ENOENT' || code === 'ELOOP' || code === 'ENOTDIR') {
+        next()
+        return
+      }
+      next(error)
+    }
+    finally {
+      if (handle)
+        await handle.close().catch(() => {})
+    }
+  })()
+}
+
 export function createImageUploadPlugin({ userRoot }: ResolvedSlidevOptions): Plugin {
   return {
     name: 'slidev:image-upload',
     apply: 'serve',
     configureServer(server: ViteDevServer) {
+      server.middlewares.use((req, res, next) => serveUploadedImage(userRoot, req, res, next))
       server.middlewares.use('/__slidev/upload-image', (req, res) => {
         if (!isTrustedSameOriginRequest(req)) {
           json(res, 403, { error: 'Cross-origin upload is not allowed' })
