@@ -31,6 +31,13 @@
   color: var(--fg);
   font-family: var(--font-body);
 }
+/* The slide frame behind the layouts. Slidev paints it with `bg-main` (white unless
+   the html has .dark), and a fade transition crossfades both slides over it, so a
+   dark slide flashed white mid-transition. Paint it with the preset background.
+   The scoped engine rule is (0,2,0); [data-preset] lifts this one above it. */
+:root[data-preset] .slidev-slide-content {
+  background-color: var(--bg);
+}
 /* Inline-HTML slides position their .frame-shell against the layout box. */
 .slidev-layout.default {
   position: relative;
