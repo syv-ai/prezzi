@@ -414,8 +414,9 @@
 }
 
 /* ---------- full-bleed image as inline HTML ----------
-   <img class="bleed-img" src="/x.png"> on a default slide; the footer hides
-   as it does on the image-full-bleed layout. */
+   <img class="bleed-img" src="/x.png"> on a default slide. The footer stays on
+   top of the image: a soft dark scrim and light logo and page number keep it
+   legible on any photo, in either preset. */
 .bleed-img {
   position: absolute;
   inset: 0;
@@ -425,5 +426,13 @@
   display: block;
 }
 .slidev-layout.default:has(> .bleed-img) > .syv-footer {
-  display: none;
+  padding-top: 3rem;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.45));
+}
+.slidev-layout.default:has(> .bleed-img) > .syv-footer .syv-footer-logo {
+  filter: brightness(0) invert(1);
+}
+.slidev-layout.default:has(> .bleed-img) > .syv-footer .frame-pagenum,
+.slidev-layout.default:has(> .bleed-img) > .syv-footer .frame-source {
+  color: rgba(255, 255, 255, 0.85);
 }
