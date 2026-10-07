@@ -50,7 +50,7 @@ function markerFor(item: { marker?: string }, i: number, numbered?: boolean): st
     :source="$frontmatter.source"
   >
     <BlockError v-if="validationError" :message="validationError" />
-    <div v-else class="frame-fill agenda-list" :style="{ '--cols': cols, '--row-pad': rowPad }">
+    <div v-else class="agenda-list" :style="{ '--cols': cols, '--row-pad': rowPad }">
       <div
         v-for="(item, i) in $frontmatter.items"
         :key="i"
@@ -66,34 +66,3 @@ function markerFor(item: { marker?: string }, i: number, numbered?: boolean): st
     </div>
   </SlideFrame>
 </template>
-
-<style scoped>
-.agenda-list {
-  width: 100%;
-  columns: var(--cols, 1);
-  column-gap: 3rem;
-}
-.agenda-row {
-  break-inside: avoid;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 1.75rem;
-  align-items: center;
-  padding: var(--row-pad, 0.6rem) 0;
-}
-.agenda-row.no-marker {
-  grid-template-columns: 1fr;
-  gap: 0;
-}
-.agenda-marker {
-  font-family: var(--font-display);
-  font-variant-numeric: tabular-nums;
-  font-size: 2.4rem;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  color: var(--accent);
-  font-variation-settings: var(--display-variation);
-  align-self: center;
-}
-</style>

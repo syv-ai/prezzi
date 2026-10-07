@@ -97,3 +97,45 @@ All plot blocks use shared SVG rendering, semantic theme tokens, axis ticks, and
 ### miro-board
 
 - `miro-board` — embeds a public Miro board as a live iframe (architecture diagrams etc.). Accepts a board URL or bare ID.
+
+## Editable form: the same blocks as inline HTML
+
+The visual editor edits elements on the `default` and cover layouts only, so a
+deck that is edited in the browser writes its content slides as inline HTML
+instead of block frontmatter. The compositions are the same: every block's
+classes ship globally from `styles/index.css`, and the theme provides the
+SlideFrame skeleton under the name `frame-shell`.
+
+```html
+<div class="frame-shell">
+  <div class="frame-title">
+    <div class="frame-eyebrow">Runden</div>
+    <h1 class="frame-title-text">Dagens program</h1>
+    <div class="frame-subtitle">Tre blokke før frokost.</div>
+  </div>
+  <div class="frame-content">
+    <div class="agenda-list" style="--cols: 1; --row-pad: 1rem">
+      <div class="agenda-row">
+        <div class="agenda-marker">01</div>
+        <div>
+          <div class="row-title">Problemet</div>
+          <div class="body-muted mt-2">Abonnenter oversvømmes af dokumenter.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+```
+
+Keep the markup to one HTML block per slide (no blank lines inside the shell)
+so the editor can map every element back to its source. Mirror each block's
+template for the inner markup: `compare-grid[data-count]`, `stat-grid[data-cols]`
+with `stat-grid-num`, optional `stat-grid-label` and `stat-grid-cap`,
+`section-letter-content`, `question-content` (add `is-centered` to centre),
+`pull-quote-content`, `numbered-steps-list`, `exercise-body` with `exercise-steps`
+and `exercise-notes`. A full-bleed image is `<img class="bleed-img" src="/x.png">`
+alone on the slide; the footer hides as on the layout.
+
+Layout standards both forms share: the content pane ends above the footer,
+content centres vertically under the title, lists are not pinned to the top,
+and stacked blocks keep a row gap.
