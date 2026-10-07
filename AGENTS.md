@@ -133,6 +133,14 @@ Anything else (`quote`, `fact`, `image-left`, etc.) falls back to
 If a deck needs another layout, add it to the theme rather than relying on the
 fallback.
 
+**Slides are written as inline HTML on the `default` layout.** The visual editor can
+only edit that form, and decks are edited in the browser during review. The block
+compositions in `@syv/slidev-blocks` are the reference: their styles ship globally, and
+`.agents/skills/syv-presentations/references/blocks/html-form.md` has the HTML for each.
+The theme's `frame-shell` class is the slide skeleton (title zone plus a centred content
+pane that ends above the footer). `layout: <block>` frontmatter is the legacy form and
+is not editable.
+
 **Brand assets ship inside the theme**, exposed as Vue components, not via
 `public/`:
 
