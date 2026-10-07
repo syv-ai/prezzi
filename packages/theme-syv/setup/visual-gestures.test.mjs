@@ -1,6 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { anchoredResizeDelta, resizeAxis, resizeScale, rotatedHandlePoint, rotationDegrees, slidePoint } from './visual-gestures.ts'
+import { anchoredResizeDelta, anchoredResizeDimensions, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
+
+test('visual translate parses CSSOM and whitespace-formatted inline source', () => {
+  assert.deepEqual(visualTranslate('10px'), { x: 10, y: 0 })
+  assert.deepEqual(visualTranslate('10px -3px'), { x: 10, y: -3 })
+  assert.deepEqual(visualTranslate('color: red; translate: 10px 0px '), { x: 10, y: 0 })
+  assert.deepEqual(visualTranslate('translate: -2.5px 4px ; color: blue'), { x: -2.5, y: 4 })
+  assert.deepEqual(visualTranslate('none'), { x: 0, y: 0 })
+})
 
 test('resize scales uniformly from the opposite anchor with clamping', () => {
   assert.equal(resizeScale(1, { x: 10, y: 10 }, { x: 20, y: 20 }, { x: 0, y: 0 }), 2)
@@ -16,6 +24,81 @@ test('anchored scaling offsets the bounding box to keep the opposite point fixed
   }
   for (const [handle, offset] of Object.entries(expected))
     assert.deepEqual(anchoredResizeDelta(100, 50, 2, handle), offset)
+})
+
+test('independent resize dimensions affect only the dragged local axes and preserve opposite edges', () => {
+  const width = 100, height = 60
+  for (const angle of [0, 45, 90]) {
+    const cases = [
+      ['e', 140, height, 'w'], ['w', 140, height, 'e'],
+      ['n', width, 90, 's'], ['s', width, 90, 'n'],
+      ['se', 140, 90, 'nw'],
+    ]
+    for (const [handle, nextWidth, nextHeight, opposite] of cases) {
+      const center = { x: 13, y: -8 }
+      const before = rotatedHandlePoint(center, width, height, angle, opposite)
+      const delta = anchoredResizeDimensions(width, height, nextWidth, nextHeight, handle, angle)
+      const after = rotatedHandlePoint({ x: center.x + delta.x, y: center.y + delta.y }, nextWidth, nextHeight, angle, opposite)
+      assert.ok(Math.abs(before.x - after.x) < 0.02, `${angle}° ${handle} x anchor`)
+      assert.ok(Math.abs(before.y - after.y) < 0.02, `${angle}° ${handle} y anchor`)
+      if (handle === 'e' || handle === 'w') assert.equal(nextHeight, height)
+      if (handle === 'n' || handle === 's') assert.equal(nextWidth, width)
+    }
+  }
+})
+
+test('pointer resize moves only requested local edges for every handle, including rotation', () => {
+  const opposite = { nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' }
+  for (const angle of [0, 45, 90, -30]) {
+    for (const handle of Object.keys(opposite)) {
+      const center = { x: 100, y: 80 }, dimensions = { x: 1.2, y: 0.8 }
+      const width = 120, height = 60
+      const start = rotatedHandlePoint(center, width, height, angle, handle)
+      const move = rotateDelta({ x: handle.includes('e') ? 24 : handle.includes('w') ? -24 : 0,
+        y: handle.includes('s') ? 15 : handle.includes('n') ? -15 : 0 }, angle)
+      const next = resizedDimensions(start, { x: start.x + move.x, y: start.y + move.y }, width, height, dimensions, handle, angle)
+      assert.deepEqual(next, {
+        x: handle.includes('e') || handle.includes('w') ? 1.44 : 1.2,
+        y: handle.includes('n') || handle.includes('s') ? 1 : 0.8,
+      }, `${angle}° ${handle} dimensions`)
+      const nextWidth = width * next.x / dimensions.x, nextHeight = height * next.y / dimensions.y
+      const delta = anchoredResizeDimensions(width, height, nextWidth, nextHeight, handle, angle)
+      const before = rotatedHandlePoint(center, width, height, angle, opposite[handle])
+      const after = rotatedHandlePoint({ x: center.x + delta.x, y: center.y + delta.y }, nextWidth, nextHeight, angle, opposite[handle])
+      assert.ok(Math.abs(before.x - after.x) < 0.02 && Math.abs(before.y - after.y) < 0.02, `${angle}° ${handle} anchored`)
+    }
+  }
+  assert.deepEqual(resizedDimensions({ x: 0, y: 0 }, { x: -500, y: 100 }, 100, 50, { x: 1, y: 1 }, 'e', 0), { x: 0.25, y: 1 })
+})
+
+test('fractional CSS box sizes keep anchored edges within a hundredth of a pixel', () => {
+  const center = { x: 330, y: 370 }, width = 144.031, height = 154.688
+  for (const angle of [0, 45, -30]) {
+    for (const [handle, opposite] of Object.entries({ nw: 'se', n: 's', ne: 'sw', e: 'w', se: 'nw', s: 'n', sw: 'ne', w: 'e' })) {
+      const nextWidth = handle.includes('e') || handle.includes('w') ? width * 1.37 : width
+      const nextHeight = handle.includes('n') || handle.includes('s') ? height * 1.28 : height
+      const offset = anchoredResizeDimensions(width, height, nextWidth, nextHeight, handle, angle)
+      const before = rotatedHandlePoint(center, width, height, angle, opposite)
+      const after = rotatedHandlePoint({ x: center.x + offset.x, y: center.y + offset.y }, nextWidth, nextHeight, angle, opposite)
+      assert.ok(Math.hypot(before.x - after.x, before.y - after.y) < 0.01, `${angle}° ${handle}`)
+    }
+  }
+})
+
+test('scaled viewport pointer coordinates keep the opposite local edge fixed', () => {
+  // offsetWidth is already in slide units; the viewport is displayed at 50%.
+  const bounds = { left: 20, top: 30, width: 640, height: 360 }
+  const center = { x: 320, y: 180 }, width = 120, height = 60, angle = 45
+  const start = rotatedHandlePoint(center, width, height, angle, 'e')
+  const toClient = (point) => ({ x: bounds.left + point.x / 2, y: bounds.top + point.y / 2 })
+  const screenStart = toClient(start)
+  const screenCurrent = { x: screenStart.x + 12 * Math.cos(Math.PI / 4), y: screenStart.y + 12 * Math.sin(Math.PI / 4) }
+  const dimensions = resizedDimensions(slidePoint(screenStart, bounds), slidePoint(screenCurrent, bounds), width, height, { x: 1, y: 1 }, 'e', angle)
+  assert.deepEqual(dimensions, { x: 1.2, y: 1 })
+  const offset = anchoredResizeDimensions(width, height, width * dimensions.x, height, 'e', angle)
+  const fixedBefore = rotatedHandlePoint(center, width, height, angle, 'w')
+  const fixedAfter = rotatedHandlePoint({ x: center.x + offset.x, y: center.y + offset.y }, width * dimensions.x, height, angle, 'w')
+  assert.ok(Math.hypot(fixedBefore.x - fixedAfter.x, fixedBefore.y - fixedAfter.y) < 0.02)
 })
 
 test('rotated handle geometry stays on local corners and edge centers', () => {
@@ -105,4 +188,15 @@ test('rotation keeps angle-based behavior for drags around the perimeter', () =>
 
 test('client coordinates map to the 1280 by 720 Slidev canvas', () => {
   assert.deepEqual(slidePoint({ x: 150, y: 100 }, { left: 50, top: 10, width: 500, height: 360 }), { x: 256, y: 180 })
+})
+
+test('text width resize projects pointer movement onto rotated local horizontal axis', async () => {
+  const { resizedWidth } = await import('./visual-gestures.ts')
+  for (const angle of [0, 45, 90, -30]) {
+    const width = 180
+    const radians = angle * Math.PI / 180
+    const delta = { x: 24 * Math.cos(radians), y: 24 * Math.sin(radians) }
+    assert.equal(resizedWidth({ x: 0, y: 0 }, delta, width, 'e', angle), 204)
+    assert.equal(resizedWidth({ x: 0, y: 0 }, delta, width, 'w', angle), 156)
+  }
 })

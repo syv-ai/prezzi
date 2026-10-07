@@ -1,5 +1,12 @@
 export type Point = { x: number; y: number }
 
+/** Read a CSSOM translate value or a translate declaration from an inline style. */
+export function visualTranslate(value: string): Point {
+  const match = value.match(/(?:^|;)\s*translate\s*:\s*(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?\s*(?:;|$)/)
+    ?? value.match(/^\s*(-?\d+(?:\.\d+)?)px(?:\s+(-?\d+(?:\.\d+)?)px)?\s*$/)
+  return { x: Number(match?.[1] ?? 0), y: Number(match?.[2] ?? 0) }
+}
+
 export function resizeScale(startScale: number, start: Point, current: Point, center: Point, uniform = true, axis?: 'x' | 'y' | Point) {
   const startDistance = Math.hypot(start.x - center.x, start.y - center.y)
   const currentDistance = Math.hypot(current.x - center.x, current.y - center.y)
@@ -27,16 +34,43 @@ export function rotateDelta(delta: Point, angle: number, origin: Point = { x: 0,
 }
 
 export function anchoredResizeDelta(width: number, height: number, scaleRatio: number, handle: string, angle = 0): Point {
+  return anchoredResizeDimensions(width, height, width * scaleRatio, height * scaleRatio, handle, angle)
+}
+
+export function resizedWidth(start: Point, current: Point, width: number, handle: string, angle: number): number {
+  const radians = angle * Math.PI / 180
+  const dx = current.x - start.x, dy = current.y - start.y
+  const localX = dx * Math.cos(radians) + dy * Math.sin(radians)
+  const direction = handle.includes('e') ? 1 : handle.includes('w') ? -1 : 0
+  return Math.max(24, Math.round((width + localX * direction) * 100) / 100)
+}
+
+/** Offset the element center while resizing local dimensions, keeping the opposite edge(s) fixed. */
+export function anchoredResizeDimensions(width: number, height: number, nextWidth: number, nextHeight: number, handle: string, angle = 0): Point {
   const opposite: Record<string, [number, number]> = {
     nw: [1, 1], n: [0.5, 1], ne: [0, 1], e: [0, 0.5],
     se: [0, 0], s: [0.5, 0], sw: [1, 0], w: [1, 0.5],
   }
   const [x, y] = opposite[handle] ?? [0, 0]
   const local = {
-    x: Math.round((x - 0.5) * width * (1 - scaleRatio) * 100) / 100 || 0,
-    y: Math.round((y - 0.5) * height * (1 - scaleRatio) * 100) / 100 || 0,
+    x: Math.round((x - 0.5) * (width - nextWidth) * 100) / 100 || 0,
+    y: Math.round((y - 0.5) * (height - nextHeight) * 100) / 100 || 0,
   }
   return rotateDelta(local, angle)
+}
+
+export function resizedDimensions(start: Point, current: Point, width: number, height: number, dimensions: Point, handle: string, angle: number): Point {
+  const radians = angle * Math.PI / 180
+  const dx = current.x - start.x, dy = current.y - start.y
+  const localX = dx * Math.cos(radians) + dy * Math.sin(radians)
+  const localY = -dx * Math.sin(radians) + dy * Math.cos(radians)
+  const clamp = (value: number) => Math.round(Math.min(4, Math.max(0.25, value)) * 100) / 100
+  return {
+    x: handle.includes('e') || handle.includes('w')
+      ? clamp(dimensions.x * (1 + (handle.includes('e') ? localX : -localX) / width)) : dimensions.x,
+    y: handle.includes('n') || handle.includes('s')
+      ? clamp(dimensions.y * (1 + (handle.includes('s') ? localY : -localY) / height)) : dimensions.y,
+  }
 }
 
 export function resizeAxis(handle: string, angle: number): Point | undefined {

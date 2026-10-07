@@ -41,6 +41,23 @@ test('text overlays sync by ID in frontmatter without discarding existing overla
   }]), { status: 409 });
 });
 
+test('inserted text width resizes in slide pixels and preserves other frontmatter elements', () => {
+  const source = `---\nlayout: cover\nslideElements:\n  - id: text-1\n    type: text\n    text: Text\n    x: 50\n    y: 68\n    width: 30\n    height: 12\n  - id: image-1\n    type: image\n    url: /image.png\n    x: 20\n    y: 68\n    width: 28\n    height: 28\n---\n`
+  const change = { slideNumber: 1, target: { kind: 'overlay', id: 'text-1' }, textBefore: 'Text', textAfter: 'Text', delta: { x: 15, y: 0 }, width: { before: 384, after: 420 } }
+  const moved = applyVisualChanges(source, [change])
+  const items = parseSync(moved, 'slides.md').slides[0].frontmatter.slideElements
+  assert.equal(items[0].width, 420 / 12.8)
+  assert.deepEqual(items[0].offset, { x: 15, y: 0 })
+  assert.deepEqual(items[1], { id: 'image-1', type: 'image', url: '/image.png', x: 20, y: 68, width: 28, height: 28 })
+  const second = { ...change, delta: { x: 0, y: 0 }, width: { before: 420, after: 480 } }
+  assert.equal(parseSync(applyVisualChanges(moved, [second]), 'slides.md').slides[0].frontmatter.slideElements[0].width, 480 / 12.8)
+  const history = createVisualHistory()
+  history.record([change])
+  const undone = applyVisualChanges(moved, history.undo[0].backward)
+  assert.equal(parseSync(undone, 'slides.md').slides[0].frontmatter.slideElements[0].width, 30)
+  assert.throws(() => applyVisualChanges(source, [second]), { status: 409 })
+})
+
 test('text overlay moves add slide-pixel offsets without changing authored position and reverse cleanly', async () => {
   const source = `---\nlayout: cover\ntitle: Cover\nslideElements:\n  - id: text-1\n    type: text\n    text: Before\n    x: 40\n    y: 60\n    offset:\n      x: 8\n      y: -3\n  - id: image-1\n    type: image\n    url: /image.png\n    x: 20\n    y: 30\n---\n`;
   const change = { slideNumber: 1, target: { kind: 'overlay', id: 'text-1' }, textBefore: 'Before', textAfter: 'After', delta: { x: 100, y: -25 }, scale: { before: 1, after: 1.5 } };
@@ -394,7 +411,7 @@ test('sync errors retain drafts and expose discard', () => {
 })
 
 test('undo/redo controls disable and dim unavailable actions', () => {
-  assert.match(editorSource, /const canUndo = !syncing\.value && !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
+  assert.match(editorSource, /const canUndo = !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
   assert.match(editorSource, /const canRedo = !syncing\.value && !failed\.value && !dirty\.value && history\.redo\.length > 0/)
   assert.match(editorSource, /disabled: locked\.value \|\| !canUndo, 'aria-label': 'Fortryd'/)
   assert.match(editorSource, /disabled: locked\.value \|\| !canRedo, 'aria-label': 'Gendan'/)
@@ -402,7 +419,7 @@ test('undo/redo controls disable and dim unavailable actions', () => {
   assert.match(editorSource, /style: `\$\{canRedo \? buttonStyle : inactiveButtonStyle\}/)
   assert.match(editorSource, /}, '↶'\)/)
   assert.match(editorSource, /}, '↷'\)/)
-  assert.match(editorSource, /if \(node && readText\(node, change\.target\) === change\.textBefore\)\s*writeText\(node, change\.target, change\.textAfter\)/)
+  assert.match(editorSource, /if \(change\.textAfter !== change\.textBefore && readText\(node, change\.target\) === change\.textBefore\)\s*writeText\(node, change\.target, change\.textAfter\)/)
 })
 
 test('undo/redo groups typing, reverses drags, and invalidates redo after a new edit', () => {
@@ -417,6 +434,7 @@ test('undo/redo groups typing, reverses drags, and invalidates redo after a new 
   assert.match(editorSource, /__pi_visual_edit\/structure/)
   assert.match(editorSource, /key === 'd'/)
   assert.match(editorSource, /data-visual-handle/)
+  assert.match(editorSource, /selectionDraft\?\.textBox \? \['e','w'\] : \['nw','n','ne','e','se','s','sw','w'\]/)
   assert.doesNotMatch(editorSource, /changeScale\(-0\.1\)/)
   history.record([cover('Shared AB', { x: 25, y: 10 }, 'Shared AB')])
   assert.equal(history.undo.length, 2)
@@ -708,4 +726,90 @@ test('rendered-node hints resolve only unique raw HTML source nodes', () => {
   const receipt = inspectStructureSource(deck, 1, [0, 7], { tag: 'span', className: 'target', text: 'Unique & exact' })
   assert.deepEqual(receipt.path, [0, 0])
   assert.throws(() => inspectStructureSource(`${deck}<div><span class="target">Unique &amp; exact</span></div>`, 1, [0, 7], { tag: 'span', className: 'target', text: 'Unique & exact' }), { status: 409 })
+})
+
+
+test('resize uses fractional local box size without applying viewport zoom twice', () => {
+  assert.match(editorSource, /const box = layoutBoxSize\(node\)\s*\n\s*const width = box\.x \* draft\.dimensions\.x\s*\n\s*const height = box\.y \* draft\.dimensions\.y/)
+  assert.match(editorSource, /Number\.parseFloat\(size\)/)
+  assert.doesNotMatch(editorSource, /node\.offsetWidth \* draft\.dimensions\.x \* factorX/)
+})
+
+test('undo waits for autosave and updates visible transforms before HMR', () => {
+  assert.match(editorSource, /if \(syncPromise\) await syncPromise[\s\S]*?if \(dirty\.value && !failed\.value\) await sync\(\)/)
+  assert.match(editorSource, /const canUndo = !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
+  assert.match(editorSource, /node\.style\.scale = dimensions\.x === 1 && dimensions\.y === 1 \? ''/)
+  assert.match(editorSource, /node\.style\.translate = x \|\| y \? `\$\{x\}px \$\{y\}px` : ''/)
+  assert.match(editorSource, /if \(node !== before\.node\) continue/)
+})
+
+test('CSSOM and saved translation share the same parser across drags', () => {
+  assert.match(editorSource, /currentTranslate = \(node: HTMLElement\): Position => visualTranslate\(node\.style\.translate\)/)
+  assert.match(editorSource, /currentSourceTranslate = \(draft: Draft, axis: 'x' \| 'y' = 'x'\) => visualTranslate\(draft\.styleBefore \?\? ''\)\[axis\]/)
+})
+
+test('independent HTML resize survives parsing and reverses across repeated saves', () => {
+  const base = heading('Agenda for today', { x: 20, y: -5 }, 'Agenda for today')
+  const first = { ...base, dimensions: { before: { x: 1, y: 1 }, after: { x: 1.4, y: 1 } } }
+  const saved = applyVisualChanges(source, [first])
+  assert.match(parseSync(saved, 'slides.md').slides[1].content, /scale: 1\.4 1; translate: 20px -5px/)
+  const second = { ...base, delta: { x: -4, y: 8 }, dimensions: { before: { x: 1.4, y: 1 }, after: { x: 1.4, y: 1.3 } } }
+  const updated = applyVisualChanges(saved, [second])
+  assert.match(parseSync(updated, 'slides.md').slides[1].content, /scale: 1\.4 1\.3; translate: 16px 3px/)
+  const history = createVisualHistory()
+  history.record([second])
+  assert.deepEqual(history.undo[0].backward[0].dimensions, { before: second.dimensions.after, after: second.dimensions.before })
+  const undone = applyVisualChanges(updated, history.undo[0].backward)
+  assert.equal(undone, saved)
+  assert.throws(() => applyVisualChanges(updated, [second]), { status: 409 })
+  assert.throws(() => applyVisualChanges(source, [{ ...first, dimensions: { before: first.dimensions.before, after: { x: 5, y: 1 } } }]), /Dimensions must be between/)
+})
+
+test('cover resize persists independent axes and restores legacy scalar frontmatter', () => {
+  const base = cover('Shared presentation')
+  const changed = { ...base, delta: { x: 15, y: -10 }, dimensions: { before: { x: 1, y: 1 }, after: { x: 1.5, y: 1 } } }
+  const saved = applyVisualChanges(source, [changed])
+  assert.deepEqual(parseSync(saved, 'slides.md').slides[0].frontmatter.visualScale.title, { x: 1.5, y: 1 })
+  const next = applyVisualChanges(saved, [{ ...base, dimensions: { before: { x: 1.5, y: 1 }, after: { x: 1.5, y: 1.2 } } }])
+  assert.deepEqual(parseSync(next, 'slides.md').slides[0].frontmatter.visualScale.title, { x: 1.5, y: 1.2 })
+  assert.throws(() => applyVisualChanges(next, [changed]), { status: 409 })
+  const back = applyVisualChanges(saved, [{ ...changed, delta: { x: -15, y: 10 }, dimensions: { before: changed.dimensions.after, after: changed.dimensions.before } }])
+  assert.equal(parseSync(back, 'slides.md').slides[0].frontmatter.visualScale, undefined)
+  const legacy = applyVisualChanges(source, [{ ...base, scale: { before: 1, after: 1.5 } }])
+  const stretched = applyVisualChanges(legacy, [{ ...base, dimensions: { before: { x: 1.5, y: 1.5 }, after: { x: 1.8, y: 1.5 } } }])
+  assert.deepEqual(parseSync(stretched, 'slides.md').slides[0].frontmatter.visualScale.title, { x: 1.8, y: 1.5 })
+})
+
+test('a second text resize survives an in-flight save and cancellation restores gesture-start width', () => {
+  assert.match(editorSource, /draft\.widthBefore = width\s*\n\s*draft\.rotationBefore = rotation/)
+  assert.doesNotMatch(editorSource, /draft\.widthBefore = width\s*\n\s*draft\.width = width/)
+  assert.match(editorSource, /startWidth: draft\.width, startInlineWidth: node\.style\.width/)
+  assert.match(editorSource, /dragging\.draft\.width = dragging\.startWidth!/)
+  assert.match(editorSource, /active\.draft\.width = active\.startWidth!/)
+})
+
+test('text width is a source-owned reversible CSS width for HTML and cover fields', () => {
+  const source = `---\nlayout: default\n---\n<p>Natural wrap</p>\n`
+  const target = { kind: 'html', path: [0], tag: 'p' }
+  const change = { slideNumber: 1, target, textBefore: 'Natural wrap', textAfter: 'Natural wrap', delta: { x: 0, y: 0 }, width: { before: 120, after: 240 } }
+  const resized = applyVisualChanges(source, [change])
+  assert.match(resized, /data-visual-width="120"/)
+  assert.match(resized, /width: 240px/)
+  const wider = applyVisualChanges(resized, [{ ...change, width: { before: 240, after: 310 } }])
+  assert.match(wider, /data-visual-width="120"[^>]*width: 310px/)
+  assert.equal(applyVisualChanges(wider, [{ ...change, width: { before: 310, after: 240 } }]), resized)
+  const restored = applyVisualChanges(resized, [{ ...change, width: { before: 240, after: 120 } }])
+  assert.equal(restored, source)
+  assert.throws(() => applyVisualChanges(source.replace('<p>', '<p style="width: 120px">'), [change]), /Existing width belongs/)
+  const fractional = { ...change, width: { before: 498.578, after: 253.24 } }
+  const fractionalSaved = applyVisualChanges(source, [fractional])
+  assert.equal(applyVisualChanges(fractionalSaved, [{ ...fractional, width: { before: 253.24, after: 498.578 } }]), source)
+
+  const cover = `---\nlayout: cover-classic\ntitle: Heading\n---\n`
+  const coverChange = { ...change, target: { kind: 'cover', field: 'title' }, textBefore: 'Heading', textAfter: 'Heading', width: { before: 300, after: 420 } }
+  const coverResized = applyVisualChanges(cover, [coverChange])
+  assert.equal(parseSync(coverResized, 'slides.md').slides[0].frontmatter.visualWidth.title.value, 420)
+  const coverRestored = applyVisualChanges(coverResized, [{ ...coverChange, textAfter: 'Heading', width: { before: 420, after: 300 } }])
+  assert.equal(parseSync(coverRestored, 'slides.md').slides[0].frontmatter.visualWidth, undefined)
+  assert.equal(coverRestored, cover)
 })
