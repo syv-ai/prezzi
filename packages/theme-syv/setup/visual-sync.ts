@@ -7,7 +7,7 @@ import { applyStructureChange, type StructureChange } from './visual-structure.t
 
 export interface VisualChange {
   slideNumber: number
-  target: { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
+  target: { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number } | { kind: 'overlay'; id: string }
   textBefore: string
   textAfter: string
   /** Movement in unscaled slide pixels, not a change caused by text reflow. */
@@ -44,6 +44,9 @@ function assertChange(change: VisualChange) {
   else if (change.target.kind === 'html') {
     if (!Array.isArray(change.target.path) || !change.target.path.length || change.target.path.length > 20 || change.target.path.some(n => !Number.isInteger(n) || n < 0 || n > 100) || !/^[a-z][a-z0-9-]*$/.test(change.target.tag) || (change.target.textNode !== undefined && (!Number.isInteger(change.target.textNode) || change.target.textNode < 0 || change.target.textNode > 20)))
       throw new VisualSyncError('Invalid HTML path')
+  }
+  else if (change.target.kind === 'overlay') {
+    if (typeof change.target.id !== 'string' || !/^[\w-]{1,128}$/.test(change.target.id)) throw new VisualSyncError('Invalid overlay ID')
   }
   else throw new VisualSyncError('Unsupported target')
 }
@@ -255,6 +258,41 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
       if (start < 0) throw new VisualSyncError('Slide content not found')
       const next = editHTML(slide.content, group)
       changedRaw = slide.raw.slice(0, start) + next + slide.raw.slice(start + slide.content.length)
+    }
+    else if (group.every(change => change.target.kind === 'overlay')) {
+      if (!slide.frontmatterDoc) throw new VisualSyncError('Overlay has no frontmatter')
+      const items = (slide.frontmatter.slideElements ?? []) as Array<Record<string, any>>
+      const doc = slide.frontmatterDoc.clone()
+      const updated = items.map(item => ({ ...item }))
+      const ids = new Set<string>()
+      for (const change of group) {
+        const target = change.target as Extract<VisualChange['target'], { kind: 'overlay' }>
+        if (ids.has(target.id)) throw new VisualSyncError('Duplicate overlay target')
+        ids.add(target.id)
+        const item = updated.find(candidate => candidate.id === target.id && candidate.type === 'text')
+        if (!item) throw new VisualSyncError('Text overlay no longer exists', 409)
+        if (String(item.text ?? '') !== change.textBefore) throw new VisualSyncError('Overlay text changed', 409)
+        item.text = change.textAfter
+        if (change.delta.x || change.delta.y) {
+          const offset = item.offset ?? { x: 0, y: 0 }
+          item.offset = {
+            x: rounded(Number(offset.x) + change.delta.x),
+            y: rounded(Number(offset.y) + change.delta.y),
+          }
+        }
+        if (change.scale) {
+          if (Math.abs(Number(item.scale ?? 1) - change.scale.before) > 0.001) throw new VisualSyncError('Overlay scale no longer matches', 409)
+          item.scale = change.scale.after
+        }
+        if (change.rotation) {
+          if (Math.abs(Number(item.rotation ?? 0) - change.rotation.before) > 0.001) throw new VisualSyncError('Overlay rotation no longer matches', 409)
+          item.rotation = change.rotation.after
+        }
+      }
+      doc.set('slideElements', updated)
+      const frontmatter = slide.raw.match(/^---[^\n]*\n[\s\S]*?\n---/)
+      if (!frontmatter) throw new VisualSyncError('Overlay frontmatter not found')
+      changedRaw = `---\n${doc.toString().trimEnd()}\n---${slide.raw.slice(frontmatter[0].length)}`
     }
     else throw new VisualSyncError('This layout or element is not yet supported')
     patches.push({ start: offsets[slide.start], end: Math.min(source.length, offsets[slide.end] - 1), text: changedRaw })

@@ -4,11 +4,12 @@ import type { Position } from './visual-position'
 import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
+import { revisionForVisualChanges } from './visual-sync-revision'
 import type { VisualChange } from './visual-sync'
 import { anchoredResizeDelta, resizeAxis, resizeScale, rotatedHandlePoint, rotationDegrees, slidePoint } from './visual-gestures'
 
 declare const __DEV__: boolean
-type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
+type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number } | { kind: 'overlay'; id: string }
 interface Draft {
   node: HTMLElement
   slideNumber: number
@@ -124,6 +125,8 @@ const VisualEditor = defineComponent({
       return layout.contains(node) ? path : null
     }
     const identify = (node: HTMLElement): Target | null => {
+      const overlayId = node.dataset.visualId
+      if (overlayId && node.closest('.slide-element')) return { kind: 'overlay', id: overlayId }
       const layout = node.closest<HTMLElement>('.slidev-layout')
       if (!layout) return null
       if (layout.classList.contains('cover-classic') || layout.classList.contains('cover')) {
@@ -161,13 +164,13 @@ const VisualEditor = defineComponent({
       }
       else node.textContent = text
     }
-    const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.path.join('.')}`
+    const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.kind === 'overlay' ? `overlay:${target.id}` : target.path.join('.')}`
     const hasChange = (draft: Draft) => (draft.textEditable && draftTextIsDirty(draft.textState)) || draft.delta.x !== 0 || draft.delta.y !== 0 || draft.scale !== draft.scaleBefore || draft.rotation !== draft.rotationBefore
     const renderedScale = (node: HTMLElement) => Math.min(4, Math.max(0.25, Number(node.style.scale || node.dataset.visualScale || 1)))
     const renderedRotation = (node: HTMLElement) => { const value = node.dataset.visualRotate || node.style.rotate || '0'; return Number.parseFloat(value) || 0 }
     const applyModifierToSelection = (draft?: Draft) => {
       if (!selected.value) return
-      const canTransform = draft?.target.kind === 'cover' || draft?.sourceKind === 'html'
+      const canTransform = draft?.target.kind === 'cover' || draft?.target.kind === 'overlay' || draft?.sourceKind === 'html'
       selected.value.dataset.visualRotateMode = String(modifiers.value.rotate && !!canTransform)
       selected.value.dataset.visualScaleMode = String(modifiers.value.alt && !modifiers.value.rotate && !!canTransform)
     }
@@ -229,6 +232,7 @@ const VisualEditor = defineComponent({
         const classes = { title: '.cover-classic-title,.syv-cover-title', chip: '.cover-classic-chip', subtitle: '.cover-classic-sub,.syv-cover-subtitle' }
         return page.querySelector<HTMLElement>(classes[target.field])
       }
+      if (target.kind === 'overlay') return [...page.querySelectorAll<HTMLElement>('[data-visual-id]')].find(node => node.dataset.visualId === target.id) ?? null
       let node: Element | null = page.querySelector('.slidev-layout.default')
       for (const index of target.path) node = node?.children[index] ?? null
       return node?.tagName.toLowerCase() === target.tag ? node as HTMLElement : null
@@ -287,6 +291,8 @@ const VisualEditor = defineComponent({
     }
     const resolveEditableTarget = (raw: Element): HTMLElement | null => {
       const page = slide()
+      const overlayText = raw.closest<HTMLElement>('[data-visual-id]')
+      if (overlayText && overlayText.closest('.slide-element')) return overlayText
       if (raw.closest('[data-visual-editor]')) return null
       const target = raw.closest<HTMLElement>('.slidev-page *')
       if (!target || !page?.contains(target)) return null
@@ -333,7 +339,7 @@ const VisualEditor = defineComponent({
       const key = draftKey(no, target)
       let draft = drafts.get(key)
       if (!draft) {
-        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName)), textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: target.kind === 'overlay' || (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName)), textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node), ...(target.kind === 'overlay' && { sourceKind: 'overlay' }) }
         drafts.set(key, draft)
         if (target.kind === 'html') {
           void receiptFor(no, target.path, node).then(({ receipt }) => {
@@ -689,6 +695,10 @@ const VisualEditor = defineComponent({
       if (!failed.value) status.value = 'Gemmer…'
       syncPromise = (async () => {
         try {
+          sourceRevision = await revisionForVisualChanges(changes, sourceRevision, async () => {
+            await loadRevision()
+            return sourceRevision
+          })
           if (!sourceRevision) await loadRevision()
           const response = await fetch('/__pi_visual_edit/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, changes }) })
           const result = await response.json()
@@ -787,6 +797,10 @@ const VisualEditor = defineComponent({
       const changes: VisualChange[] = direction === 'undo' ? entry.backward : entry.forward
       syncing.value = true
       try {
+        sourceRevision = await revisionForVisualChanges(changes, sourceRevision, async () => {
+          await loadRevision()
+          return sourceRevision
+        })
         const response = await fetch('/__pi_visual_edit/sync', {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ revision: sourceRevision, changes }),
@@ -977,6 +991,11 @@ const VisualEditor = defineComponent({
       const selection = window.getSelection()
       const textRange = !!selection && !selection.isCollapsed && !!selection.toString()
       if (key === 'c' && textRange) { clipboardReceipt = undefined; clipboardToken = undefined; clipboardVersion.value++; return }
+      if ((key === 'd' || key === 'c' && !textRange) && selected.value && identify(selected.value)?.kind === 'overlay') {
+        event.preventDefault(); event.stopPropagation()
+        status.value = 'Tekstfelter kan ikke kopieres eller duplikeres som komponenter.'
+        return
+      }
       if (key === 'c' && selected.value && identify(selected.value) && !textRange) {
         event.stopPropagation()
         if (copyComponent()) {
@@ -1081,7 +1100,7 @@ const VisualEditor = defineComponent({
       const canUndo = !syncing.value && !failed.value && (dirty.value > 0 || history.undo.length > 0)
       const canRedo = !syncing.value && !failed.value && !dirty.value && history.redo.length > 0
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
-      const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
+      const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.target.kind === 'overlay' || selectionDraft?.sourceKind === 'html'
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
       return [
         !locked.value && selected.value ? h('div', { 'data-visual-editor': '', 'aria-label': 'Move selected component' }, (() => {

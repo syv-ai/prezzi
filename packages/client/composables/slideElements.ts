@@ -7,6 +7,7 @@ export interface SlideElementData {
   height: number
   scale?: number
   rotation?: number
+  offset?: { x: number, y: number }
   text?: string
   url?: string
   alt?: string

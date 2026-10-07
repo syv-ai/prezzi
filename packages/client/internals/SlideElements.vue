@@ -66,6 +66,9 @@ function change(id: string, patch: Patch) {
 function beginMove(event: PointerEvent, item: SlideElement) {
   if (!editing.value || gesture) return
   activeId.value = item.id
+  // Text overlays are adapted into the shared visual editor; do not start the
+  // legacy overlay gesture or let it compete with the editor's text writer.
+  if (item.type === 'text') return
   if (event.target instanceof HTMLElement && event.target.closest('[contenteditable="true"]') && !event.ctrlKey && !event.metaKey && !event.altKey) return
   const handle = (event.target as HTMLElement).dataset.scaleHandle
   event.preventDefault()
@@ -105,10 +108,8 @@ function endMove(event: PointerEvent) {
   if (event.type === 'pointerup' && editing.value && no.value === route.no && patch)
     change(current.id, patch)
 }
-function onTextInput(item: SlideElement, event: InputEvent) { if (editing.value) change(item.id, { text: (event.currentTarget as HTMLElement).innerText }) }
-function onTextBlur(item: SlideElement, event: FocusEvent) { if (editing.value) change(item.id, { text: (event.target as HTMLElement).innerText }) }
 function onElementKeydown(event: KeyboardEvent, item: SlideElement) {
-  if (!editing.value || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
+  if (item.type === 'text' || !editing.value || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
   if (event.target instanceof HTMLElement && event.target.isContentEditable && !event.altKey && !event.ctrlKey && !event.metaKey) return
   event.preventDefault(); event.stopPropagation(); activeId.value = item.id
   const step = event.shiftKey ? 5 : 1
@@ -120,7 +121,11 @@ function displayStyle(item: SlideElement) {
   const patch = preview.value?.id === item.id ? preview.value.patch : undefined
   return {
     left: `${patch?.x ?? item.x}%`, top: `${patch?.y ?? item.y}%`, width: `${patch?.width ?? item.width}%`, height: `${patch?.height ?? item.height}%`,
-    transform: `translate(-50%, -50%) rotate(${patch?.rotation ?? item.rotation ?? 0}deg) scale(${patch?.scale ?? item.scale ?? 1})`,
+    transform: 'translate(-50%, -50%)',
+    translate: item.type === 'text'
+      ? `${patch?.offset?.x ?? item.offset?.x ?? 0}px ${patch?.offset?.y ?? item.offset?.y ?? 0}px`
+      : undefined,
+    scale: String(patch?.scale ?? item.scale ?? 1), rotate: `${patch?.rotation ?? item.rotation ?? 0}deg`,
   }
 }
 watch(no, cancelGesture)
@@ -129,11 +134,11 @@ watch(locked, value => { if (value) cancelGesture() })
 
 <template>
   <div class="slide-elements" @pointermove="move" @pointerup="endMove" @pointercancel="endMove">
-    <div v-for="item in elements" :key="item.id" class="slide-element" data-visual-editor :class="{ editable: editing, selected: activeId === item.id, scaling: activeId === item.id && altDown }" :style="displayStyle(item)" :tabindex="editing ? 0 : undefined" :aria-describedby="editing ? 'slide-element-keyboard-help' : undefined" @pointerdown="beginMove($event, item)" @focus="activeId = item.id" @keydown="onElementKeydown($event, item)">
-      <div v-if="item.type === 'text'" v-editable-text="item.text" :contenteditable="editing" role="textbox" aria-label="Slide text element" @input="onTextInput(item, $event)" @blur="onTextBlur(item, $event)" />
+    <div v-for="item in elements" :key="item.id" class="slide-element" :data-visual-editor="item.type === 'image' ? '' : undefined" :data-visual-id="item.type === 'text' ? item.id : undefined" :class="{ editable: editing, selected: activeId === item.id, scaling: activeId === item.id && altDown }" :style="displayStyle(item)" :tabindex="editing ? 0 : undefined" :aria-describedby="editing ? 'slide-element-keyboard-help' : undefined" v-editable-text="item.type === 'text' ? item.text : undefined" :role="item.type === 'text' ? 'textbox' : undefined" :aria-label="item.type === 'text' ? 'Slide text element' : undefined" @pointerdown="beginMove($event, item)" @focus="activeId = item.id" @keydown="onElementKeydown($event, item)">
+      <template v-if="item.type === 'text'">{{ item.text }}</template>
       <img v-else :src="item.url" :alt="item.alt || 'Slide image'" draggable="false">
-      <button v-if="editing" class="resize-handle" aria-label="Resize element" @pointerdown.stop="beginMove($event, item)" />
-      <template v-if="editing && activeId === item.id && altDown">
+      <button v-if="editing && item.type === 'image'" class="resize-handle" aria-label="Resize element" @pointerdown.stop="beginMove($event, item)" />
+      <template v-if="editing && item.type === 'image' && activeId === item.id && altDown">
         <button v-for="handle in ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']" :key="handle" class="scale-handle" :class="`handle-${handle}`" :data-scale-handle="handle" :aria-label="`Scale element from ${handle} handle`" @pointerdown.stop="beginMove($event, item)" />
       </template>
     </div>
@@ -147,8 +152,8 @@ watch(locked, value => { if (value) cancelGesture() })
 .slide-element { position: absolute; transform-origin: center; pointer-events: none; }
 .slide-element img { width: 100%; height: 100%; object-fit: contain; }
 .slide-element.editable { cursor: move; pointer-events: auto; }
-.slide-element.editable:hover, .slide-element.selected { outline: 1px dashed var(--syv-accent, #888); outline-offset: 3px; }
-[contenteditable="true"] { min-width: 100%; min-height: 100%; outline: none; cursor: text; }
+.slide-element.editable:not([data-visual-id]):hover, .slide-element.selected:not([data-visual-id]) { outline: 1px dashed var(--syv-accent, #888); outline-offset: 3px; }
+.slide-element[data-visual-id] { font-family: var(--font-body); font-size: 1.1rem; line-height: 1.36; color: var(--fg); cursor: text; }
 .resize-handle, .scale-handle { position: absolute; width: 12px; height: 12px; background: white; border: 1px solid #555; padding: 0; z-index: 2; }
 .resize-handle { right: -6px; bottom: -6px; cursor: nwse-resize; }
 .scale-handle { display: none; cursor: grab; }
