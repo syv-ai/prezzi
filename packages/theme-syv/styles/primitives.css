@@ -265,6 +265,14 @@
   margin-left: auto;
   margin-right: auto;
 }
+/* A slide that is only a title and a graphic centres its title block over the
+   graphic as well. */
+.frame-shell:has(> .frame-content.is-centred) > .frame-title {
+  text-align: center;
+}
+.frame-shell:has(> .frame-content.is-centred) > .frame-title > .frame-eyebrow:first-child {
+  justify-content: center;
+}
 .frame-content.is-high::before,
 .frame-content.is-high::after {
   content: '';
