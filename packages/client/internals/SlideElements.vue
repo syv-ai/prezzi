@@ -66,7 +66,7 @@ function change(id: string, patch: Patch) {
 function beginMove(event: PointerEvent, item: SlideElement) {
   if (!editing.value) return
   activeId.value = item.id
-  if (event.target instanceof HTMLElement && event.target.closest('[contenteditable="true"]')) return
+  if (event.target instanceof HTMLElement && event.target.closest('[contenteditable="true"]') && !event.ctrlKey && !event.metaKey && !event.altKey) return
   const handle = (event.target as HTMLElement).dataset.scaleHandle
   event.preventDefault()
   const element = (event.target as HTMLElement).closest('.slide-element') as HTMLElement
