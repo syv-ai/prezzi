@@ -5,6 +5,8 @@ export interface SlideElementData {
   y: number
   width: number
   height: number
+  scale?: number
+  rotation?: number
   text?: string
   url?: string
   alt?: string
