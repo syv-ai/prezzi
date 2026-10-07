@@ -90,13 +90,13 @@
   letter-spacing: 0.12em;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
-  border: 1px solid var(--rule);
-  color: var(--muted);
+  /* No border: the fill carries the shape. Text is ink on paper and light on
+     night, never a shade of the fill's own hue. */
+  background-color: var(--surface);
+  color: var(--fg);
   font-weight: 500;
 }
 .chip.is-accent {
-  border-color: var(--accent);
-  color: var(--accent);
   background-color: var(--accent-soft);
 }
 
