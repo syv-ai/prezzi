@@ -43,6 +43,10 @@ export function createSlideImportGuardPlugin(): Plugin {
         if (!filePath)
           return
 
+        // Vite resolves public-dir assets to their URL (`/image.png`), not a file path
+        if (isPublicFile(resolved.id, config.publicDir))
+          return
+
         const normalized = normalizeFsPath(filePath)
         if (isAllowedFile(normalized, allowRoots))
           return
@@ -80,6 +84,24 @@ export function filePathFromId(id: string): string | null {
 
 export function isAllowedFile(filePath: string, allowRoots: string[]) {
   return allowRoots.some(root => isFileInRoot(root, filePath))
+}
+
+export function isPublicFile(id: string, publicDir: string) {
+  const clean = cleanUrl(id)
+  if (!publicDir || !clean.startsWith('/'))
+    return false
+  const publicRoot = normalizeFsPath(publicDir)
+  const filePath = path.join(publicRoot, decodeURIComponentSafe(clean))
+  return existsSync(filePath) && isFileInRoot(publicRoot, normalizeFsPath(filePath))
+}
+
+function decodeURIComponentSafe(value: string) {
+  try {
+    return decodeURIComponent(value)
+  }
+  catch {
+    return value
+  }
 }
 
 export function extractImportSources(code: string, id: string): ImportSource[] {
