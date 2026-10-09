@@ -123,10 +123,9 @@ function toggle() {
    (When Slidev docks the nav beside the side editor, it keeps Slidev's own look.) */
 :root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar,
 :root[data-preset] .syv-editor-message {
-  --nav-surface: color-mix(in srgb, var(--bg) 94%, var(--fg));
-  background: var(--nav-surface);
-  color: var(--fg);
-  border-color: var(--rule);
+  background: var(--chrome-surface);
+  color: var(--chrome-fg);
+  border-color: var(--chrome-border);
   box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--fg) 30%, transparent);
 }
 :root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar .slidev-icon-btn:hover,

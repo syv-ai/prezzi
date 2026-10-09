@@ -1,13 +1,21 @@
 import { isClient, useLocalStorage, usePreferredDark, useToggle } from '@vueuse/core'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { configs } from '../env'
 
 const preferredDark = usePreferredDark()
 const store = useLocalStorage('slidev-color-schema', 'auto')
 
-export const isColorSchemaConfigured = computed(() => configs.colorSchema !== 'auto')
+/**
+ * A theme can drive dark mode from its own setting (Syv: the night/paper preset).
+ * It wins over `colorSchema`, so Slidev's chrome and the slides always agree.
+ */
+export const themeColorSchema = ref<'dark' | 'light'>()
+
+export const isColorSchemaConfigured = computed(() => !!themeColorSchema.value || configs.colorSchema !== 'auto')
 export const isDark = computed<boolean>({
   get() {
+    if (themeColorSchema.value)
+      return themeColorSchema.value === 'dark'
     if (isColorSchemaConfigured.value)
       return configs.colorSchema === 'dark'
     return store.value === 'auto'

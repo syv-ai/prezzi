@@ -64,6 +64,19 @@
   --embed-filter: none;
 }
 
+/* App chrome (Slidev's nav, menus, dialogs, overview, drawing toolbar and the
+   visual editor's messages): a surface just off the slide background, in the
+   preset's ink, so the tools match the deck in both presets. */
+:root {
+  --chrome-surface: color-mix(in srgb, var(--bg) 94%, var(--fg));
+  --chrome-fg: var(--fg);
+  --chrome-border: var(--rule);
+}
+/* Slidev's highlight colour (sliders, selected slide in the overview, focus) is the accent. */
+:root[data-preset] {
+  --slidev-theme-primary: var(--accent);
+}
+
 /* Backward-compat aliases for decks delivered before the preset rebuild.
    Map the legacy --syv-* names to the new semantic tokens. Resolves under
    whichever preset is active; under `night` (the default), values match

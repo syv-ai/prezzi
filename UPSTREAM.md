@@ -25,3 +25,4 @@ Local edits on top of pristine upstream (keep this list current):
 - packages/client/pages/play.vue — nav dock centred at the bottom; the nav slides up from the bottom edge (hover strip, focus) instead of fading, and stays up while `navPinned` is set (the theme's editor controls pin it for unsaved work and messages)
 - packages/client/internals/NavControls.vue — bar items centred, and a `slidev-nav-bar` class the theme styles from its preset tokens
 - packages/client/state/storage.ts — `navPinned` ref
+- packages/client/logic/dark.ts — `themeColorSchema` ref: a theme can drive dark mode (Syv: the night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the preset

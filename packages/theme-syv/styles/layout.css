@@ -106,3 +106,34 @@
 .slidev-layout .syv-cover-title {
   text-wrap: balance;
 }
+
+/* Slidev's chrome draws with the bg-main / text-main / border-main classes (white or
+   #121212). Map them to the preset's chrome tokens so menus, dialogs, the overview and
+   the drawing toolbar match the deck. Slide backgrounds use bg-main through @apply,
+   not the class, so they are untouched. --un-bg-opacity keeps Slidev's see-through
+   overlays (the overview's blurred backdrop, the glass context menu). */
+:root[data-preset] .bg-main {
+  background-color: rgb(from var(--chrome-surface) r g b / var(--un-bg-opacity, 1));
+}
+:root[data-preset] .text-main {
+  color: rgb(from var(--chrome-fg) r g b / var(--un-text-opacity, 1));
+}
+:root[data-preset] .border-main {
+  border-color: var(--chrome-border);
+}
+
+/* The context menu's glass effect sets its own colours rather than using bg-main. */
+:root[data-preset] .slidev-glass-effect {
+  background-color: rgb(from var(--chrome-surface) r g b / 0.75);
+  border-color: var(--chrome-border);
+  color: var(--chrome-fg);
+}
+/* Slidev's primary form button (e.g. "Start" recording) uses the accent. */
+:root[data-preset] .slidev-form-button.primary {
+  background-color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 70%, black);
+}
+:root[data-preset] .slidev-form-button.primary:hover {
+  background-color: color-mix(in srgb, var(--accent) 85%, white);
+}
+
