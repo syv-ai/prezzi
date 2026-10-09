@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
 import { parseSync } from '@slidev/parser'
-import { VisualSyncError, visibleSlide } from './visual-sync.ts'
+import { type SlideResolver, VisualSyncError, visibleSlide } from './visual-sync.ts'
 
 export type ElementPath = number[]
 export type MarkdownSpan = { start: number; end: number }
@@ -55,15 +55,15 @@ function markup(slide: any, node: any): string {
   if (start < 0) throw new VisualSyncError('Source element is ambiguous', 409)
   return slide.content.slice(node.loc.start.offset, node.loc.end.offset)
 }
-function slideInfo(source: string, slideNumber: number) {
+function slideInfo(source: string, slideNumber: number, resolve: SlideResolver = visibleSlide) {
   if (!Number.isInteger(slideNumber) || slideNumber < 1) throw new VisualSyncError('Invalid slide number')
-  const parsed = parseSync(source, 'slides.md'), slide = visibleSlide(parsed.slides, slideNumber)
+  const parsed = parseSync(source, 'slides.md'), slide = resolve(parsed.slides, slideNumber)
   if (!slide) throw new VisualSyncError('Slide no longer exists', 409)
   if (layout(slide, parsed) !== 'default' || !slide.content) throw new VisualSyncError('Structure edits are supported only on default-layout content slides')
   return { parsed, slide, root: parseTemplate(slide.content, { comments: true }) }
 }
 
-type RenderedHint = { tag?: string; className?: string; text?: string; identity?: string; occurrence?: number; candidateCount?: number }
+export type RenderedHint = { tag?: string; className?: string; text?: string; identity?: string; occurrence?: number; candidateCount?: number }
 const decodeEntities = (value: string) => value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, code) => {
   if (code[0] === '#') return String.fromCodePoint(code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10))
   return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" } as Record<string, string>)[code.toLowerCase()] ?? entity
@@ -100,8 +100,8 @@ function markdownBlocks(slide: any) {
   }
   return blocks
 }
-function markdownReceipt(source: string, slideNumber: number, span?: MarkdownSpan): StructureReceipt {
-  const { slide } = slideInfo(source, slideNumber)
+function markdownReceipt(source: string, slideNumber: number, span?: MarkdownSpan, resolve: SlideResolver = visibleSlide): StructureReceipt {
+  const { slide } = slideInfo(source, slideNumber, resolve)
   const candidates = markdownBlocks(slide).filter(block => !span || block.start === span.start && block.end === span.end)
   if (candidates.length !== 1) throw new VisualSyncError(candidates.length ? 'Markdown source is ambiguous' : 'Markdown source no longer exists', 409)
   const block = candidates[0]
@@ -109,9 +109,9 @@ function markdownReceipt(source: string, slideNumber: number, span?: MarkdownSpa
 }
 
 /** Returns a verified clipboard receipt. Hints recover unique raw HTML nodes after DOM/source path drift. */
-export function inspectStructureSource(source: string, slideNumber: number, path: ElementPath, hint?: RenderedHint) {
+export function inspectStructureSource(source: string, slideNumber: number, path: ElementPath, hint?: RenderedHint, resolve: SlideResolver = visibleSlide) {
   if (!validPath(path)) throw new VisualSyncError('Invalid source path')
-  const { slide, root } = slideInfo(source, slideNumber)
+  const { slide, root } = slideInfo(source, slideNumber, resolve)
   if (!path.length && hint?.text !== undefined) {
     const candidates = markdownBlocks(slide).filter(block => decodeEntities(block.text) === hint.text!.replace(/\s+/g, ' ').trim()
       && (!hint.tag || hint.tag.toLowerCase() === block.tag))
@@ -182,7 +182,7 @@ export function inspectStructureSource(source: string, slideNumber: number, path
 }
 
 /** Applies source-derived clone/remove operations. Client markup is never accepted. */
-export function applyStructureChange(source: string, change: StructureChange): string {
+export function applyStructureChange(source: string, change: StructureChange, resolve: SlideResolver = visibleSlide): string {
   if (!change || !['insert', 'remove'].includes(change.action)) throw new VisualSyncError('Invalid structure action')
   if (change.action === 'insert') {
     if (!change.source || !['html', 'markdown'].includes(change.source.kind) || !tagValid(change.source.tag)) throw new VisualSyncError('Invalid source path')
@@ -190,7 +190,7 @@ export function applyStructureChange(source: string, change: StructureChange): s
     let target: any
     if (change.source.kind === 'html') {
       if (!validPath(change.source.path)) throw new VisualSyncError('Invalid source path')
-      const { slide: sourceSlide, root: sourceRoot } = slideInfo(source, change.source.slideNumber)
+      const { slide: sourceSlide, root: sourceRoot } = slideInfo(source, change.source.slideNumber, resolve)
       target = element(sourceRoot, change.source.path)
       if (target.tag.toLowerCase() !== change.source.tag || hash(markup(sourceSlide, target)) !== change.source.hash)
         throw new VisualSyncError('Clipboard source changed or no longer matches', 409)
@@ -200,13 +200,13 @@ export function applyStructureChange(source: string, change: StructureChange): s
       if (change.source.path.length || !change.source.span || !Number.isInteger(change.source.span.start) || !Number.isInteger(change.source.span.end)
         || change.source.span.start < 0 || change.source.span.end <= change.source.span.start
         || change.source.tag !== 'p' && !/^h[1-6]$/.test(change.source.tag)) throw new VisualSyncError('Invalid Markdown receipt')
-      const verified = markdownReceipt(source, change.source.slideNumber, change.source.span)
+      const verified = markdownReceipt(source, change.source.slideNumber, change.source.span, resolve)
       if (verified.hash !== change.source.hash || verified.tag !== change.source.tag) throw new VisualSyncError('Clipboard source changed or no longer matches', 409)
       sourceTag = verified.tag
       raw = `<${sourceTag}>${verified.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</${sourceTag}>`
       target = { tag: sourceTag, props: [], children: [], loc: { start: { offset: 0 }, end: { offset: raw.length } } }
     }
-    const { slide: destination, root } = slideInfo(source, change.slideNumber)
+    const { slide: destination, root } = slideInfo(source, change.slideNumber, resolve)
     if (!validPath(change.parentPath) || !Number.isInteger(change.index) || change.index < 0) throw new VisualSyncError('Invalid insertion path')
     const parent = change.parentPath.length ? element(root, change.parentPath) : { children: root.children, loc: { start: { offset: 0 }, end: { offset: destination.content.length } } }
     const children = parent.children.filter((n: any) => n.type === NodeTypes.ELEMENT)
@@ -285,7 +285,7 @@ export function applyStructureChange(source: string, change: StructureChange): s
       : clone
     return patch(source, [{ start: absolute, end: absolute, text: prefix + markedGap + suffix }])
   }
-  const { slide, root } = slideInfo(source, change.slideNumber)
+  const { slide, root } = slideInfo(source, change.slideNumber, resolve)
   if (!validPath(change.path) || !tagValid(change.tag)) throw new VisualSyncError('Invalid removal path')
   const node = element(root, change.path)
   if (node.tag.toLowerCase() !== change.tag || attr(node, 'data-visual-id') !== change.identity || hash(markup(slide, node)) !== change.hash)

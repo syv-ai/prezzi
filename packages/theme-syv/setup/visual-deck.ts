@@ -1,0 +1,91 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { load } from '@slidev/parser/fs'
+import { applyVisualChanges, revision, type SlideResolver, type VisualChange, VisualSyncError } from './visual-sync.ts'
+import { applyStructureChange, inspectStructureSource, type ElementPath, type RenderedHint, type StructureChange } from './visual-structure.ts'
+
+// The editor addresses slides by their number in the visible deck. Slidev's
+// loader builds that deck: it drops `hide`/`disabled` slides and follows `src:`
+// imports (with page ranges) into other files. Resolving through it means an
+// edit always lands in the file and slide the presenter is looking at.
+
+type SlideLocation = { filepath: string; index: number }
+export type Deck = { entry: string; files: Record<string, string>; slides: SlideLocation[] }
+
+export async function loadDeck(entry: string, roots: string[] = []): Promise<Deck> {
+  const files: Record<string, string> = {}
+  const data = await load({ roots, userRoot: dirname(entry) }, entry, async (path: string) => files[path] ??= await readFile(path, 'utf8'))
+  return { entry, files, slides: data.slides.map(slide => ({ filepath: slide.source.filepath, index: slide.source.index })) }
+}
+
+/** One revision for the whole deck. A single-file deck keeps its plain source revision. */
+export function deckRevision(deck: Deck): string {
+  const paths = Object.keys(deck.files).sort()
+  if (paths.length === 1) return revision(deck.files[paths[0]])
+  const hash = createHash('sha256')
+  for (const path of paths) hash.update(`${path}\0${deck.files[path]}\0`)
+  return hash.digest('hex')
+}
+
+function locate(deck: Deck, slideNumber: number): SlideLocation {
+  const location = Number.isInteger(slideNumber) ? deck.slides[slideNumber - 1] : undefined
+  if (!location) throw new VisualSyncError('Slide no longer exists', 409)
+  return location
+}
+
+/** Resolver for one file: maps a visible slide number to its slide in that file. */
+function resolverFor(deck: Deck, filepath: string): SlideResolver {
+  return (slides, slideNumber) => {
+    const location = deck.slides[slideNumber - 1]
+    return location?.filepath === filepath ? slides[location.index] : undefined
+  }
+}
+
+/** Writes every changed file, or none: the deck must not move while we write. */
+async function commitDeck(entry: string, roots: string[], expectedRevision: string, edit: (deck: Deck) => Record<string, string>): Promise<string> {
+  const deck = await loadDeck(entry, roots)
+  if (deckRevision(deck) !== expectedRevision) throw new VisualSyncError('The deck changed since editing began. No changes were written.', 409)
+  const changed = Object.entries(edit(deck)).filter(([path, next]) => next !== deck.files[path])
+  if (!changed.length) return expectedRevision
+  const staged = changed.map(([path, next]) => ({ path, next, tmp: join(dirname(path), `.visual-sync-${randomUUID()}.tmp`) }))
+  try {
+    for (const file of staged) await writeFile(file.tmp, file.next, { flag: 'wx' })
+    if (deckRevision(await loadDeck(entry, roots)) !== expectedRevision)
+      throw new VisualSyncError('The deck changed during sync. No changes were written.', 409)
+    for (const file of staged) await rename(file.tmp, file.path)
+  }
+  finally { await Promise.all(staged.map(file => unlink(file.tmp).catch(() => {}))) }
+  return deckRevision(await loadDeck(entry, roots))
+}
+
+export function syncDeckVisualChanges(entry: string, expectedRevision: string, changes: VisualChange[], roots: string[] = []): Promise<string> {
+  if (!Array.isArray(changes) || !changes.length || changes.length > 100) return Promise.reject(new VisualSyncError('Provide 1–100 changes'))
+  return commitDeck(entry, roots, expectedRevision, (deck) => {
+    const byFile = new Map<string, VisualChange[]>()
+    for (const change of changes) {
+      const { filepath } = locate(deck, change.slideNumber)
+      byFile.set(filepath, [...(byFile.get(filepath) ?? []), change])
+    }
+    const next: Record<string, string> = {}
+    for (const [filepath, group] of byFile) next[filepath] = applyVisualChanges(deck.files[filepath], group, filepath, resolverFor(deck, filepath))
+    return next
+  })
+}
+
+export async function syncDeckStructureChange(entry: string, expectedRevision: string, change: StructureChange, roots: string[] = []): Promise<{ revision: string; identity?: string }> {
+  const operation = change.action === 'insert' && !change.identity ? { ...change, identity: randomUUID() } : change
+  const nextRevision = await commitDeck(entry, roots, expectedRevision, (deck) => {
+    const { filepath } = locate(deck, operation.slideNumber)
+    if (operation.action === 'insert' && locate(deck, operation.source.slideNumber).filepath !== filepath)
+      throw new VisualSyncError('Copying between slides in different files is not supported yet')
+    return { [filepath]: applyStructureChange(deck.files[filepath], operation, resolverFor(deck, filepath)) }
+  })
+  return { revision: nextRevision, ...(operation.action === 'insert' ? { identity: operation.identity } : {}) }
+}
+
+export async function inspectDeckStructure(entry: string, slideNumber: number, path: ElementPath, hint?: RenderedHint, roots: string[] = []) {
+  const deck = await loadDeck(entry, roots)
+  const { filepath } = locate(deck, slideNumber)
+  return { revision: deckRevision(deck), receipt: inspectStructureSource(deck.files[filepath], slideNumber, path, hint, resolverFor(deck, filepath)) }
+}

@@ -649,3 +649,52 @@ test('text edits after hidden or disabled slides land on the visible slide', () 
 test('structure receipts after hidden slides read the visible slide', () => {
   assert.equal(inspectStructureSource(hiddenDeck, 2, [0]).text, 'Visible two')
 })
+
+// Slides pulled in with `src:` live in another file. The editor addresses the
+// visible deck, so edits and receipts must resolve through Slidev's loader.
+import { deckRevision, inspectDeckStructure, loadDeck, syncDeckVisualChanges } from './visual-deck.ts'
+
+const withImportedDeck = async (entryMd, partMd, run) => {
+  const dir = await mkdtemp(join(tmpdir(), 'visual-deck-'))
+  try {
+    const entry = join(dir, 'slides.md'), part = join(dir, 'part.md')
+    await writeFile(entry, entryMd)
+    await writeFile(part, partMd)
+    await run({ entry, part })
+  }
+  finally { await rm(dir, { recursive: true, force: true }) }
+}
+const part = '<h1>Part one</h1>\n\n---\nhide: true\n---\n\n<h1>Part hidden</h1>\n\n---\n\n<h1>Part two</h1>\n'
+const h1Edit = (slideNumber, before, after) => ({ slideNumber, target: { kind: 'html', path: [0], tag: 'h1' }, textBefore: before, textAfter: after, delta: { x: 0, y: 0 } })
+
+test('edits on src-imported slides land in the imported file, in one atomic batch', () => withImportedDeck(
+  '---\ntheme: syv\n---\n\n<h1>Cover</h1>\n\n---\nsrc: ./part.md\n---\n\n---\n\n<h1>After</h1>\n', part,
+  async ({ entry, part: partPath }) => {
+    // Visible deck: 1 Cover, 2 Part one, 3 Part two, 4 After.
+    assert.equal((await inspectDeckStructure(entry, 3, [0])).receipt.text, 'Part two')
+    assert.equal((await inspectDeckStructure(entry, 4, [0])).receipt.text, 'After')
+    const before = deckRevision(await loadDeck(entry))
+    const next = await syncDeckVisualChanges(entry, before, [h1Edit(3, 'Part two', 'Edited two'), h1Edit(4, 'After', 'Edited after')])
+    const partSource = await readFile(partPath, 'utf8'), entrySource = await readFile(entry, 'utf8')
+    assert.match(partSource, /<h1>Edited two<\/h1>/)
+    assert.match(partSource, /<h1>Part hidden<\/h1>/)
+    assert.match(entrySource, /<h1>Edited after<\/h1>/)
+    assert.equal(next, deckRevision(await loadDeck(entry)))
+    await assert.rejects(syncDeckVisualChanges(entry, before, [h1Edit(2, 'Part one', 'Stale')]), /changed/)
+  }))
+
+test('src page ranges resolve to the right imported slide', () => withImportedDeck(
+  '<h1>Cover</h1>\n\n---\nsrc: ./part.md#3\n---\n', part,
+  async ({ entry }) => {
+    assert.equal((await inspectDeckStructure(entry, 2, [0])).receipt.text, 'Part two')
+  }))
+
+test('a single-file deck keeps the plain source revision', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'visual-deck-'))
+  try {
+    const entry = join(dir, 'slides.md')
+    await writeFile(entry, hiddenDeck)
+    assert.equal(deckRevision(await loadDeck(entry)), revision(hiddenDeck))
+  }
+  finally { await rm(dir, { recursive: true, force: true }) }
+})

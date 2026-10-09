@@ -196,9 +196,13 @@ function editHTML(content: string, changes: VisualChange[]): string {
 export function visibleSlide<T extends { frontmatter: Record<string, any> }>(slides: T[], slideNumber: number): T | undefined {
   return slides.filter(slide => !slide.frontmatter.hide && !slide.frontmatter.disabled)[slideNumber - 1]
 }
+/** Finds the parsed slide in one file for a visible deck slide number. The
+ *  default suits a single-file deck; visual-deck.ts supplies one that follows
+ *  `src:` imports into other files. */
+export type SlideResolver = <T extends { frontmatter: Record<string, any> }>(slides: T[], slideNumber: number) => T | undefined
 
 /** Pure source transformation: either every change is mapped or nothing is written. */
-export function applyVisualChanges(source: string, changes: VisualChange[], filepath = 'slides.md'): string {
+export function applyVisualChanges(source: string, changes: VisualChange[], filepath = 'slides.md', resolve: SlideResolver = visibleSlide): string {
   if (!Array.isArray(changes) || !changes.length || changes.length > 100) throw new VisualSyncError('Provide 1–100 changes')
   for (const change of changes) assertChange(change)
   changes = changes.filter(change => change.textAfter !== change.textBefore || change.delta.x !== 0 || change.delta.y !== 0 || (change.scale && change.scale.after !== change.scale.before) || (change.rotation && change.rotation.after !== change.rotation.before))
@@ -211,7 +215,7 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
   for (const line of lines) offsets.push(offsets[offsets.length - 1] + line.length + 1)
   const patches: Patch[] = []
   for (const [slideNo, group] of bySlide) {
-    const slide = visibleSlide(parsed.slides, slideNo)
+    const slide = resolve(parsed.slides, slideNo)
     if (!slide) throw new VisualSyncError('Slide no longer exists', 409)
     let changedRaw: string
     const layout = slide.frontmatter.layout ?? parsed.slides[0]?.frontmatter.defaults?.layout ?? 'default'
