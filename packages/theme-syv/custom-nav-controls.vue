@@ -125,7 +125,8 @@ function toggle() {
 :root[data-preset] .syv-editor-message {
   background: var(--chrome-surface);
   color: var(--chrome-fg);
-  border-color: var(--chrome-border);
+  /* No border: the surface and shadow set the bar off the slide. */
+  border-width: 0;
   box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--fg) 30%, transparent);
 }
 :root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar .slidev-icon-btn:hover,
