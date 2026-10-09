@@ -1,0 +1,16 @@
+{
+  "name": "@syv/prezzi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive launcher for the Syv.ai Slidev decks in this repo",
+  "bin": {
+    "prezzi": "./bin/prezzi.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.8.1"
+  }
+}

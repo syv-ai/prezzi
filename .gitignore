@@ -13,6 +13,7 @@ dist/
 
 # Exported decks (rebuild on demand: DECK=<slug> pnpm export)
 *.pdf
+slides-export/
 
 # Environment
 .env
