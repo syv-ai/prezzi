@@ -7,6 +7,8 @@ export const showRecordingDialog = ref(false)
 export const showInfoDialog = ref(false)
 export const showGotoDialog = ref(false)
 export const showOverview = ref(false)
+/** Keep the nav bar visible, e.g. while a theme control in it shows unsaved work or a message. */
+export const navPinned = ref(false)
 
 /**
  * Skip slides transition when triggered by HMR.

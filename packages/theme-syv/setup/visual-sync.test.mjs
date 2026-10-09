@@ -91,8 +91,8 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /const scaleMode = canTransform && modifiers\.value\.alt && !modifiers\.value\.rotate/)
   assert.match(editorSource, /pointer-events:\$\{scaleMode \? 'auto' : 'none'\}/)
   assert.match(editorSource, /dragging\?\.mode === 'rotate'.*preventDefault/)
-  assert.match(editorSource, /'aria-label': 'Fortryd'/)
-  assert.match(editorSource, /'aria-label': 'Gendan'/)
+  assert.match(controlsSource, /<span class="sr-only">Fortryd<\/span>/)
+  assert.match(controlsSource, /<span class="sr-only">Gendan<\/span>/)
 })
 
 test('inline text is boxed only while selected or carrying a saved visual transform', async () => {
@@ -257,7 +257,7 @@ test('visual editor lock toggle disables edits without discarding selected draft
   assert.match(controlsSource, /const editorLocked = ref\(typeof document !== 'undefined' && document\.documentElement\.dataset\.visualEditorLocked === 'true'\)/)
   assert.match(controlsSource, /syncEditorLock\(\)/)
   assert.match(controlsSource, /document\.addEventListener\('syv-visual-editor-lock-change', syncEditorLock\)/)
-  assert.match(controlsSource, /const button = event\.currentTarget as HTMLButtonElement\s*button\.blur\(\)/)
+  assert.match(controlsSource, /\(event\.currentTarget as HTMLButtonElement\)\.blur\(\)/)
   assert.match(controlsSource, /syv-visual-editor-lock-change/)
   assert.match(editorSource, /locked\.value = \(event as CustomEvent<boolean>\)\.detail/)
   assert.match(editorSource, /if \(locked\.value\) \{[\s\S]*?clearHover\(\)\s*deselectPreservingDrafts\(\)/)
@@ -271,7 +271,7 @@ test('visual editor lock toggle disables edits without discarding selected draft
   assert.match(editorSource, /const onKeyDown = \(event: KeyboardEvent\) => \{\s*if \(locked\.value\) \{\s*const target = event\.target/)
   assert.match(editorSource, /const onPointerMove = \(event: PointerEvent\) => \{\s*if \(locked\.value \|\| !dragging/)
   assert.match(editorSource, /!locked\.value && selected\.value \? h\('div'/)
-  assert.match(editorSource, /disabled: locked\.value \|\| !canUndo/)
+  assert.match(editorSource, /editorUi\.canUndo = !locked\.value && /)
 })
 
 test('contenteditable typing locks Slidev shortcuts until pointer leaves the selection', () => {
@@ -292,20 +292,17 @@ test('in-flight snapshots leave newer typing editable and schedule another seria
 test('sync errors retain drafts and expose discard', () => {
   assert.match(editorSource, /failed\.value = true/)
   assert.match(editorSource, /Ændringerne er beholdt/)
-  assert.match(editorSource, /failed\.value \? h\('aside'/)
-  assert.match(editorSource, /role: 'alert'/)
-  assert.match(editorSource, /onClick: discard/)
+  assert.match(editorSource, /editorUi\.failure = failed\.value \? status\.value : ''/)
+  assert.match(editorSource, /editorUi\.discard = discard/)
+  assert.match(controlsSource, /:role="editorUi\.failure \? 'alert' : 'status'"/)
+  assert.match(controlsSource, /@click="editorUi\.discard\(\)"/)
 })
 
 test('undo/redo controls disable and dim unavailable actions', () => {
-  assert.match(editorSource, /const canUndo = !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
-  assert.match(editorSource, /const canRedo = !syncing\.value && !failed\.value && !dirty\.value && history\.redo\.length > 0/)
-  assert.match(editorSource, /disabled: locked\.value \|\| !canUndo, 'aria-label': 'Fortryd'/)
-  assert.match(editorSource, /disabled: locked\.value \|\| !canRedo, 'aria-label': 'Gendan'/)
-  assert.match(editorSource, /style: `\$\{canUndo \? buttonStyle : inactiveButtonStyle\}/)
-  assert.match(editorSource, /style: `\$\{canRedo \? buttonStyle : inactiveButtonStyle\}/)
-  assert.match(editorSource, /}, '↶'\)/)
-  assert.match(editorSource, /}, '↷'\)/)
+  assert.match(editorSource, /editorUi\.canUndo = !locked\.value && !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
+  assert.match(editorSource, /editorUi\.canRedo = !locked\.value && !syncing\.value && !failed\.value && !dirty\.value && history\.redo\.length > 0/)
+  assert.match(controlsSource, /:class="\{ disabled: !editorUi\.canUndo \}" :disabled="!editorUi\.canUndo"/)
+  assert.match(controlsSource, /:class="\{ disabled: !editorUi\.canRedo \}" :disabled="!editorUi\.canRedo"/)
   assert.match(editorSource, /if \(change\.textAfter !== change\.textBefore && readText\(node, change\.target\) === change\.textBefore\)\s*writeText\(node, change\.target, change\.textAfter\)/)
 })
 
@@ -708,7 +705,7 @@ test('resize uses fractional local box size without applying viewport zoom twice
 
 test('undo waits for autosave and updates visible transforms before HMR', () => {
   assert.match(editorSource, /if \(syncPromise\) await syncPromise[\s\S]*?if \(dirty\.value && !failed\.value\) await sync\(\)/)
-  assert.match(editorSource, /const canUndo = !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
+  assert.match(editorSource, /editorUi\.canUndo = !locked\.value && !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
   assert.match(editorSource, /node\.style\.scale = dimensions\.x === 1 && dimensions\.y === 1 \? ''/)
   assert.match(editorSource, /node\.style\.translate = x \|\| y \? `\$\{x\}px \$\{y\}px` : ''/)
   assert.match(editorSource, /if \(node !== before\.node\) continue/)

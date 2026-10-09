@@ -22,3 +22,6 @@ Local edits on top of pristine upstream (keep this list current):
 - packages/slidev/node/vite/loaders.ts — flag frontmatter-patch saves for HMR (hmrSlidesIndexes) so the canvas $frontmatter repaints live; without it a frontmatter-only patch leaves the slide's virtual module stale
 - packages/slidev/node/virtual/configs.ts — reactive/HMR config virtual module
 - packages/slidev/node/vite/importGuard.ts — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow
+- packages/client/pages/play.vue — nav dock centred at the bottom, and kept visible while `navPinned` is set (the theme's editor controls pin it for unsaved work and messages)
+- packages/client/internals/NavControls.vue — bar items centred (`justify-center items-center`)
+- packages/client/state/storage.ts — `navPinned` ref

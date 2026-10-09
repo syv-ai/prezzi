@@ -175,6 +175,12 @@ way: never make text look editable unless an edit to it will be saved.
 
 The `syv-presentations` skill has the full rule with examples.
 
+The editor has one UI surface: Slidev's nav bar. Its controls (lock, save state, undo,
+redo) and its messages render from the theme's `custom-nav-controls.vue`, reading the
+shared `editorUi` store in `setup/visual-editor-ui.ts`. Add new editor UI there; do not
+add floating panels or buttons of the editor's own. The canvas keeps only what belongs
+to the selection: outlines and handles.
+
 ## Adding a layout to the theme
 
 Layouts live in `packages/theme-syv/layouts/` (block layouts in

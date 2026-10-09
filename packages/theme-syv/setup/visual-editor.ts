@@ -1,11 +1,12 @@
 import { lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
-import { createApp, defineComponent, h, onBeforeUnmount, ref, watch } from 'vue'
+import { createApp, defineComponent, h, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import type { Position } from './visual-position'
 import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
 import type { VisualChange } from './visual-sync'
 import { classifyOwner, lockedMessage, renderOwnerFile } from './visual-source'
+import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 
 declare const __DEV__: boolean
@@ -39,8 +40,6 @@ interface Draft {
   sourcePath?: number[]
 }
 
-const buttonStyle = 'border:0;border-radius:6px;background:#18243a;color:white;padding:9px 12px;margin:3px;cursor:pointer'
-const inactiveButtonStyle = `${buttonStyle};opacity:.4;cursor:not-allowed`
 const rotationCursor = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M25 11a10 10 0 1 0 1 9' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M21 5l6 6-8 1' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, crosshair`
 
 const enableTextEditing = (node: HTMLElement) => {
@@ -831,7 +830,7 @@ const VisualEditor = defineComponent({
           const message = error instanceof Error ? error.message : String(error)
           status.value = message === 'Cover text changed'
             ? 'Den viste tekst og Markdown stemmer ikke længere overens. Intet blev overskrevet. Ændringerne er beholdt her; kopiér dem før genindlæsning.'
-            : `Kunne ikke gemme: ${message}. Ændringerne er beholdt her; kopiér dem før genindlæsning.`
+            : `Kunne ikke gemme: ${message.replace(/\.$/, '')}. Ændringerne er beholdt her; kopiér dem før genindlæsning.`
         } finally {
           inFlightMoves.clear()
           syncing.value = false
@@ -1234,14 +1233,27 @@ const VisualEditor = defineComponent({
       window.removeEventListener('scroll', updateHandleGeometry, true)
       observer.disconnect()
     })
-    return () => {
+    // The editor's controls and messages render in Slidev's nav bar
+    // (custom-nav-controls.vue); this publishes what they show.
+    editorUi.active = true
+    editorUi.undo = () => void runHistory('undo')
+    editorUi.redo = () => void runHistory('redo')
+    editorUi.discard = discard
+    watchEffect(() => {
       // Unsaved typing is undoable after its serialized save completes. A new edit
       // invalidates redo, so never offer redo while a draft is waiting to save.
       void historyVersion.value
+      editorUi.canUndo = !locked.value && !failed.value && (dirty.value > 0 || history.undo.length > 0)
+      editorUi.canRedo = !locked.value && !syncing.value && !failed.value && !dirty.value && history.redo.length > 0
+      editorUi.save = failed.value ? 'failed' : syncing.value ? 'saving' : dirty.value ? 'unsaved' : 'saved'
+      editorUi.failure = failed.value ? status.value : ''
+      editorUi.notice = !failed.value && selected.value ? notice.value : ''
+    })
+    onBeforeUnmount(() => { editorUi.active = false })
+    return () => {
+      void historyVersion.value
       void clipboardVersion.value
       void geometryVersion.value
-      const canUndo = !failed.value && (dirty.value > 0 || history.undo.length > 0)
-      const canRedo = !syncing.value && !failed.value && !dirty.value && history.redo.length > 0
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
       const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
@@ -1294,27 +1306,6 @@ const VisualEditor = defineComponent({
             'aria-label': `Resize ${handle}`, title: selectionDraft?.textBox ? 'Træk vandret for at ændre tekstfeltets bredde · Ctrl/Cmd-træk for at rotere' : 'Alt/Option-træk for at skalere · Ctrl/Cmd-træk for at rotere',
             style: `position:fixed;left:${left}px;top:${top}px;width:${targetWidth}px;height:${targetHeight}px;padding:0;z-index:2147483647;cursor:${handle}-resize;pointer-events:${scaleMode ? 'auto' : 'none'};visibility:${scaleMode ? 'visible' : 'hidden'};touch-action:none;${rotation}` })
         })) : null,
-        dirty.value || history.undo.length || history.redo.length ? h('nav', {
-          'data-visual-editor': '',
-          'aria-label': 'Fortryd og gendan',
-          style: 'position:fixed;right:16px;bottom:12px;z-index:2147483647;display:flex;gap:6px',
-        }, [
-          h('button', { onClick: () => void runHistory('undo'), disabled: locked.value || !canUndo, 'aria-label': 'Fortryd', style: `${canUndo ? buttonStyle : inactiveButtonStyle};font-size:20px;line-height:1`, title: 'Fortryd (Ctrl/Cmd+Z)' }, '↶'),
-          h('button', { onClick: () => void runHistory('redo'), disabled: locked.value || !canRedo, 'aria-label': 'Gendan', style: `${canRedo ? buttonStyle : inactiveButtonStyle};font-size:20px;line-height:1`, title: 'Gendan (Ctrl/Cmd+Shift+Z)' }, '↷'),
-        ]) : null,
-        notice.value && !failed.value && selected.value ? h('aside', {
-          'data-visual-editor': '',
-          role: 'status',
-          style: 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;max-width:460px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#1e293b;font:14px/1.4 system-ui',
-        }, notice.value) : null,
-        failed.value ? h('aside', {
-      'data-visual-editor': '',
-      role: 'alert',
-      style: 'position:fixed;right:16px;bottom:16px;z-index:2147483647;max-width:340px;padding:12px;border:1px solid #fda4af;border-radius:8px;background:#fff1f2;color:#9f1239;font:14px/1.4 system-ui',
-    }, [
-      h('span', status.value),
-      h('button', { onClick: discard, disabled: locked.value || syncing.value, style: `${buttonStyle};display:block;margin:10px 0 0` }, 'Kassér'),
-        ]) : null,
       ]
     }
   },
