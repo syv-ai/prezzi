@@ -77,16 +77,22 @@ working with before authoring or restructuring slides.**
 When you need a specific layout pattern, grep the matching canonical deck for an
 analogous slide and adapt rather than inventing from scratch.
 
-For new decks, prefer the blocks catalogue (below) over hand-rolling slide markup. The
-canonical decks are the right place to look for slide *patterns* not yet promoted to a
-block — when you find such a pattern, flag it to the user as a candidate for a new
-block.
+**Write slides as inline HTML on the `default` layout.** That is the only form the
+visual editor can edit, and every deck is edited in the browser during review. Use
+the block compositions for the markup: `references/blocks/html-form.md` has a
+copy-ready snippet for each block, and the catalogue below describes what each block
+is for. Do not set `layout: <block>` on new slides; the frontmatter form is legacy and
+stays only in older decks. The canonical decks are the right place to look for slide
+*patterns* not yet promoted to a block — when you find such a pattern, flag it to the
+user as a candidate for a new block.
 
 ## Blocks catalogue
 
-Pre-built slide layouts ship from `@syv/slidev-blocks`. The catalogue lives at
+Pre-built slide compositions ship from `@syv/slidev-blocks`. The catalogue lives at
 `references/blocks/`. Browse it by family — each family's `index.md` compares its
-variants so you can pick fast.
+variants so you can pick fast, and `html-form.md` gives the HTML to paste for each.
+The per-block pages still show the frontmatter schema; read them for the fields and
+their meaning, then write the slide in the HTML form.
 
 Currently shipped:
 
@@ -118,9 +124,13 @@ Currently shipped:
 To use a block:
 
 1. Ensure the deck declares the addon in headmatter: `addons: ['@syv/slidev-blocks']`.
-   The template scaffolded by `pnpm new` already does.
-2. Set `layout: <variant-name>` on the slide and supply the schema-defined frontmatter
-   fields.
+   The template scaffolded by `pnpm new` already does. The addon ships the block
+   styles globally, which is what makes the HTML form render like the block.
+2. Copy the block's snippet from `references/blocks/html-form.md` into the slide and
+   replace the text. Keep one HTML block per slide with no blank lines inside it.
+3. Only `case-card`, `customer-logos`, `quadrant-2x2`, `miro-board` and the plots are
+   still used as `layout: <name>` with frontmatter; those slides are not editable in
+   the browser.
 
 **The cover goes in the headmatter, not a separate slide.** Slidev treats the headmatter
 block as slide 1's frontmatter — authoring the cover as its own second slide leaves a

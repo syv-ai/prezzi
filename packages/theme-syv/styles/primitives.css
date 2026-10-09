@@ -90,13 +90,13 @@
   letter-spacing: 0.12em;
   padding: 0.2rem 0.6rem;
   border-radius: 999px;
-  border: 1px solid var(--rule);
-  color: var(--muted);
+  /* No border: the fill carries the shape. Text is ink on paper and light on
+     night, never a shade of the fill's own hue. */
+  background-color: var(--surface);
+  color: var(--fg);
   font-weight: 500;
 }
 .chip.is-accent {
-  border-color: var(--accent);
-  color: var(--accent);
   background-color: var(--accent-soft);
 }
 
@@ -187,9 +187,14 @@
   position: relative;
   height: 100%;
 }
-.frame-body {
+/* .frame-body is SlideFrame's own box. .frame-shell is the same box for a
+   slide written as inline HTML on the default layout (the editable form; see
+   @syv/slidev-blocks README). The bottom edge sits above the footer, whose
+   logo starts 3rem up, rather than on it. */
+.frame-body,
+.frame-shell {
   position: absolute;
-  inset: 4.5rem 5rem 3rem;
+  inset: 4.5rem 5rem 4.5rem;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -201,7 +206,21 @@
    short one looked fine. */
 .frame-title {
   flex: none;
-  margin-bottom: 2.25rem;
+  margin-bottom: 1.5rem;
+  /* The eyebrow line is always reserved, so the title sits at the same y on
+     every slide whether or not it has an eyebrow. */
+  --frame-eyebrow-h: 1.1rem;
+  --frame-eyebrow-gap: 0.7rem;
+  padding-top: calc(var(--frame-eyebrow-h) + var(--frame-eyebrow-gap));
+}
+.frame-title > .frame-eyebrow:first-child {
+  margin-top: calc(-1 * (var(--frame-eyebrow-h) + var(--frame-eyebrow-gap)));
+  margin-bottom: var(--frame-eyebrow-gap);
+  height: var(--frame-eyebrow-h);
+  /* A chip in the eyebrow (exercise slides) must not push the title down. */
+  display: flex;
+  align-items: center;
+  line-height: 1;
 }
 .frame-title-text {
   font-family: var(--font-display);
@@ -228,6 +247,8 @@
   flex-direction: column;
   justify-content: center;
   min-height: 0;
+  /* Stacked blocks on one slide read as separate groups. */
+  row-gap: 2.5rem;
 }
 /* Centring leaves a wide float between the headline and a short block. The
    weighted spacers split the free space 1:5 instead of 1:1, which roughly
@@ -235,6 +256,22 @@
    scales with the block's own height, unlike a fixed top margin. */
 .frame-content.is-high {
   justify-content: flex-start;
+}
+/* For a slide whose content is a graphic: each child keeps its own max-width
+   and is centred horizontally. Width stays 100% so a graphic sized to its
+   container does not collapse. */
+.frame-content.is-centred > * {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+}
+/* A slide that is only a title and a graphic centres its title block over the
+   graphic as well. */
+.frame-shell:has(> .frame-content.is-centred) > .frame-title {
+  text-align: center;
+}
+.frame-shell:has(> .frame-content.is-centred) > .frame-title > .frame-eyebrow:first-child {
+  justify-content: center;
 }
 .frame-content.is-high::before,
 .frame-content.is-high::after {

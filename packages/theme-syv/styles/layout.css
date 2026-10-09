@@ -31,6 +31,17 @@
   color: var(--fg);
   font-family: var(--font-body);
 }
+/* The slide frame behind the layouts. Slidev paints it with `bg-main` (white unless
+   the html has .dark), and a fade transition crossfades both slides over it, so a
+   dark slide flashed white mid-transition. Paint it with the preset background.
+   The scoped engine rule is (0,2,0); [data-preset] lifts this one above it. */
+:root[data-preset] .slidev-slide-content {
+  background-color: var(--bg);
+}
+/* Inline-HTML slides position their .frame-shell against the layout box. */
+.slidev-layout.default {
+  position: relative;
+}
 
 /* Slidev's Goto-dialog has a layout bug where the autocomplete list
    extends below the slide-out animation, so even when the search input
@@ -77,4 +88,10 @@
   height: 20px;
   transform: translate(-50%, -50%);
   pointer-events: none;
+}
+
+/* A cover title that wraps splits into even lines instead of leaving one
+   word alone on the last line. */
+.slidev-layout .syv-cover-title {
+  text-wrap: balance;
 }

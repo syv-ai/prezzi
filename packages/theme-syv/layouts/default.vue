@@ -5,6 +5,6 @@ import SyvFooter from '../components/SyvFooter.vue'
 <template>
   <div class="slidev-layout default">
     <slot />
-    <SyvFooter />
+    <SyvFooter :source="$frontmatter.source" />
   </div>
 </template>
