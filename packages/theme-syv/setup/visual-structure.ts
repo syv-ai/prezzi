@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
 import { parseSync } from '@slidev/parser'
-import { VisualSyncError } from './visual-sync.ts'
+import { VisualSyncError, visibleSlide } from './visual-sync.ts'
 
 export type ElementPath = number[]
 export type MarkdownSpan = { start: number; end: number }
@@ -57,7 +57,7 @@ function markup(slide: any, node: any): string {
 }
 function slideInfo(source: string, slideNumber: number) {
   if (!Number.isInteger(slideNumber) || slideNumber < 1) throw new VisualSyncError('Invalid slide number')
-  const parsed = parseSync(source, 'slides.md'), slide = parsed.slides[slideNumber - 1]
+  const parsed = parseSync(source, 'slides.md'), slide = visibleSlide(parsed.slides, slideNumber)
   if (!slide) throw new VisualSyncError('Slide no longer exists', 409)
   if (layout(slide, parsed) !== 'default' || !slide.content) throw new VisualSyncError('Structure edits are supported only on default-layout content slides')
   return { parsed, slide, root: parseTemplate(slide.content, { comments: true }) }

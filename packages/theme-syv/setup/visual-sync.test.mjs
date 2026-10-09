@@ -613,3 +613,39 @@ test('rendered-node hints resolve only unique raw HTML source nodes', () => {
   assert.deepEqual(receipt.path, [0, 0])
   assert.throws(() => inspectStructureSource(`${deck}<div><span class="target">Unique &amp; exact</span></div>`, 1, [0, 7], { tag: 'span', className: 'target', text: 'Unique & exact' }), { status: 409 })
 })
+
+// Slidev drops `hide` and `disabled` slides, so the URL's slide number counts
+// visible slides only. Edits after a hidden slide must land on the slide shown.
+const hiddenDeck = `---
+theme: syv
+---
+
+<h1>Cover</h1>
+
+---
+hide: true
+---
+
+<h1>Hidden</h1>
+
+---
+disabled: true
+---
+
+<h1>Disabled</h1>
+
+---
+
+<h1>Visible two</h1>
+`
+
+test('text edits after hidden or disabled slides land on the visible slide', () => {
+  const out = applyVisualChanges(hiddenDeck, [{ slideNumber: 2, target: { kind: 'html', path: [0], tag: 'h1' }, textBefore: 'Visible two', textAfter: 'Edited', delta: { x: 0, y: 0 } }])
+  assert.match(out, /<h1>Edited<\/h1>/)
+  assert.match(out, /<h1>Hidden<\/h1>/)
+  assert.match(out, /<h1>Disabled<\/h1>/)
+})
+
+test('structure receipts after hidden slides read the visible slide', () => {
+  assert.equal(inspectStructureSource(hiddenDeck, 2, [0]).text, 'Visible two')
+})

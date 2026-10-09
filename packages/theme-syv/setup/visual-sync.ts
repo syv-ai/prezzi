@@ -191,6 +191,12 @@ function editHTML(content: string, changes: VisualChange[]): string {
   return applyPatches(content, patches)
 }
 
+/** The slide the editor shows as `slideNumber`. Slidev leaves `hide` and
+ *  `disabled` slides out of the deck, so the number counts visible slides only. */
+export function visibleSlide<T extends { frontmatter: Record<string, any> }>(slides: T[], slideNumber: number): T | undefined {
+  return slides.filter(slide => !slide.frontmatter.hide && !slide.frontmatter.disabled)[slideNumber - 1]
+}
+
 /** Pure source transformation: either every change is mapped or nothing is written. */
 export function applyVisualChanges(source: string, changes: VisualChange[], filepath = 'slides.md'): string {
   if (!Array.isArray(changes) || !changes.length || changes.length > 100) throw new VisualSyncError('Provide 1–100 changes')
@@ -205,7 +211,7 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
   for (const line of lines) offsets.push(offsets[offsets.length - 1] + line.length + 1)
   const patches: Patch[] = []
   for (const [slideNo, group] of bySlide) {
-    const slide = parsed.slides[slideNo - 1]
+    const slide = visibleSlide(parsed.slides, slideNo)
     if (!slide) throw new VisualSyncError('Slide no longer exists', 409)
     let changedRaw: string
     const layout = slide.frontmatter.layout ?? parsed.slides[0]?.frontmatter.defaults?.layout ?? 'default'
