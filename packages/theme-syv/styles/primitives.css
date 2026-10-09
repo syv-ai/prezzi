@@ -293,3 +293,31 @@
   width: 100%;
   height: 100%;
 }
+
+/* v-countup (directives/countup.ts). The element keeps its real text, which is what
+   slides.md says and what the visual editor saves. While counting, that text is made
+   invisible but still sets the size, and the running value is painted over it with
+   the same font, padding and alignment, so nothing around it moves. */
+:where([data-countup-running]) {
+  position: relative;
+}
+[data-countup-running] {
+  -webkit-text-fill-color: transparent;
+}
+[data-countup-running]::after {
+  content: attr(data-countup-now);
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: inherit;
+  text-align: inherit;
+  white-space: nowrap;
+  -webkit-text-fill-color: currentColor;
+}
+/* Selected in the visual editor: show the real, editable text. */
+[data-countup-running][data-visual-selected="true"] {
+  -webkit-text-fill-color: unset;
+}
+[data-countup-running][data-visual-selected="true"]::after {
+  content: none;
+}
