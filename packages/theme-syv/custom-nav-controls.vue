@@ -155,7 +155,7 @@ function toggle() {
 .syv-editor-message {
   position: fixed;
   left: 50%;
-  bottom: 4.25rem;
+  bottom: 5rem;
   z-index: 2147483647;
   display: flex;
   align-items: center;

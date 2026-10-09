@@ -106,7 +106,7 @@ const contentStyle = computed(() => {
           v-if="!isPrintMode"
           class="slidev-nav-dock absolute bottom-0 left-0 right-0 flex justify-center pointer-events-none"
           :class="[
-            persistNav ? 'is-persistent' : 'p-2',
+            persistNav ? 'is-persistent' : 'px-2 pt-2 pb-4',
             navPinned ? 'is-pinned' : '',
           ]"
         >
@@ -123,7 +123,7 @@ const contentStyle = computed(() => {
 
 <style>
 .slidev-nav-slider {
-  transform: translateY(calc(100% + 1rem));
+  transform: translateY(calc(100% + 2rem));
   transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .slidev-nav-dock:hover .slidev-nav-slider,
