@@ -100,6 +100,7 @@ function toggle() {
     </template>
     <!-- Outside the nav, which moves and fades; a fixed popover above its centre. -->
     <Teleport to="body">
+      <Transition name="syv-editor-message">
       <div
         v-if="message && !editorLocked"
         class="syv-editor-message bg-main border border-main rounded-md shadow-xl"
@@ -111,11 +112,30 @@ function toggle() {
         <span>{{ message }}</span>
         <button v-if="editorUi.failure" class="syv-editor-message-action border border-main rounded" @click="editorUi.discard()">Kassér</button>
       </div>
+      </Transition>
     </Teleport>
   </template>
 </template>
 
 <style>
+/* The nav takes the deck's preset: its surface sits just off the slide background,
+   with the preset's ink, rules and accent, and switches live with night/paper.
+   (When Slidev docks the nav beside the side editor, it keeps Slidev's own look.) */
+:root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar,
+:root[data-preset] .syv-editor-message {
+  --nav-surface: color-mix(in srgb, var(--bg) 94%, var(--fg));
+  background: var(--nav-surface);
+  color: var(--fg);
+  border-color: var(--rule);
+  box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--fg) 30%, transparent);
+}
+:root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar .slidev-icon-btn:hover,
+:root[data-preset] .syv-editor-message-action:hover {
+  background: var(--surface-strong);
+}
+:root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar .slidev-icon-btn:focus-visible {
+  outline-color: var(--accent);
+}
 .syv-editor-save {
   display: flex;
   align-items: center;
@@ -125,15 +145,17 @@ function toggle() {
   opacity: 0.75;
   white-space: nowrap;
 }
+.syv-editor-save[data-state='saved'] > div {
+  color: var(--accent, currentColor);
+}
 .syv-editor-save[data-state='failed'] {
-  color: #dc2626;
+  color: var(--danger, #dc2626);
   opacity: 1;
 }
 .syv-editor-message {
   position: fixed;
   left: 50%;
   bottom: 4.25rem;
-  transform: translateX(-50%);
   z-index: 2147483647;
   display: flex;
   align-items: center;
@@ -141,21 +163,34 @@ function toggle() {
   max-width: min(560px, calc(100vw - 2rem));
   padding: 0.6rem 0.8rem;
   font: 14px/1.4 system-ui, sans-serif;
+  transform: translateX(-50%);
 }
 .syv-editor-message-icon {
   flex: none;
   opacity: 0.7;
 }
 .syv-editor-message[data-tone='error'] .syv-editor-message-icon {
-  color: #dc2626;
+  color: var(--danger, #dc2626);
   opacity: 1;
 }
 .syv-editor-message-action {
   flex: none;
   padding: 0.2rem 0.7rem;
+  border-color: var(--rule, currentColor);
   cursor: pointer;
 }
-.syv-editor-message-action:hover {
-  background: rgb(156 163 175 / 0.15);
+/* Messages slide up with the nav they belong to. */
+.syv-editor-message-enter-active,
+.syv-editor-message-leave-active {
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s;
+}
+.syv-editor-message-enter-from,
+.syv-editor-message-leave-to {
+  opacity: 0;
+  transform: translate(-50%, 0.75rem);
+}
+@media (prefers-reduced-motion: reduce) {
+  .syv-editor-message-enter-active,
+  .syv-editor-message-leave-active { transition: none; }
 }
 </style>

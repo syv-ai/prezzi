@@ -19,6 +19,9 @@
   --accent: #0d9488;      /* teal-600 */
   --accent-soft: rgba(13, 148, 136, 0.15);
 
+  /* Errors in editor chrome (a save that failed); never used on slides. */
+  --danger: #f87171;      /* red-400 */
+
   /* Typography families */
   --font-display: 'Raleway', system-ui, sans-serif;
   --font-body:    'Raleway', system-ui, sans-serif;
@@ -46,6 +49,8 @@
   /* Accent */
   --accent: #b95433;      /* terracotta */
   --accent-soft: rgba(185, 84, 51, 0.12);
+
+  --danger: #b42318;
 
   /* Typography families */
   --font-display: 'Fraunces', 'Times New Roman', serif;
