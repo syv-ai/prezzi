@@ -43,7 +43,7 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /name: 'n'[\s\S]*name: 'w'[\s\S]*\['nw','ne','se','sw'\]/)
   assert.match(editorSource, /rotatedHandlePoint\(center, width, height, angle, handle\)/)
   assert.match(editorSource, /moveBorder && selected\.value && !event\.altKey && !rotateModifier/)
-  assert.match(editorSource, /\['markdown', 'unsupported'\]\.includes\(draft\.sourceKind \?\? ''\)/)
+  assert.match(editorSource, /refused\(draft\)/)
   assert.match(editorSource, /pointer-events:\$\{active \? 'auto' : 'none'\}/)
   assert.match(editorSource, /z-index:2147483645/)
   assert.match(editorSource, /data-visual-text-drag/)

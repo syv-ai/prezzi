@@ -24,6 +24,16 @@
   outline-offset: 2px;
 }
 
+/* Text the editor cannot save (component or Markdown text) is outlined dashed and
+   muted, never in the accent colour that means "click and type". */
+.slidev-layout [data-visual-hovered="locked"]:not([data-visual-selected="true"]) {
+  outline: 1px dashed color-mix(in srgb, var(--fg) 35%, transparent);
+  outline-offset: 2px;
+}
+.slidev-layout [data-visual-selected="true"][data-visual-readonly] {
+  outline: 2px dashed color-mix(in srgb, var(--fg) 45%, transparent);
+}
+
 /* Theme-wide background + text color for every Slidev layout.
    Values come from semantic tokens (see tokens.css).
    Specific layouts can override via .slidev-layout.<name>. */
