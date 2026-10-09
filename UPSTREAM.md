@@ -21,3 +21,4 @@ Local edits on top of pristine upstream (keep this list current):
 - packages/client/internals/SideEditor.vue — schema-driven widget form (@syv/slidev-blocks BlockForm) for block slides, with a widgets/code toggle and a frontmatter-patch save
 - packages/slidev/node/vite/loaders.ts — flag frontmatter-patch saves for HMR (hmrSlidesIndexes) so the canvas $frontmatter repaints live; without it a frontmatter-only patch leaves the slide's virtual module stale
 - packages/slidev/node/virtual/configs.ts — reactive/HMR config virtual module
+- packages/slidev/node/vite/importGuard.ts — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow

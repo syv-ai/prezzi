@@ -775,6 +775,19 @@ importers:
         specifier: workspace:*
         version: link:../../packages/slidev
 
+  presentations/08-10-2026-northwind-agentic-coding-workshop:
+    dependencies:
+      '@syv/slidev-blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
+      slidev-theme-syv:
+        specifier: workspace:*
+        version: link:../../packages/theme-syv
+    devDependencies:
+      '@slidev/cli':
+        specifier: workspace:*
+        version: link:../../packages/slidev
+
   presentations/16-09-2026-fleet-fotovalidering-kickoff:
     dependencies:
       '@syv/slidev-blocks':
