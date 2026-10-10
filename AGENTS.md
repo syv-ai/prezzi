@@ -34,6 +34,17 @@ and organizes each deck as a workspace.
 - There are no tests, lint, or typecheck commands. Decks are visual artifacts;
   verification is by running the dev server and inspecting the rendered slides.
 
+## Holi plugin
+
+This repository is also a Holi community plugin: `holi-plugin.json` tells Holi to
+open any `slides.md` in a vault as the live deck. Holi runs `scripts/holi-setup.sh`
+once (install, then `engine:build`) and `bin/holi-serve.mjs <file> --port <port>`
+per opened deck. That wrapper runs the vendored CLI through
+`node_modules/@slidev/cli`, which puts the engine in global mode, so a deck outside
+`presentations/` resolves `theme: syv` and `@syv/slidev-blocks` from this checkout.
+Bump `version` in `holi-plugin.json` and tag `v<version>` to release; Holi installs
+tags, not branches.
+
 ## Visual slide verification
 
 When browser interaction is unavailable, render each slide to PNG with the already
