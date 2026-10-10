@@ -1,0 +1,10 @@
+{
+  "id": "prezzi",
+  "name": "Prezzi",
+  "version": "0.1.0",
+  "description": "Syv.ai slide decks: a slides.md in the vault opens as the live deck, with the visual editor.",
+  "opens": ["slides.md"],
+  "setup": ["sh", "scripts/holi-setup.sh"],
+  "serve": ["node", "bin/holi-serve.mjs", "{file}", "--port", "{port}"],
+  "ignore": ["slides-export.pdf", "slides-export/", ".slidev/", "dist/", "node_modules/"]
+}
