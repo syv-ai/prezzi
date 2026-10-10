@@ -36,14 +36,19 @@ and organizes each deck as a workspace.
 
 ## Holi plugin
 
-This repository is also a Holi community plugin: `holi-plugin.json` tells Holi to
-open any `slides.md` in a vault as the live deck. Holi runs `scripts/holi-setup.sh`
-once (install, then `engine:build`) and `bin/holi-serve.mjs <file> --port <port>`
-per opened deck. That wrapper runs the vendored CLI through
-`node_modules/@slidev/cli`, which puts the engine in global mode, so a deck outside
-`presentations/` resolves `theme: syv` and `@syv/slidev-blocks` from this checkout.
-Bump `version` in `holi-plugin.json` and tag `v<version>` to release; Holi installs
-tags, not branches.
+This repository is also a Holi community plugin (`holi-plugin.json`, found on GitHub by the
+`holi-plugin` topic). In a vault, a folder named `<name>.deck` holding a `slides.md` is one
+document that opens as the live deck. Holi runs `scripts/holi-setup.sh` once (install, then
+`engine:build`) and `bin/holi-serve.mjs <slides.md> --port <port>` per opened deck.
+`bin/holi-slidev.mjs` runs the vendored CLI through `node_modules/@slidev/cli`, which puts the
+engine in global mode, so a deck outside `presentations/` resolves `theme: syv` and
+`@syv/slidev-blocks` from this checkout; it takes Slidev's own arguments (`export`, `build`).
+
+The plugin ships two skills to a vault's agent: `holi/skills/prezzi` (decks in a vault, the
+Syv conventions, rendering slides to check them, and filing issues here), whose `references`
+links to `.agents/skills/syv-presentations/references`, and `.agents/skills/slidev`. Keep the
+vault skill in step with `syv-presentations` when conventions change. Bump `version` in
+`holi-plugin.json` and tag `v<version>` to release; Holi installs tags, not branches.
 
 ## Visual slide verification
 

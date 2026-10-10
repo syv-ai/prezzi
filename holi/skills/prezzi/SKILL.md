@@ -1,0 +1,136 @@
+---
+name: prezzi
+description: >
+  Use for any work on Syv.ai slide decks in this vault: a folder ending in .deck holding a
+  slides.md, opened by the Prezzi plugin as a live deck. Covers creating a deck, writing
+  slides in the Syv theme's HTML form, checking how slides render, and reporting problems
+  with Prezzi itself to its repository (syv-ai/prezzi).
+---
+
+# Prezzi decks in a Holi vault
+
+A deck is a folder named `<name>.deck` with a `slides.md` in it, plus whatever the deck uses
+(`public/` for images, `components/` for Vue components, `style.css`, `layouts/`, `setup/`). Holi
+shows the folder as one document and opens it as the live deck, served by the Prezzi plugin with
+the Syv theme, the blocks addon and the visual editor. Edits made in the visual editor are
+written to `slides.md` and sync like any other file, so read the file again before changing it.
+
+Prezzi is [syv-ai/prezzi](https://github.com/syv-ai/prezzi). It vendors the Slidev engine and
+holds the Syv theme (`packages/theme-syv`) and the blocks (`packages/blocks`). The version this
+vault runs is pinned in `.holi/plugins/prezzi/manifest.json` (`version` and `commit`). For general
+Slidev syntax, read the `slidev` skill; this one is about the Syv conventions and the vault.
+
+## Where decks live
+
+Keep decks under `prezzis/`, named `DD-MM-YYYY-<short-kebab>.deck` (the date of the talk), such as
+`prezzis/12-06-2026-c25-summit.deck/`. Ask for the date and a short name when they are not clear;
+do not invent them.
+
+## Creating a deck
+
+1. Make the folder `prezzis/<slug>.deck/` and copy `template.md` (beside this skill) to
+   `slides.md` in it.
+2. Replace the placeholders: `TITLE`, `SUBTITLE`, `PRESET` and `COLOR_SCHEMA`. The preset is
+   `paper` (cream, Fraunces, editorial) or `night` (dark charcoal, Raleway, teal accent); the colour
+   schema follows it: `light` for paper, `dark` for night. Ask which preset if the person has not
+   said.
+3. Tell the person it is ready: clicking the deck in the file tree opens it.
+
+There is no install step: the theme and blocks come from the Prezzi plugin, not from the deck.
+Do not add a `package.json` or `node_modules` to a deck.
+
+## Writing slides
+
+**Write slides as inline HTML on the `default` layout.** That is the only form the visual editor
+can edit, and decks are edited in the browser during review. The theme's `frame-shell` is the
+slide skeleton (a title zone, then a centred content pane above the footer):
+
+```html
+<div class="frame-shell">
+  <div class="frame-title">
+    <h1 class="frame-title-text">Title</h1>
+    <div class="frame-subtitle">Optional subtitle</div>
+  </div>
+  <div class="frame-content">
+    <div class="body-prose">Content.</div>
+  </div>
+</div>
+```
+
+- **Blocks** are the ready compositions (agenda, cover, section, stat, question, exercise,
+  pull-quote, case-card, compare, numbered-steps, image-full-bleed, quadrant-2x2,
+  customer-logos, miro-board). `references/blocks/html-form.md` has a copy-ready HTML snippet
+  for each; `references/blocks/README.md` and each family's `index.md` say what each is for and
+  its text limits. Copy the snippet and replace the text. Do not set `layout: <block>` on new
+  slides: that frontmatter form is legacy and cannot be edited in the browser.
+- **The cover is the headmatter**, not a slide of its own: `layout: cover` (or `cover-classic`,
+  `cover-centered`) with `title` and `subtitle` in the first frontmatter block. A separate cover
+  slide leaves a blank first page.
+- **One HTML block per slide, with no blank lines inside it.** A blank line ends markdown's HTML
+  mode and the rest of the slide renders as raw text.
+- **No `<script>` in a slide**: it is ignored. Anything interactive or stateful is a Vue
+  component in the deck's `components/<Name>.vue`, used as `<Name />`; Slidev picks it up by name.
+- **Brand assets come from the theme**: `<SyvLogo />`, `<SyvCustomerLogo name="logo-NN" />`.
+  The deck's own images go in its `public/` and are referenced as `/file.png`.
+- **Colours and fonts are tokens** (`var(--accent)`, `var(--fg)`, `var(--font-display)`), never
+  literals, so a slide renders in both presets.
+- **Layouts the theme has**: `default`, `cover`, `end`, `two-cols`, `section`, plus the blocks.
+  Anything else falls back to Slidev's default theme with a light background that clashes.
+
+## Voice
+
+Danish first for Danish audiences. Short sentences, concrete numbers: lead with the figure and
+explain it in one tight sentence. No marketing adjectives. Let slides breathe. Speaker notes
+(`<!-- ... -->` at the end of a slide) are direction, not a script. Use soft hyphens
+(`markeds&shy;størrelse`) in long Danish compounds that would overflow a column. These are
+defaults; follow the person when they ask for something else.
+
+## Checking how slides look
+
+A successful edit is not evidence that a slide looks right. Render it and look:
+
+```sh
+PREZZI="$(holi community path prezzi)"
+OUT="$(mktemp -d)"
+node "$PREZZI/bin/holi-slidev.mjs" export prezzis/<slug>.deck/slides.md \
+  --format png --output "$OUT" --range 3-5
+```
+
+This writes `1.png`, `2.png`, ... (2560x1440) for the slides in the range into `$OUT`, outside the
+vault. Open them to check layout, overflow and alignment. "slide failed to load" lines for slides
+outside the range are noise. Never write exports, `dist/` or PNGs inside the deck folder.
+
+For a quick compile check of every slide (Vue parse errors, missing components):
+
+```sh
+node "$PREZZI/bin/holi-slidev.mjs" build prezzis/<slug>.deck/slides.md --out "$(mktemp -d)"
+```
+
+`holi community path prezzi` fails when Prezzi is not installed, allowed and set up on this
+machine; say so and point the person to Settings, Plugins, Community plugins.
+
+## When Prezzi itself is wrong
+
+Some problems are not the deck's: a block that renders wrong in one preset, a layout or token the
+theme lacks, the visual editor mangling `slides.md`, the engine failing on valid markdown. Those
+belong to Prezzi, at **syv-ai/prezzi**. Problems with how Holi hosts it (the deck's tab, its
+server not starting, installing or updating the plugin) belong to Holi, at **syv-ai/holi**.
+
+When you find one:
+
+1. Work around it in the deck where you can, and say that you did.
+2. Tell the person what is wrong and that it is Prezzi's (or Holi's), and offer to file an issue.
+   Only file it when they say yes.
+3. File it with the GitHub CLI:
+
+   ```sh
+   gh issue create -R syv-ai/prezzi --title "<what is wrong, in a line>" --body-file <file>
+   ```
+
+   The body says what happened and what was expected, the smallest slide markup that shows it,
+   the preset, and the Prezzi `version` and `commit` from `.holi/plugins/prezzi/manifest.json`.
+   Attach nothing from the deck the person has not agreed to share.
+
+Recurring patterns are Prezzi's too: when the same styling or markup appears on several slides,
+or a new layout is being faked with nested divs, say so and offer to file it as a candidate
+block or theme addition rather than copying it again.
