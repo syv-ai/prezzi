@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { Plugin } from 'vite'
 import type { ResolvedSlidevOptions } from '@slidev/types'
 import { VisualSyncError } from './visual-sync'
@@ -6,7 +7,34 @@ import { deckRevision, inspectDeckStructure, loadDeck, syncDeckStructureChange, 
 
 const MAX_BODY = 256 * 1024
 
-export default function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
+/**
+ * A deck outside this workspace (a Holi vault's `<name>.deck`) has no
+ * node_modules of its own, so a deck file that imports a package by name
+ * (`slidev-theme-syv/components/SlideFrame.vue` in a deck-local layout) finds
+ * nothing from where it is. Such an import falls back to resolving from the
+ * theme's own package, as it would inside a deck in presentations/. An import
+ * the deck can resolve itself is untouched.
+ */
+function deckImportsFromTheme(options: ResolvedSlidevOptions): Plugin {
+  const anchor = join(options.themeRoots[0] ?? options.cliRoot, 'package.json')
+  const bare = (id: string) => !id.startsWith('.') && !id.startsWith('/') && !id.startsWith('\0') && !id.includes(':')
+  return {
+    name: 'syv-deck-imports-from-theme',
+    enforce: 'pre',
+    async resolveId(source, importer, opts) {
+      if (importer === undefined || !bare(source) || importer === anchor) return null
+      const own = await this.resolve(source, importer, { ...opts, skipSelf: true })
+      if (own !== null) return own
+      return this.resolve(source, anchor, { ...opts, skipSelf: true })
+    },
+  }
+}
+
+export default function syvVitePlugins(options: ResolvedSlidevOptions): Plugin[] {
+  return [deckImportsFromTheme(options), ...[visualEditSync(options)].flat()]
+}
+
+function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
   if (options.mode !== 'dev') return []
   // The deck entry. Slides it imports with `src:` are edited in their own files.
   let slidesPath = ''
