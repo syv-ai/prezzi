@@ -9,6 +9,8 @@ import type { ObjectDirective } from 'vue'
  * over it from `data-countup-now` (see primitives.css), so the layout never shifts.
  * Slidev keeps visited slides mounted behind `v-show`, so "shown" is observed as the
  * element becoming visible, which also restarts the count on every return to the slide.
+ * Behind `v-click` the element is only faded out (opacity), which still counts as
+ * visible, so the count also waits until no `v-click` hides it.
  */
 export interface CountUpOptions { duration?: number; delay?: number }
 
@@ -28,7 +30,7 @@ export function parseCount(text: string) {
 /** Ease in and out, so the count builds steadily instead of jumping. */
 export const easeInOut = (k: number) => 0.5 - 0.5 * Math.cos(Math.PI * k)
 
-type State = { observer: IntersectionObserver; frame: number; visible: boolean; options: CountUpOptions }
+type State = { observers: { disconnect: () => void }[]; frame: number; onScreen: boolean; shown: boolean; options: CountUpOptions }
 const states = new WeakMap<HTMLElement, State>()
 
 // Print and export render every slide at once and must show the final value.
@@ -61,17 +63,28 @@ function start(el: HTMLElement, state: State) {
   state.frame = requestAnimationFrame(tick)
 }
 
+const revealed = (el: HTMLElement) => !el.closest('.slidev-vclick-hidden')
+
+function update(el: HTMLElement, state: State) {
+  const shown = state.onScreen && revealed(el)
+  if (shown && !state.shown) start(el, state)
+  if (!shown) stop(el, state)
+  state.shown = shown
+}
+
 export const countUp: ObjectDirective<HTMLElement, CountUpOptions | undefined> = {
   mounted(el, binding) {
     if (isStatic()) return
-    const state: State = { frame: 0, visible: false, options: binding.value ?? {}, observer: undefined! }
-    state.observer = new IntersectionObserver((entries) => {
-      const visible = entries.some(entry => entry.isIntersecting)
-      if (visible && !state.visible) start(el, state)
-      if (!visible) stop(el, state)
-      state.visible = visible
+    const state: State = { frame: 0, onScreen: false, shown: false, options: binding.value ?? {}, observers: [] }
+    const onScreen = new IntersectionObserver((entries) => {
+      state.onScreen = entries.some(entry => entry.isIntersecting)
+      update(el, state)
     })
-    state.observer.observe(el)
+    onScreen.observe(el)
+    // `v-click` reveals by toggling a class on the element or one of its ancestors.
+    const clicks = new MutationObserver(() => update(el, state))
+    clicks.observe(el.closest('.slidev-page') ?? document.body, { attributes: true, attributeFilter: ['class'], subtree: true })
+    state.observers = [onScreen, clicks]
     states.set(el, state)
   },
   updated(el, binding) {
@@ -81,7 +94,7 @@ export const countUp: ObjectDirective<HTMLElement, CountUpOptions | undefined> =
   unmounted(el) {
     const state = states.get(el)
     if (!state) return
-    state.observer.disconnect()
+    state.observers.forEach(observer => observer.disconnect())
     stop(el, state)
     states.delete(el)
   },
