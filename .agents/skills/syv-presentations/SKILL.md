@@ -142,44 +142,44 @@ Blocks reference semantic tokens (`--bg`, `--fg`, `--accent`, `--font-display`),
 same layout renders correctly under either preset. Don't override the tokens inline —
 adjust the theme if the colors are wrong globally.
 
-## Interactive surfaces (clickable mockups, animated diagrams)
+## Text, behaviour and components
 
-When the user asks for "an interactive mockup", "a clickable diagram", "animated", or
-anything where the slide needs to respond to state, **always extract it into a
-deck-local Vue component**. Don't try to inline `<script>` in the slide markdown — see
-the pitfall below for why it fails.
+**Every word on a slide lives in `slides.md`, as a plain-text HTML element.** The visual
+editor can only save text it finds there. Text that a `.vue` file renders (a template
+string, a `v-for` over a script array, a prop) is shown as locked in the editor, with a
+note naming the file. Choose the lightest tool that keeps the text in `slides.md`:
 
-Pattern:
+1. **HTML and CSS: the default.** Lists, grids, file trees, timelines and diagrams built
+   from boxes are repeated HTML, styled by theme classes. Repeat the markup; don't loop
+   over an array. Reveals are `v-click` / `v-clicks` on the HTML itself.
+2. **Theme directives for behaviour.** Behaviour attaches to an existing element, which
+   keeps its text: `<div class="stat" v-countup>6.214</div>` counts the number up each
+   time the slide is shown (`v-countup="{ duration: 3200, delay: 400 }"` to tune it).
+   Directives live in `packages/theme-syv/directives/` and are registered in
+   `setup/main.ts`. A directive never rewrites the element's text: it paints over it
+   (see `countup.ts`), so the editor always reads and saves what `slides.md` says. Add a
+   new directive there rather than a deck component when the need is behaviour.
+3. **Components only for graphics computed from data** (charts, geometry, a stair whose
+   steps come from a `:focus` prop) and for real interactive mockups with state. A
+   component takes its words as slot content written in `slides.md`, which the editor
+   can save, and only numbers and settings as props:
 
-1. Create `presentations/<deck>/components/<Name>.vue`. Slidev auto-imports any `.vue`
-   file in this folder; reference it as `<Name />` in the slide markdown. No import
-   needed.
-2. Use `<script setup lang="ts">` + Vue's reactive primitives (`ref`, `computed`) for
-   state.
-3. Drive UI with `v-for`, `v-if`, `@click`, `:class`, `:style` — never
-   `document.querySelector` / `addEventListener`. Vue's reactivity is what makes the
-   component re-render cleanly when state changes.
-4. Per-component animations live in a scoped `<style>` block inside the same `.vue`
-   file. CSS keyframes + transitions over JavaScript animation libraries.
-5. SVG renders inline alongside HTML in the same template. Use Vue's binding for
-   everything (`:x`, `:fill`, `:stroke-dasharray`). For interactivity attach `@click` to
-   a `<g>` wrapping the shape.
+   ```html
+   <MaturityStairs :focus="3"><p class="stair-label">Fra 2 til 3</p></MaturityStairs>
+   ```
 
-Live examples in `archive/19-06-2026-acme-scan/components/`:
+   Never put slide text in a component's template, script or string props.
 
-- `PlatformDiagram.vue` — clickable SVG architecture diagram. State machine: `{ kind:
-  'source' | 'module' | 'fallback', id }`. Clicking lights related nodes and edges, dims
-  the rest.
-- `ProjectThreads.vue` — animated SVG with idle pulse on dashed threads, per-thread
-  popover via `<foreignObject>`, scoped `@keyframes` for breathing effect.
-- `OutlookMockup.vue` — inbox + AI panel. Click a mail in the inbox → reactive panel
-  rewrite. Uses `v-html` for the email body so each mail can carry its own HTML.
-- `AssistantChat.vue` — chat thread with `ref<Turn[]>`, append + `nextTick` + smooth
-  scroll.
+Text inside SVG (`<text>`) is not editable in the editor either; place labels as HTML
+over the graphic when they need to change during review.
 
-If the user wants animations *without* interactivity (e.g. a diagram that just builds in
-over clicks), Slidev's `v-click` / `v-clicks` from the markdown side is fine — that's
-purely visual and doesn't need a component.
+Slides are Vue templates, so an inline `<script>` in `slides.md` is ignored (see the
+pitfall below). When state really is needed, use a deck-local component in
+`presentations/<deck>/components/<Name>.vue` (auto-imported as `<Name />`), with
+`<script setup lang="ts">`, `ref`/`computed`, and template bindings rather than
+`document.querySelector`. Examples of stateful mockups: `PlatformDiagram.vue` and
+`OutlookMockup.vue` in `archive/19-06-2026-acme-scan/components/`. The older Northwind
+deck keeps its slide text inside components; treat it as delivered, not as a pattern.
 
 ## Verifying a deck
 
@@ -318,14 +318,15 @@ to look that up?") rather than silently going off and reading the web.
   template, so a `<script>` block in the markdown triggers a warning about ignored
   side-effect tags and silently does nothing. Symptoms: handlers never fire; sometimes
   the parser even errors with `Element is missing end tag` because the JS string
-  contents (e.g. `'<rect…/>'`) confuse the Vue compiler. **Fix:** extract the
-  interactive bit into a deck-local Vue component (see "Interactive surfaces" above).
+  contents (e.g. `'<rect…/>'`) confuse the Vue compiler. **Fix:** use a theme directive
+  for behaviour, or a component for real state (see "Text, behaviour and components").
 - **Blank lines inside deeply-nested HTML break markdown rendering.** markdown-it exits
   HTML-block mode at the first blank line and tries to parse subsequent content as
   Markdown. Symptom: a chunk of your HTML appears as raw text on the slide. Most
   commonly hits cards-in-a-grid mockups where you've left blank lines between the outer
-  container and inner cards for readability. **Fix:** lift the chunk into a Vue
-  component (cleanest) or remove every blank line inside the HTML block.
+  container and inner cards for readability. **Fix:** remove every blank line
+  inside the HTML block. Don't move the chunk into a component: its text would no
+  longer be editable.
 - **SVG `<text>` inherits the slide's font.** Decks using Fraunces with
   `font-variation-settings: "opsz" 96, "WONK" 1` (anything with a `WONK` or large `opsz`
   axis) will render SVG labels visually much larger than the `font-size` attribute

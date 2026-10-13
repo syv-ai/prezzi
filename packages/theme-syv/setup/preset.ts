@@ -1,4 +1,5 @@
 import { configs } from '@slidev/client/env.ts'
+import { themeColorSchema } from '@slidev/client/logic/dark.ts'
 
 export type Preset = 'paper' | 'night'
 
@@ -31,6 +32,9 @@ export function clearStoredPreset(): void {
 
 export function applyPreset(preset: Preset): void {
   document.documentElement.setAttribute('data-preset', preset)
+  // Slidev's own chrome (overview, dialogs, drawing toolbar, menus) follows its
+  // dark mode, so the preset drives that too.
+  themeColorSchema.value = preset === 'night' ? 'dark' : 'light'
 }
 
 /** The nav toggle's choice: applied now and remembered across reloads in this browser. */

@@ -19,8 +19,11 @@ Copy a snippet, replace the text, keep the structure.
 - Text that should be editable sits alone in its element: `<div class="row-title">Problemet</div>`,
   not mixed with child tags.
 - Speaker notes stay as an HTML comment after the shell, separated by a blank line.
-- Components (`<SemanticMap />`, `<img>`) are fine inside the shell; they are
-  movable but not text-editable.
+- Components (`<SemanticMap />`) and `<img>` are fine inside the shell; they are
+  movable. Text a component renders itself is locked in the editor; text passed
+  to it as slot content written here is editable.
+- Count-up numbers are plain elements with `v-countup`:
+  `<div class="stat-grid-num" v-countup>6.214</div>`.
 
 ## The skeleton
 

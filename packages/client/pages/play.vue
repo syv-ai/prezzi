@@ -14,7 +14,7 @@ import SlideContainer from '../internals/SlideContainer.vue'
 import SlidesShow from '../internals/SlidesShow.vue'
 import { onContextMenu } from '../logic/contextMenu'
 import { registerShortcuts } from '../logic/shortcuts'
-import { editorHeight, editorWidth, isEditorVertical, isScreenVertical, showEditor, viewerCssFilter, viewerCssFilterDefaults } from '../state'
+import { editorHeight, editorWidth, isEditorVertical, isScreenVertical, navPinned, showEditor, viewerCssFilter, viewerCssFilterDefaults } from '../state'
 
 const { next, prev, isPrintMode, isPlaying, isEmbedded } = useNav()
 const { isDrawing } = useDrawings()
@@ -101,15 +101,17 @@ const contentStyle = computed(() => {
         <LaserPointer />
       </template>
       <template #controls>
+        <!-- The nav slides up from the bottom edge on hover, focus or when pinned. -->
         <div
           v-if="!isPrintMode"
-          class="absolute bottom-0 left-0 transition duration-300 opacity-0 hover:opacity-100 focus-within:opacity-100 focus-visible:opacity-100"
+          class="slidev-nav-dock absolute bottom-0 left-0 right-0 flex justify-center pointer-events-none"
           :class="[
-            persistNav ? '!opacity-100 right-0' : 'opacity-0 p-2',
-            isDrawing ? 'pointer-events-none' : '',
+            persistNav ? 'is-persistent' : 'px-2 pt-2 pb-4',
+            navPinned ? 'is-pinned' : '',
           ]"
         >
-          <NavControls :persist="persistNav" />
+          <div v-if="!persistNav" class="slidev-nav-hover-zone" :class="isDrawing ? '' : 'pointer-events-auto'" />
+          <NavControls class="slidev-nav-slider" :class="isDrawing ? '' : 'pointer-events-auto'" :persist="persistNav" />
         </div>
       </template>
     </SlideContainer>
@@ -118,3 +120,28 @@ const contentStyle = computed(() => {
   <Controls v-if="!isPrintMode" />
   <div id="twoslash-container" />
 </template>
+
+<style>
+.slidev-nav-slider {
+  transform: translateY(calc(100% + 2rem));
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.slidev-nav-dock:hover .slidev-nav-slider,
+.slidev-nav-dock:focus-within .slidev-nav-slider,
+.slidev-nav-dock.is-pinned .slidev-nav-slider,
+.slidev-nav-dock.is-persistent .slidev-nav-slider {
+  transform: none;
+}
+/* A strip along the bottom edge that calls the hidden nav up. */
+.slidev-nav-hover-zone {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(60rem, 100%);
+  height: 1.5rem;
+  transform: translateX(-50%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .slidev-nav-slider { transition: none; }
+}
+</style>

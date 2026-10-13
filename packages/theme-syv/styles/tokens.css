@@ -19,6 +19,9 @@
   --accent: #0d9488;      /* teal-600 */
   --accent-soft: rgba(13, 148, 136, 0.15);
 
+  /* Errors in editor chrome (a save that failed); never used on slides. */
+  --danger: #f87171;      /* red-400 */
+
   /* Typography families */
   --font-display: 'Raleway', system-ui, sans-serif;
   --font-body:    'Raleway', system-ui, sans-serif;
@@ -47,6 +50,8 @@
   --accent: #b95433;      /* terracotta */
   --accent-soft: rgba(185, 84, 51, 0.12);
 
+  --danger: #b42318;
+
   /* Typography families */
   --font-display: 'Fraunces', 'Times New Roman', serif;
   --font-body:    'Fraunces', 'Times New Roman', serif;
@@ -57,6 +62,19 @@
 
   /* No filter — the cream background already matches Miro's default white */
   --embed-filter: none;
+}
+
+/* App chrome (Slidev's nav, menus, dialogs, overview, drawing toolbar and the
+   visual editor's messages): a surface just off the slide background, in the
+   preset's ink, so the tools match the deck in both presets. */
+:root {
+  --chrome-surface: color-mix(in srgb, var(--bg) 94%, var(--fg));
+  --chrome-fg: var(--fg);
+  --chrome-border: var(--rule);
+}
+/* Slidev's highlight colour (sliders, selected slide in the overview, focus) is the accent. */
+:root[data-preset] {
+  --slidev-theme-primary: var(--accent);
 }
 
 /* Backward-compat aliases for decks delivered before the preset rebuild.

@@ -173,6 +173,30 @@ is not editable.
 **Deck-specific assets** go in `presentations/<slug>/public/` and are referenced as
 `/file.png`. Do not put brand assets there.
 
+## Slide text and the visual editor
+
+Every word on a slide lives in `slides.md` as a plain-text HTML element, because that
+is the only text the visual editor can save. The editor checks where text comes from
+before it allows typing: text rendered by a `.vue` file, written as Markdown, or not
+found in `slides.md` is outlined as locked and a note says where it lives. Keep it that
+way: never make text look editable unless an edit to it will be saved.
+
+- Content and layout are HTML and CSS. Repeat markup instead of looping over arrays.
+- Behaviour is a theme directive on that HTML (`packages/theme-syv/directives/`,
+  registered in `setup/main.ts`), such as `v-countup`. A directive must not rewrite its
+  element's text; paint over it instead, as `countup.ts` does.
+- Components are for graphics computed from data and for stateful mockups. They take
+  text as slot content written in `slides.md` (which the editor saves), never as props or
+  script data.
+
+The `syv-presentations` skill has the full rule with examples.
+
+The editor has one UI surface: Slidev's nav bar. Its controls (lock, save state, undo,
+redo) and its messages render from the theme's `custom-nav-controls.vue`, reading the
+shared `editorUi` store in `setup/visual-editor-ui.ts`. Add new editor UI there; do not
+add floating panels or buttons of the editor's own. The canvas keeps only what belongs
+to the selection: outlines and handles.
+
 ## Adding a layout to the theme
 
 Layouts live in `packages/theme-syv/layouts/` (block layouts in

@@ -1,10 +1,12 @@
 import { lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
-import { createApp, defineComponent, h, onBeforeUnmount, ref } from 'vue'
+import { createApp, defineComponent, h, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import type { Position } from './visual-position'
 import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
 import type { VisualChange } from './visual-sync'
+import { classifyOwner, lockedMessage, renderOwnerFile } from './visual-source'
+import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 
 declare const __DEV__: boolean
@@ -14,7 +16,10 @@ interface Draft {
   slideNumber: number
   target: Target
   textBefore: string
+  /** True only once the text is confirmed to be a plain-text element in slides.md, so typing is never lost. */
   textEditable: boolean
+  /** The element looks like plain text; editing waits for the source check. */
+  textCandidate: boolean
   textBox?: boolean
   widthBefore: number
   width: number
@@ -35,8 +40,6 @@ interface Draft {
   sourcePath?: number[]
 }
 
-const buttonStyle = 'border:0;border-radius:6px;background:#18243a;color:white;padding:9px 12px;margin:3px;cursor:pointer'
-const inactiveButtonStyle = `${buttonStyle};opacity:.4;cursor:not-allowed`
 const rotationCursor = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M25 11a10 10 0 1 0 1 9' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M21 5l6 6-8 1' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, crosshair`
 
 const enableTextEditing = (node: HTMLElement) => {
@@ -44,14 +47,21 @@ const enableTextEditing = (node: HTMLElement) => {
   node.spellcheck = false
 }
 
+/** The part of Slidev's router the editor needs: a hook after each navigation. */
+type SlideRouter = { afterEach: (hook: (to: { path: string }, from: { path: string }) => void) => () => void }
+
 const VisualEditor = defineComponent({
-  setup() {
+  props: { router: { type: Object as () => SlideRouter | undefined, default: undefined } },
+  setup(props) {
     const status = ref('Vælg et element på sliden for at redigere eller flytte det.')
     const locked = ref(document.documentElement.dataset.visualEditorLocked === 'true')
     const dirty = ref(0)
     const syncing = ref(false)
     const failed = ref(false)
     const selected = ref<HTMLElement | null>(null)
+    // Why the selected text cannot be edited; shown instead of pretending it can.
+    const notice = ref('')
+    let lastPointer: Position | undefined
     let hovered: HTMLElement | null = null
     const clearHover = () => {
       hovered?.removeAttribute('data-visual-hovered')
@@ -354,11 +364,41 @@ const VisualEditor = defineComponent({
       if (hovered === node) return
       clearHover()
       hovered = node
-      hovered?.setAttribute('data-visual-hovered', 'true')
+      // Component text is marked as locked before it is clicked, so it never looks editable.
+      const componentText = node && identify(node)?.kind === 'html' && classifyOwner(renderOwnerFile(node)).kind === 'component'
+      hovered?.setAttribute('data-visual-hovered', componentText ? 'locked' : 'true')
     }
+    watch(selected, (_, before) => {
+      before?.removeAttribute('data-visual-readonly')
+      if (!selected.value) notice.value = ''
+    })
     const scheduleSync = (delay = 650) => {
       if (debounce !== undefined) clearTimeout(debounce)
       debounce = window.setTimeout(() => { debounce = undefined; void sync() }, delay)
+    }
+    const refused = (draft: Draft) => draft.target.kind === 'html' && ['markdown', 'unsupported', 'component'].includes(draft.sourceKind ?? '')
+    // Text the editor cannot save is never made editable: it is outlined as locked
+    // and the notice says where the text lives instead.
+    const lockAsReadOnly = (draft: Draft, message: string) => {
+      draft.textEditable = false
+      draft.textCandidate = false
+      draft.textBox = false
+      draft.node.removeAttribute('contenteditable')
+      draft.node.removeAttribute('data-visual-rotate-mode')
+      draft.node.setAttribute('data-visual-readonly', '')
+      if (selected.value === draft.node) {
+        unlockShortcuts?.(); unlockShortcuts = undefined
+        notice.value = message
+      }
+    }
+    const startTextEditing = (draft: Draft, caretAt?: Position) => {
+      const node = draft.node
+      enableTextEditing(node)
+      if (draft.target.kind === 'html' && draft.target.textNode !== undefined)
+        for (const child of node.children) (child as HTMLElement).contentEditable = 'false'
+      node.focus()
+      if (caretAt) placeCaretAtPoint(node, caretAt.x, caretAt.y)
+      captureCaret()
     }
     const choose = (node: HTMLElement) => {
       if (locked.value) return
@@ -370,14 +410,19 @@ const VisualEditor = defineComponent({
         selected.value.removeAttribute('data-visual-selected')
         selected.value.removeAttribute('contenteditable')
       }
+      notice.value = ''
       const no = slideNumber()
       const key = draftKey(no, target)
       let draft = drafts.get(key)
       if (!draft) {
-        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName)), widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
-        draft.textBox = target.kind === 'cover' || (draft.textEditable && !!readText(node, target).trim())
+        const textCandidate = (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
+        // Frontmatter-backed cover fields are always saved; HTML text waits for its source check below.
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: target.kind === 'cover' && textCandidate, textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
+        draft.textBox = target.kind === 'cover' || (textCandidate && !!readText(node, target).trim())
         drafts.set(key, draft)
-        if (target.kind === 'html') {
+        const owner = target.kind === 'html' ? classifyOwner(renderOwnerFile(node)) : undefined
+        if (owner?.kind === 'component') draft.sourceKind = 'component'
+        else if (target.kind === 'html') {
           void receiptFor(no, target.path, node).then(({ receipt }) => {
             draft!.sourceKind = receipt.kind
             draft!.textBox = receipt.kind === 'html' && !!draft!.textBox
@@ -385,9 +430,10 @@ const VisualEditor = defineComponent({
             if (selected.value === draft!.node) applyModifierToSelection(draft!)
             geometryVersion.value++
             if (receipt.kind === 'html') {
+              draft!.textEditable = draft!.textCandidate
+              if (draft!.textEditable && selected.value === draft!.node && !locked.value && !dragging) startTextEditing(draft!, lastPointer)
               if (hasChange(draft!) && !dragging) scheduleSync(0)
             } else {
-              draft!.node.removeAttribute('data-visual-rotate-mode')
               if (dragging?.draft === draft) { dragging = undefined; restoreUserSelect() }
               draft!.node.style.translate = currentSourceTranslate(draft!) === 0 && currentSourceTranslate(draft!, 'y') === 0
                 ? '' : `${currentSourceTranslate(draft!)}px ${currentSourceTranslate(draft!, 'y')}px`
@@ -398,16 +444,7 @@ const VisualEditor = defineComponent({
               draft!.node.style.rotate = draft!.rotationBefore === 0 ? '' : `${draft!.rotationBefore}deg`
               draft!.rotation = draft!.rotationBefore
               updateDirty()
-              if (draftTextIsDirty(draft!.textState)) {
-                failedDrafts.add(draft!)
-                failed.value = true
-                status.value = 'Markdown-tekst kan kopieres, men ikke redigeres direkte. Ændringen er beholdt her; kopiér den før du kasserer den.'
-              } else {
-                draft!.textEditable = false
-                draft!.textBox = false
-                draft!.node.removeAttribute('contenteditable')
-                if (selected.value === draft!.node) { unlockShortcuts?.(); unlockShortcuts = undefined }
-              }
+              lockAsReadOnly(draft!, lockedMessage('markdown'))
             }
           }).catch(() => {
             draft!.sourceKind = 'unsupported'
@@ -418,6 +455,7 @@ const VisualEditor = defineComponent({
               failed.value = true
               status.value = 'Kunne ikke bekræfte elementets kilde. Ændringen er beholdt her; kopiér den før du kasserer den.'
             }
+            lockAsReadOnly(draft!, lockedMessage('unknown-source'))
           })
         }
       }
@@ -426,12 +464,14 @@ const VisualEditor = defineComponent({
       applyModifierToSelection(draft)
       unlockShortcuts?.()
       unlockShortcuts = undefined
-      if (draft.textEditable) {
+      if (refused(draft)) {
+        lockAsReadOnly(draft, draft.sourceKind === 'component' ? lockedMessage(classifyOwner(renderOwnerFile(node))) : lockedMessage(draft.sourceKind === 'markdown' ? 'markdown' : 'unknown-source'))
+      } else if (draft.textEditable) {
         unlockShortcuts = lockShortcuts()
-        enableTextEditing(node)
-        if (target.kind === 'html' && target.textNode !== undefined)
-          for (const child of node.children) (child as HTMLElement).contentEditable = 'false'
-        node.focus(); captureCaret()
+        startTextEditing(draft)
+      } else if (draft.textCandidate) {
+        // Keys typed while the source check runs must not reach Slidev's navigation.
+        unlockShortcuts = lockShortcuts()
       }
       status.value = 'Klik og skriv; træk for at flytte. Shift-træk markerer tekst.'
     }
@@ -519,6 +559,7 @@ const VisualEditor = defineComponent({
     }
     const onPointerDown = (event: PointerEvent) => {
       if (locked.value) return
+      lastPointer = { x: event.clientX, y: event.clientY }
       const raw = event.target as Element
       const textDragSurface = raw.closest<HTMLElement>('[data-visual-text-drag]')
       const handle = raw.closest<HTMLElement>('[data-visual-handle]')
@@ -551,7 +592,7 @@ const VisualEditor = defineComponent({
       if (moveBorder && selected.value && !event.altKey && !rotateModifier) {
         const node = selected.value
         const draft = [...drafts.values()].find(item => item.node === node)
-        if (!draft || draft.target.kind === 'html' && ['markdown', 'unsupported'].includes(draft.sourceKind ?? '')) return
+        if (!draft || refused(draft)) return
         const rect = node.getBoundingClientRect()
         const canvas = slide()?.getBoundingClientRect()
         if (!canvas) return
@@ -564,7 +605,7 @@ const VisualEditor = defineComponent({
       if (textDragSurface && selected.value && !event.shiftKey && !event.altKey && !rotateModifier) {
         const node = selected.value
         const draft = [...drafts.values()].find(item => item.node === node)
-        if (!draft || !draft.textEditable || draft.target.kind === 'html' && ['markdown', 'unsupported'].includes(draft.sourceKind ?? '')) return
+        if (!draft || !draft.textEditable || refused(draft)) return
         const rect = node.getBoundingClientRect()
         const canvas = slide()?.getBoundingClientRect()
         if (!canvas) return
@@ -589,7 +630,7 @@ const VisualEditor = defineComponent({
       const target = identify(node)
       if (!target) return
       const draft = drafts.get(draftKey(slideNumber(), target))
-      if (!draft || draft.target.kind === 'html' && ['markdown', 'unsupported'].includes(draft.sourceKind ?? '')) return
+      if (!draft || refused(draft)) return
       // Shift-drag on an already selected editable text component remains a native
       // text-selection gesture; ordinary drag is reserved for moving its box.
       if (wasSelected && draft.textEditable && event.shiftKey) return
@@ -693,6 +734,8 @@ const VisualEditor = defineComponent({
       }
       dragging = undefined
       restoreUserSelect()
+      // The source check may have confirmed the text while it was being dragged.
+      if (movedDraft.textEditable && selected.value === movedDraft.node && !movedDraft.node.isContentEditable && !locked.value) startTextEditing(movedDraft)
       if (didMove && movedDraft.textEditable) {
         window.getSelection()?.removeAllRanges()
         restoreCaret(movedDraft.node)
@@ -791,7 +834,7 @@ const VisualEditor = defineComponent({
           const message = error instanceof Error ? error.message : String(error)
           status.value = message === 'Cover text changed'
             ? 'Den viste tekst og Markdown stemmer ikke længere overens. Intet blev overskrevet. Ændringerne er beholdt her; kopiér dem før genindlæsning.'
-            : `Kunne ikke gemme: ${message}. Ændringerne er beholdt her; kopiér dem før genindlæsning.`
+            : `Kunne ikke gemme: ${message.replace(/\.$/, '')}. Ændringerne er beholdt her; kopiér dem før genindlæsning.`
         } finally {
           inFlightMoves.clear()
           syncing.value = false
@@ -812,6 +855,14 @@ const VisualEditor = defineComponent({
       unlockShortcuts?.(); unlockShortcuts = undefined
       if (dirty.value) scheduleSync(0)
     }
+    // A selection belongs to its slide. Leaving the slide ends it, as clicking away
+    // does, so nothing stays marked as being edited on a slide that is not shown.
+    const slideOf = (path: string) => path.match(/\/(\d+)\/?$/)?.[1] ?? '1'
+    const stopRouteWatch = props.router?.afterEach((to, from) => {
+      if (slideOf(to.path) === slideOf(from.path)) return
+      clearHover()
+      deselectPreservingDrafts()
+    })
     const clearSelection = () => {
       for (const draft of drafts.values()) {
         draft.node.removeAttribute('data-visual-selected')
@@ -1165,6 +1216,7 @@ const VisualEditor = defineComponent({
       if (debounce !== undefined) clearTimeout(debounce)
       unlockShortcuts?.()
       restoreUserSelect()
+      stopRouteWatch?.()
       document.removeEventListener('syv-visual-editor-lock-change', onLockChange)
       document.removeEventListener('click', onClick, true)
       document.removeEventListener('input', onInput, true)
@@ -1194,14 +1246,27 @@ const VisualEditor = defineComponent({
       window.removeEventListener('scroll', updateHandleGeometry, true)
       observer.disconnect()
     })
-    return () => {
+    // The editor's controls and messages render in Slidev's nav bar
+    // (custom-nav-controls.vue); this publishes what they show.
+    editorUi.active = true
+    editorUi.undo = () => void runHistory('undo')
+    editorUi.redo = () => void runHistory('redo')
+    editorUi.discard = discard
+    watchEffect(() => {
       // Unsaved typing is undoable after its serialized save completes. A new edit
       // invalidates redo, so never offer redo while a draft is waiting to save.
       void historyVersion.value
+      editorUi.canUndo = !locked.value && !failed.value && (dirty.value > 0 || history.undo.length > 0)
+      editorUi.canRedo = !locked.value && !syncing.value && !failed.value && !dirty.value && history.redo.length > 0
+      editorUi.save = failed.value ? 'failed' : syncing.value ? 'saving' : dirty.value ? 'unsaved' : 'saved'
+      editorUi.failure = failed.value ? status.value : ''
+      editorUi.notice = !failed.value && selected.value ? notice.value : ''
+    })
+    onBeforeUnmount(() => { editorUi.active = false })
+    return () => {
+      void historyVersion.value
       void clipboardVersion.value
       void geometryVersion.value
-      const canUndo = !failed.value && (dirty.value > 0 || history.undo.length > 0)
-      const canRedo = !syncing.value && !failed.value && !dirty.value && history.redo.length > 0
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
       const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
@@ -1254,30 +1319,14 @@ const VisualEditor = defineComponent({
             'aria-label': `Resize ${handle}`, title: selectionDraft?.textBox ? 'Træk vandret for at ændre tekstfeltets bredde · Ctrl/Cmd-træk for at rotere' : 'Alt/Option-træk for at skalere · Ctrl/Cmd-træk for at rotere',
             style: `position:fixed;left:${left}px;top:${top}px;width:${targetWidth}px;height:${targetHeight}px;padding:0;z-index:2147483647;cursor:${handle}-resize;pointer-events:${scaleMode ? 'auto' : 'none'};visibility:${scaleMode ? 'visible' : 'hidden'};touch-action:none;${rotation}` })
         })) : null,
-        dirty.value || history.undo.length || history.redo.length ? h('nav', {
-          'data-visual-editor': '',
-          'aria-label': 'Fortryd og gendan',
-          style: 'position:fixed;right:16px;bottom:12px;z-index:2147483647;display:flex;gap:6px',
-        }, [
-          h('button', { onClick: () => void runHistory('undo'), disabled: locked.value || !canUndo, 'aria-label': 'Fortryd', style: `${canUndo ? buttonStyle : inactiveButtonStyle};font-size:20px;line-height:1`, title: 'Fortryd (Ctrl/Cmd+Z)' }, '↶'),
-          h('button', { onClick: () => void runHistory('redo'), disabled: locked.value || !canRedo, 'aria-label': 'Gendan', style: `${canRedo ? buttonStyle : inactiveButtonStyle};font-size:20px;line-height:1`, title: 'Gendan (Ctrl/Cmd+Shift+Z)' }, '↷'),
-        ]) : null,
-        failed.value ? h('aside', {
-      'data-visual-editor': '',
-      role: 'alert',
-      style: 'position:fixed;right:16px;bottom:16px;z-index:2147483647;max-width:340px;padding:12px;border:1px solid #fda4af;border-radius:8px;background:#fff1f2;color:#9f1239;font:14px/1.4 system-ui',
-    }, [
-      h('span', status.value),
-      h('button', { onClick: discard, disabled: locked.value || syncing.value, style: `${buttonStyle};display:block;margin:10px 0 0` }, 'Kassér'),
-        ]) : null,
       ]
     }
   },
 })
 
-export function setupVisualEditor() {
+export function setupVisualEditor(router?: SlideRouter) {
   if (!__DEV__ || typeof document === 'undefined' || document.getElementById('pi-visual-editor')) return
   // The side editor persists its last state; start this deck with only the slides visible.
   showEditor.value = false
-  const root = document.createElement('div'); root.id = 'pi-visual-editor'; document.body.append(root); createApp(VisualEditor).mount(root)
+  const root = document.createElement('div'); root.id = 'pi-visual-editor'; document.body.append(root); createApp(VisualEditor, { router }).mount(root)
 }

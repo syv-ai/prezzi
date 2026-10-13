@@ -2,9 +2,12 @@ import { defineAppSetup } from '@slidev/types'
 import { watchEffect } from 'vue'
 import { configs } from '@slidev/client/env.ts'
 import { setupVisualEditor } from './visual-editor'
+import { countUp } from '../directives/countup'
 import { applyPreset, clearStoredPreset, type Preset, readStoredPreset, resolvePreset } from './preset'
 
-export default defineAppSetup(() => {
+export default defineAppSetup(({ app, router }) => {
+  // Behaviour for plain HTML in slides.md, so slide text never has to move into a component.
+  app.directive('countup', countUp)
   if (typeof document === 'undefined') return
   // `configs` is reactive (dev HMR keeps it live), so track themeConfig.preset
   // and re-apply data-preset whenever the deck flips its preset in headmatter.
@@ -24,5 +27,5 @@ export default defineAppSetup(() => {
     clearStoredPreset()
     applyPreset(fromHeadmatter)
   })
-  setupVisualEditor()
+  setupVisualEditor(router)
 })
