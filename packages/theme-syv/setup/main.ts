@@ -5,7 +5,7 @@ import { setupVisualEditor } from './visual-editor'
 import { countUp } from '../directives/countup'
 import { applyPreset, clearStoredPreset, type Preset, readStoredPreset, resolvePreset } from './preset'
 
-export default defineAppSetup(({ app }) => {
+export default defineAppSetup(({ app, router }) => {
   // Behaviour for plain HTML in slides.md, so slide text never has to move into a component.
   app.directive('countup', countUp)
   if (typeof document === 'undefined') return
@@ -27,5 +27,5 @@ export default defineAppSetup(({ app }) => {
     clearStoredPreset()
     applyPreset(fromHeadmatter)
   })
-  setupVisualEditor()
+  setupVisualEditor(router)
 })

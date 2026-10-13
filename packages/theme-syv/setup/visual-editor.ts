@@ -47,8 +47,12 @@ const enableTextEditing = (node: HTMLElement) => {
   node.spellcheck = false
 }
 
+/** The part of Slidev's router the editor needs: a hook after each navigation. */
+type SlideRouter = { afterEach: (hook: (to: { path: string }, from: { path: string }) => void) => () => void }
+
 const VisualEditor = defineComponent({
-  setup() {
+  props: { router: { type: Object as () => SlideRouter | undefined, default: undefined } },
+  setup(props) {
     const status = ref('Vælg et element på sliden for at redigere eller flytte det.')
     const locked = ref(document.documentElement.dataset.visualEditorLocked === 'true')
     const dirty = ref(0)
@@ -851,6 +855,14 @@ const VisualEditor = defineComponent({
       unlockShortcuts?.(); unlockShortcuts = undefined
       if (dirty.value) scheduleSync(0)
     }
+    // A selection belongs to its slide. Leaving the slide ends it, as clicking away
+    // does, so nothing stays marked as being edited on a slide that is not shown.
+    const slideOf = (path: string) => path.match(/\/(\d+)\/?$/)?.[1] ?? '1'
+    const stopRouteWatch = props.router?.afterEach((to, from) => {
+      if (slideOf(to.path) === slideOf(from.path)) return
+      clearHover()
+      deselectPreservingDrafts()
+    })
     const clearSelection = () => {
       for (const draft of drafts.values()) {
         draft.node.removeAttribute('data-visual-selected')
@@ -1204,6 +1216,7 @@ const VisualEditor = defineComponent({
       if (debounce !== undefined) clearTimeout(debounce)
       unlockShortcuts?.()
       restoreUserSelect()
+      stopRouteWatch?.()
       document.removeEventListener('syv-visual-editor-lock-change', onLockChange)
       document.removeEventListener('click', onClick, true)
       document.removeEventListener('input', onInput, true)
@@ -1311,9 +1324,9 @@ const VisualEditor = defineComponent({
   },
 })
 
-export function setupVisualEditor() {
+export function setupVisualEditor(router?: SlideRouter) {
   if (!__DEV__ || typeof document === 'undefined' || document.getElementById('pi-visual-editor')) return
   // The side editor persists its last state; start this deck with only the slides visible.
   showEditor.value = false
-  const root = document.createElement('div'); root.id = 'pi-visual-editor'; document.body.append(root); createApp(VisualEditor).mount(root)
+  const root = document.createElement('div'); root.id = 'pi-visual-editor'; document.body.append(root); createApp(VisualEditor, { router }).mount(root)
 }
