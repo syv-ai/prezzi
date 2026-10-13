@@ -301,8 +301,11 @@ test('sync errors retain drafts and expose discard', () => {
 test('undo/redo controls disable and dim unavailable actions', () => {
   assert.match(editorSource, /editorUi\.canUndo = !locked\.value && !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
   assert.match(editorSource, /editorUi\.canRedo = !locked\.value && !syncing\.value && !failed\.value && !dirty\.value && history\.redo\.length > 0/)
-  assert.match(controlsSource, /:class="\{ disabled: !editorUi\.canUndo \}" :disabled="!editorUi\.canUndo"/)
-  assert.match(controlsSource, /:class="\{ disabled: !editorUi\.canRedo \}" :disabled="!editorUi\.canRedo"/)
+  assert.match(controlsSource, /:class="\{ 'disabled': !editorUi\.canUndo, 'syv-editor-concealed': editorLocked \}" :disabled="!editorUi\.canUndo"/)
+  assert.match(controlsSource, /:class="\{ 'disabled': !editorUi\.canRedo, 'syv-editor-concealed': editorLocked \}" :disabled="!editorUi\.canRedo"/)
+  // Locking hides the save status and undo/redo without removing them, so the lock icon does not move.
+  assert.doesNotMatch(controlsSource, /v-if="!editorLocked"\s*>\s*<div class="syv-editor-save"/)
+  assert.match(controlsSource, /\.syv-editor-concealed \{\s*visibility: hidden;/)
   assert.match(editorSource, /if \(change\.textAfter !== change\.textBefore && readText\(node, change\.target\) === change\.textBefore\)\s*writeText\(node, change\.target, change\.textAfter\)/)
 })
 

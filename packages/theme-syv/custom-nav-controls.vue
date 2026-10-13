@@ -84,20 +84,19 @@ function toggle() {
       <span class="sr-only">{{ editorLocked ? 'Lås redigering op' : 'Lås redigering' }}</span>
       <div :class="editorLocked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
     </button>
-    <template v-if="!editorLocked">
-      <div class="syv-editor-save" :data-state="editorUi.save" role="status" :title="save.label">
-        <div :class="save.icon" />
-        <span>{{ save.label }}</span>
-      </div>
-      <button class="slidev-icon-btn" :class="{ disabled: !editorUi.canUndo }" :disabled="!editorUi.canUndo" title="Fortryd (Ctrl/Cmd+Z)" @click="run(editorUi.undo, $event)">
-        <span class="sr-only">Fortryd</span>
-        <div class="i-carbon:undo" />
-      </button>
-      <button class="slidev-icon-btn" :class="{ disabled: !editorUi.canRedo }" :disabled="!editorUi.canRedo" title="Gendan (Ctrl/Cmd+Shift+Z)" @click="run(editorUi.redo, $event)">
-        <span class="sr-only">Gendan</span>
-        <div class="i-carbon:redo" />
-      </button>
-    </template>
+    <!-- Hidden, not removed, while locked: the bar keeps its width and the lock stays put. -->
+    <div class="syv-editor-save" :class="{ 'syv-editor-concealed': editorLocked }" :data-state="editorUi.save" role="status" :title="save.label">
+      <div :class="save.icon" />
+      <span>{{ save.label }}</span>
+    </div>
+    <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canUndo, 'syv-editor-concealed': editorLocked }" :disabled="!editorUi.canUndo" title="Fortryd (Ctrl/Cmd+Z)" @click="run(editorUi.undo, $event)">
+      <span class="sr-only">Fortryd</span>
+      <div class="i-carbon:undo" />
+    </button>
+    <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canRedo, 'syv-editor-concealed': editorLocked }" :disabled="!editorUi.canRedo" title="Gendan (Ctrl/Cmd+Shift+Z)" @click="run(editorUi.redo, $event)">
+      <span class="sr-only">Gendan</span>
+      <div class="i-carbon:redo" />
+    </button>
     <!-- Outside the nav, which moves and fades; a fixed popover above its centre. -->
     <Teleport to="body">
       <Transition name="syv-editor-message">
@@ -135,6 +134,9 @@ function toggle() {
 }
 :root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar .slidev-icon-btn:focus-visible {
   outline-color: var(--accent);
+}
+.syv-editor-concealed {
+  visibility: hidden;
 }
 .syv-editor-save {
   display: flex;
