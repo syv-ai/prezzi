@@ -3,7 +3,8 @@
 Interactive launcher for the decks in this repo.
 
 ```bash
-pnpm prezzi:link   # once: symlinks ~/.local/bin/prezzi to this package's bin
+make install       # once, from the repo root: pnpm install, engine build, then
+                   # pnpm prezzi:link (symlinks ~/.local/bin/prezzi to this package's bin)
 prezzi             # pick a deck: start/stop, open, export PDF/PNGs, build, new, archive
 prezzi dev northwind   # run one deck until Ctrl+C (--no-open to skip the browser)
 prezzi new "C25 Summit" --preset night   # presentations/DD-MM-YYYY-c25-summit

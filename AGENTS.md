@@ -32,7 +32,8 @@ and organizes each deck as a workspace.
   historical and cannot be selected with `$DECK` unless restored or scaffolded into
   `presentations/`.
 - `prezzi` (`packages/cli`) is the interactive launcher on top of the same engine.
-  Link it once with `pnpm prezzi:link` (symlinks `~/.local/bin/prezzi`), then run
+  Set up a checkout once with `make install` (`pnpm install`, `pnpm engine:build`, then
+  `pnpm prezzi:link`, which symlinks `~/.local/bin/prezzi`), then run
   `prezzi` from anywhere: pick a deck to start/stop its dev server, open it, export
   PDF/PNGs or build; `+ New presentation` scaffolds a dated deck and runs
   `pnpm install`; `Archive` serves an archived deck's local `dist/` build. Dev
