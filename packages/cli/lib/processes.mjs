@@ -98,16 +98,19 @@ export class ServerRegistry {
     }
     child.stdout.on('data', record)
     child.stderr.on('data', record)
+    // Stops the readiness poll if Slidev dies first, so no timers outlive a failed start.
+    const ready = new AbortController()
     const exit = new Promise(resolve => child.once('exit', (code, signal) => {
       server.exited = true
       server.exitCode = code ?? signal
+      ready.abort()
       resolve()
     }))
     this.servers.set(key, server)
 
     try {
       await Promise.race([
-        waitForHttp(server.url),
+        waitForHttp(server.url, ready.signal),
         exit.then(() => { throw new Error(`Slidev exited (${server.exitCode}) before it was ready`) }),
       ])
     }
@@ -209,17 +212,19 @@ function stopGroup(child) {
   })
 }
 
-async function waitForHttp(url, timeoutMs = 120_000) {
+async function waitForHttp(url, signal, timeoutMs = 120_000) {
   const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && !signal.aborted) {
     try {
-      const response = await fetch(url)
+      const response = await fetch(url, { signal })
       if (response.ok)
         return
     }
     catch {}
     await new Promise(resolve => setTimeout(resolve, 300))
   }
+  if (signal.aborted)
+    return
   throw new Error(`Nothing answered on ${url} within ${timeoutMs / 1000}s`)
 }
 
