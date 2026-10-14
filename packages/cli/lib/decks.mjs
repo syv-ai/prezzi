@@ -29,6 +29,12 @@ export function parseHeadmatter(source) {
 }
 
 function unquote(value) {
+  if (/^".*"$/.test(value)) {
+    try {
+      return JSON.parse(value)
+    }
+    catch {}
+  }
   const quoted = value.match(/^(['"])(.*)\1$/)
   return quoted ? quoted[2] : value
 }

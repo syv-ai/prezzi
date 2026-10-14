@@ -83,9 +83,12 @@ export async function createDeck({ presentationsDir, templateDir, slug, title, s
 
   await fs.cp(templateDir, targetDir, { recursive: true })
 
-  const substitutions = [
-    ['__TEMPLATE_TITLE__', title],
-    ['__TEMPLATE_SUBTITLE__', subtitle],
+  // In slides.md the title and subtitle are YAML frontmatter values, so they are
+  // written as quoted strings: a title like `AI: Launch` would otherwise break it.
+  // A JSON string is a valid YAML double-quoted scalar.
+  const substitutions = file => [
+    ['__TEMPLATE_TITLE__', file === 'slides.md' ? JSON.stringify(title) : title],
+    ['__TEMPLATE_SUBTITLE__', file === 'slides.md' ? JSON.stringify(subtitle) : subtitle],
     ['__TEMPLATE_SLUG__', slug],
     ['__TEMPLATE_PRESET__', preset],
     ['__TEMPLATE_COLORSCHEMA__', preset === 'paper' ? 'light' : 'dark'],
@@ -94,7 +97,7 @@ export async function createDeck({ presentationsDir, templateDir, slug, title, s
   for (const file of ['package.json', 'slides.md', 'README.md']) {
     const filePath = path.join(targetDir, file)
     let contents = await fs.readFile(filePath, 'utf8')
-    for (const [from, to] of substitutions)
+    for (const [from, to] of substitutions(file))
       contents = contents.replaceAll(from, to)
     await fs.writeFile(filePath, contents)
   }

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { createDeck, deckSlug, defaultTitle, randomName, titleFromSlug } from '../lib/create-deck.mjs'
+import { parseHeadmatter } from '../lib/decks.mjs'
 
 const day = new Date(2026, 9, 9)
 
@@ -42,12 +43,30 @@ test('createDeck copies the template and fills every placeholder', async () => {
     assert.equal(pkg.name, '@syv-slidev/09-10-2026-brave-otter')
     assert.match(slides, /preset: night/)
     assert.match(slides, /colorSchema: dark/)
-    assert.match(slides, /title: Brave Otter/)
+    assert.match(slides, /^title: "Brave Otter"$/m)
     for (const file of ['slides.md', 'package.json', 'README.md'])
       assert.doesNotMatch(await readFile(path.join(dir, file), 'utf8'), /__TEMPLATE/)
     await assert.rejects(createDeck({ presentationsDir, templateDir, slug: '09-10-2026-brave-otter', title: 'x', preset: 'paper' }), /already exists/)
     await assert.rejects(createDeck({ presentationsDir, templateDir, slug: 'otter', title: 'x', preset: 'paper' }), /DD-MM-YYYY/)
     await assert.rejects(createDeck({ presentationsDir, templateDir, slug: '09-10-2026-x', title: 'x', preset: 'dusk' }), /preset/)
+  }
+  finally {
+    await rm(presentationsDir, { recursive: true })
+  }
+})
+
+test('titles with YAML syntax land in the frontmatter as plain strings', async () => {
+  const presentationsDir = await mkdtemp(path.join(tmpdir(), 'prezzi-yaml-'))
+  const templateDir = fileURLToPath(new URL('../../../presentations/_template', import.meta.url))
+  try {
+    const title = 'AI: Launch "v2"'
+    const subtitle = '#1 · the client: del 3'
+    const dir = await createDeck({ presentationsDir, templateDir, slug: '09-10-2026-ai-launch', title, subtitle, preset: 'paper' })
+    const slides = await readFile(path.join(dir, 'slides.md'), 'utf8')
+    assert.match(slides, /^title: "AI: Launch \\"v2\\""$/m)
+    assert.match(slides, /^subtitle: "#1 · the client: del 3"$/m)
+    assert.equal(parseHeadmatter(slides).title, title)
+    assert.match(await readFile(path.join(dir, 'README.md'), 'utf8'), /^# AI: Launch "v2"$/m)
   }
   finally {
     await rm(presentationsDir, { recursive: true })
