@@ -23,13 +23,14 @@ async function setupStep(message, command, args, cwd) {
   step.stop(`${message} done`)
 }
 
-// A fresh checkout needs the vendored engine built, and a new deck needs its
-// workspace link; do either before Slidev would fail on it.
+// A fresh checkout needs its dependencies installed and the vendored engine built,
+// and a new deck needs its workspace link; do these before Slidev would fail on them.
+// Install comes first: the engine build needs the dependencies.
 export async function prepareDeck({ paths }, deck) {
-  if (!existsSync(paths.engineDist))
-    await setupStep('Building the vendored Slidev engine (pnpm engine:build)', 'pnpm', ['engine:build'], paths.root)
   if (!existsSync(path.join(deck.dir, 'node_modules', '@slidev', 'cli')))
     await setupStep('Linking workspaces (pnpm install)', 'pnpm', ['install'], paths.root)
+  if (!existsSync(paths.engineDist))
+    await setupStep('Building the vendored Slidev engine (pnpm engine:build)', 'pnpm', ['engine:build'], paths.root)
 }
 
 export async function startDeck(ctx, deck, { onLog } = {}) {
