@@ -13,7 +13,7 @@
     "export": "pnpm --filter @syv-slidev/$DECK --fail-if-no-match export",
     "new": "node scripts/new-deck.mjs",
     "prezzi": "node packages/cli/bin/prezzi.mjs",
-    "prezzi:link": "mkdir -p ~/.local/bin && ln -sf \"$PWD/packages/cli/bin/prezzi.mjs\" ~/.local/bin/prezzi && echo \"Linked ~/.local/bin/prezzi -> $PWD\"",
+    "prezzi:link": "mkdir -p \"$HOME/.local/bin\" && ln -sf \"$PWD/packages/cli/bin/prezzi.mjs\" \"$HOME/.local/bin/prezzi\" && echo \"Linked $HOME/.local/bin/prezzi -> $PWD\"",
     "engine:build": "pnpm --filter \"./packages/*\" build"
   },
   "devDependencies": {
