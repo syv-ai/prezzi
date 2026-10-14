@@ -125,7 +125,15 @@ export class ServerRegistry {
   async startStatic({ key, label, dir }) {
     const port = await findFreePort(this.ports())
     const httpServer = http.createServer((req, res) => {
-      const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+      let urlPath
+      try {
+        urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+      }
+      catch {
+        // A malformed escape such as /%ZZ must not take down the CLI and its servers.
+        res.writeHead(400).end('Bad request')
+        return
+      }
       let file = path.join(dir, path.normalize(urlPath))
       if (!file.startsWith(dir + path.sep) || !existsSync(file) || statSync(file).isDirectory())
         file = path.join(dir, 'index.html')
