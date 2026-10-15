@@ -31,8 +31,20 @@ and organizes each deck as a workspace.
   directories matching `presentations/[!_]*` are workspaces; `archive/` decks are
   historical and cannot be selected with `$DECK` unless restored or scaffolded into
   `presentations/`.
-- There are no tests, lint, or typecheck commands. Decks are visual artifacts;
+- `prezzi` (`packages/cli`) is the interactive launcher on top of the same engine.
+  Set up a checkout once with `make install` (`pnpm install`, `pnpm engine:build`, then
+  `pnpm prezzi:link`, which symlinks `~/.local/bin/prezzi`), then run
+  `prezzi` from anywhere: pick a deck to start/stop its dev server, open it, export
+  PDF/PNGs or build; `+ New presentation` scaffolds a dated deck and runs
+  `pnpm install`; `Archive` serves an archived deck's local `dist/` build. Dev
+  servers are children of the CLI on free ports from 3040 up, and quitting stops
+  them. One-shot forms: `prezzi dev|export|build <deck>` and
+  `prezzi new [name] [--title --subtitle --preset --yes]`. Inside a checkout or
+  worktree it uses that checkout; elsewhere it uses the checkout it is linked from.
+  `pnpm new` and `prezzi new` share `packages/cli/lib/create-deck.mjs`.
+- There are no lint or typecheck commands, and decks have no tests; they are visual artifacts;
   verification is by running the dev server and inspecting the rendered slides.
+  `pnpm --filter @syv/prezzi test` covers the CLI's deck discovery and scaffolding.
 
 ## Holi plugin
 
