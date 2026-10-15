@@ -33,8 +33,9 @@ export function revision(source: string): string {
 function assertChange(change: VisualChange) {
   if (!Number.isInteger(change.slideNumber) || change.slideNumber < 1 || change.slideNumber > 1000)
     throw new VisualSyncError('Invalid slide number')
-  if (typeof change.textBefore !== 'string' || typeof change.textAfter !== 'string' || change.textAfter.length > 4000 || /[\r\n]/.test(change.textAfter))
-    throw new VisualSyncError('Only single-line plain text is supported')
+  if (typeof change.textBefore !== 'string' || typeof change.textAfter !== 'string' || change.textAfter.length > 4000
+    || change.textAfter.includes('\r'))
+    throw new VisualSyncError('Invalid plain text')
   if (!change.delta || !Number.isFinite(change.delta.x) || !Number.isFinite(change.delta.y) || Math.abs(change.delta.x) > 1280 || Math.abs(change.delta.y) > 720)
     throw new VisualSyncError('Invalid movement')
   if (change.scale && (!Number.isFinite(change.scale.before) || !Number.isFinite(change.scale.after) || change.scale.before < 0.25 || change.scale.before > 4 || change.scale.after < 0.25 || change.scale.after > 4))
@@ -113,22 +114,33 @@ function editHTML(content: string, changes: VisualChange[]): string {
       children = node.children
     }
     if (node.tag.toLowerCase() !== change.target.tag) throw new VisualSyncError('Element changed', 409)
-    const textChildren = node.children.filter((child: any) => child.type === NodeTypes.TEXT)
-    const elementChildren = node.children.filter((child: any) => child.type === NodeTypes.ELEMENT)
-    const textNode = change.target.textNode === undefined
-      ? textChildren.length === 1 && !elementChildren.length ? textChildren[0] : undefined
-      : change.target.textNode === 0 && node.children[0]?.type === NodeTypes.TEXT ? node.children[0] : undefined
+    const isSavedBreak = (child: any) => child.type === NodeTypes.ELEMENT && child.tag === 'br'
+      && child.props.some((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-line-break')
+    const editableNodes: any[] = []
+    for (const child of node.children) {
+      if (child.type !== NodeTypes.TEXT && !isSavedBreak(child)) break
+      editableNodes.push(child)
+    }
     if (change.textAfter !== change.textBefore) {
-      if (textNode?.content === change.textBefore)
-        patches.push({ start: textNode.loc.start.offset, end: textNode.loc.end.offset, text: escapeHTML(change.textAfter) })
-      else if (change.textBefore === '' && !textNode && (change.target.textNode === 0 || (change.target.textNode === undefined && !node.children.length))) {
-        // Undo of a cleared text run: the parser has no text node left to replace.
-        const start = openingTagInsertion(content, node.loc.start.offset) + 1
-        if (content[start - 1] !== '>' || !new RegExp(`</${node.tag}\\s*>$`, 'i').test(node.loc.source))
-          throw new VisualSyncError('This element cannot contain editable text')
-        patches.push({ start, end: start, text: escapeHTML(change.textAfter) })
+      const multilineMarker = node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-multiline')
+      if (change.textAfter.includes('\n') && !multilineMarker) {
+        const insertion = openingTagInsertion(content, node.loc.start.offset)
+        patches.push({ start: insertion, end: insertion, text: ' data-visual-multiline=""' })
+      } else if (!change.textAfter.includes('\n') && multilineMarker) {
+        const start = multilineMarker.loc.start.offset
+        patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: multilineMarker.loc.end.offset, text: '' })
       }
-      else throw new VisualSyncError('Text no longer matches a plain-text element', 409)
+      // Vue condenses literal HTML newlines, so use authored <br> nodes for display/export.
+      const currentText = editableNodes.map(child => isSavedBreak(child) ? '\n' : child.content).join('')
+      const plainElement = change.target.textNode === undefined && editableNodes.length === node.children.length
+      const mixedHeading = change.target.textNode === 0 && (editableNodes.length > 0 || change.textBefore === '')
+      if ((!plainElement && !mixedHeading) || currentText !== change.textBefore)
+        throw new VisualSyncError('Text no longer matches a plain-text element', 409)
+      const start = editableNodes[0]?.loc.start.offset ?? openingTagInsertion(content, node.loc.start.offset) + 1
+      const end = editableNodes.at(-1)?.loc.end.offset ?? start
+      if (!editableNodes.length && (content[start - 1] !== '>' || !new RegExp(`</${node.tag}\\s*>$`, 'i').test(node.loc.source)))
+        throw new VisualSyncError('This element cannot contain editable text')
+      patches.push({ start, end, text: change.textAfter.split('\n').map(escapeHTML).join('<br data-visual-line-break>') })
     }
     const scaling = change.scale && change.scale.after !== change.scale.before
     const dimensioning = change.dimensions && (change.dimensions.after.x !== change.dimensions.before.x || change.dimensions.after.y !== change.dimensions.before.y)

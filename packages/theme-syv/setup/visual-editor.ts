@@ -42,9 +42,11 @@ interface Draft {
 
 const rotationCursor = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M25 11a10 10 0 1 0 1 9' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M21 5l6 6-8 1' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, crosshair`
 
-const enableTextEditing = (node: HTMLElement) => {
+const enableTextEditing = (node: HTMLElement, onEditableKeyDown: (event: KeyboardEvent) => void) => {
   node.contentEditable = 'true'
   node.spellcheck = false
+  node.removeEventListener('keydown', onEditableKeyDown)
+  node.addEventListener('keydown', onEditableKeyDown)
 }
 
 /** The part of Slidev's router the editor needs: a hook after each navigation. */
@@ -121,7 +123,7 @@ const VisualEditor = defineComponent({
       } else if (selected.value) {
         const draft = [...drafts.values()].find(item => item.node === selected.value)
         if (draft?.textEditable) {
-          enableTextEditing(selected.value)
+          enableTextEditing(selected.value, onEditableKeyDown)
           unlockShortcuts = lockShortcuts()
         }
       }
@@ -157,28 +159,48 @@ const VisualEditor = defineComponent({
       // A mixed heading has a direct text run followed by styled children.
       // Edit that run without flattening the child markup or changing slides.md on selection.
       const leading = node.firstChild
-      const textNode = node.matches('h1.deck-title') && node.children.length
+      const hasStyledChild = [...node.children].some(child => !child.hasAttribute('data-visual-line-break'))
+      const textNode = node.matches('h1.deck-title') && hasStyledChild
         && (leading?.nodeType === Node.ELEMENT_NODE || (leading?.nodeType === Node.TEXT_NODE && leading.textContent?.trim())) ? 0 : undefined
       return { kind: 'html', path, tag: node.tagName.toLowerCase(), ...(textNode !== undefined && { textNode }) }
     }
+    // A zero-width character gives a trailing blank line a real caret box in Chromium.
+    // It is editor-only and must never enter the saved source or draft text.
+    const caretPlaceholder = '\u200b'
     const readText = (node: HTMLElement, target: Target) => {
-      if (target.kind !== 'html' || target.textNode === undefined) return node.textContent ?? ''
+      if (!node.hasAttribute('data-visual-multiline') && (target.kind !== 'html' || target.textNode === undefined))
+        return node.textContent ?? ''
       let text = ''
       for (const child of node.childNodes) {
-        if (child.nodeType !== Node.TEXT_NODE) break
-        text += child.textContent ?? ''
+        if (child.nodeType === Node.TEXT_NODE) text += (child.textContent ?? '').replaceAll(caretPlaceholder, '')
+        else if (child instanceof HTMLElement && child.hasAttribute('data-visual-line-break')) text += '\n'
+        else break
       }
       return text
     }
-    const writeText = (node: HTMLElement, target: Target, text: string) => {
-      if (target.kind === 'html' && target.textNode !== undefined) {
-        if (node.firstChild?.nodeType === Node.TEXT_NODE) {
-          while (node.firstChild.nextSibling?.nodeType === Node.TEXT_NODE) node.firstChild.nextSibling.remove()
-          node.firstChild.textContent = text
+    const textFragment = (text: string) => {
+      const fragment = document.createDocumentFragment()
+      const lines = text.split('\n')
+      lines.forEach((line, index) => {
+        if (line) fragment.append(document.createTextNode(line))
+        if (index < lines.length - 1) {
+          const br = document.createElement('br')
+          br.setAttribute('data-visual-line-break', '')
+          fragment.append(br)
         }
-        else node.insertBefore(document.createTextNode(text), node.firstChild)
-      }
-      else node.textContent = text
+      })
+      if (text.endsWith('\n')) fragment.append(document.createTextNode(caretPlaceholder))
+      return fragment
+    }
+    const writeText = (node: HTMLElement, target: Target, text: string) => {
+      if (text.includes('\n')) node.setAttribute('data-visual-multiline', '')
+      else node.removeAttribute('data-visual-multiline')
+      if (target.kind === 'html' && target.textNode !== undefined) {
+        while (node.firstChild && (node.firstChild.nodeType === Node.TEXT_NODE
+          || (node.firstChild instanceof HTMLElement && node.firstChild.hasAttribute('data-visual-line-break'))))
+          node.firstChild.remove()
+        node.insertBefore(textFragment(text), node.firstChild)
+      } else node.replaceChildren(textFragment(text))
     }
     const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.path.join('.')}`
     const hasChange = (draft: Draft) => (draft.textEditable && draftTextIsDirty(draft.textState)) || draft.delta.x !== 0 || draft.delta.y !== 0 || draft.scale !== draft.scaleBefore || draft.dimensions.x !== draft.dimensionsBefore.x || draft.dimensions.y !== draft.dimensionsBefore.y || draft.width !== draft.widthBefore || draft.rotation !== draft.rotationBefore
@@ -216,6 +238,11 @@ const VisualEditor = defineComponent({
       selected.value.dataset.visualRotateMode = String(modifiers.value.rotate && !!canTransform)
       selected.value.dataset.visualScaleMode = String(modifiers.value.alt && !modifiers.value.rotate && !!canTransform)
     }
+    const logicalTextLength = (node: Node): number => {
+      if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? '').replaceAll(caretPlaceholder, '').length
+      if (node instanceof HTMLElement && node.hasAttribute('data-visual-line-break')) return 1
+      return [...node.childNodes].reduce((length, child) => length + logicalTextLength(child), 0)
+    }
     const captureCaret = () => {
       const node = selected.value
       const selection = window.getSelection()
@@ -223,13 +250,30 @@ const VisualEditor = defineComponent({
       const range = document.createRange()
       range.selectNodeContents(node)
       range.setEnd(selection.anchorNode, selection.anchorOffset)
-      caretOffset = range.toString().length
+      caretOffset = logicalTextLength(range.cloneContents())
     }
     const restoreCaret = (node: HTMLElement) => {
-      const text = node.firstChild
-      if (!text || text.nodeType !== Node.TEXT_NODE) return
+      let remaining = caretOffset
+      const locate = (parent: Node): { node: Node; offset: number } | null => {
+        for (const child of parent.childNodes) {
+          if (child.nodeType === Node.TEXT_NODE) {
+            const length = (child.textContent ?? '').replaceAll(caretPlaceholder, '').length
+            if (remaining <= length) return { node: child, offset: remaining }
+            remaining -= length
+          } else if (child instanceof HTMLElement && child.hasAttribute('data-visual-line-break')) {
+            if (remaining === 0) return { node: parent, offset: [...parent.childNodes].indexOf(child) }
+            remaining--
+          } else {
+            const found = locate(child)
+            if (found) return found
+          }
+        }
+        return remaining === 0 ? { node: parent, offset: parent.childNodes.length } : null
+      }
+      const position = locate(node)
+      if (!position) return
       const range = document.createRange()
-      range.setStart(text, Math.min(caretOffset, text.textContent?.length ?? 0))
+      range.setStart(position.node, position.offset)
       range.collapse(true)
       const selection = window.getSelection()
       selection?.removeAllRanges()
@@ -305,7 +349,8 @@ const VisualEditor = defineComponent({
           if (draft.dimensions.x !== renderedDimensionsBefore.x || draft.dimensions.y !== renderedDimensionsBefore.y)
             node.style.scale = `${draft.dimensions.x} ${draft.dimensions.y}`
           draft.htmlBefore = node.innerHTML
-          if (draft.textEditable && pendingText !== draft.textBefore) writeText(node, draft.target, pendingText)
+          if (draft.textEditable && (pendingText !== draft.textBefore || pendingText.endsWith('\n')))
+            writeText(node, draft.target, pendingText)
           if (draft.delta.x || draft.delta.y) {
             node.style.translate = `${position.x}px ${position.y}px`
           }
@@ -316,7 +361,7 @@ const VisualEditor = defineComponent({
             if (draft.textEditable) {
               if (locked.value) node.removeAttribute('contenteditable')
               else {
-                enableTextEditing(node)
+                enableTextEditing(node, onEditableKeyDown)
                 if (slideNumber() === draft.slideNumber) { node.focus(); restoreCaret(node) }
               }
             }
@@ -393,7 +438,7 @@ const VisualEditor = defineComponent({
     }
     const startTextEditing = (draft: Draft, caretAt?: Position) => {
       const node = draft.node
-      enableTextEditing(node)
+      enableTextEditing(node, onEditableKeyDown)
       if (draft.target.kind === 'html' && draft.target.textNode !== undefined)
         for (const child of node.children) (child as HTMLElement).contentEditable = 'false'
       node.focus()
@@ -415,7 +460,7 @@ const VisualEditor = defineComponent({
       const key = draftKey(no, target)
       let draft = drafts.get(key)
       if (!draft) {
-        const textCandidate = (target.kind === 'html' && target.textNode !== undefined) || (!node.children.length && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
+        const textCandidate = (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
         // Frontmatter-backed cover fields are always saved; HTML text waits for its source check below.
         draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: target.kind === 'cover' && textCandidate, textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
         draft.textBox = target.kind === 'cover' || (textCandidate && !!readText(node, target).trim())
@@ -539,7 +584,7 @@ const VisualEditor = defineComponent({
         draft.node = node
         node.setAttribute('data-visual-selected', 'true')
         applyModifierToSelection(draft)
-        enableTextEditing(node)
+        enableTextEditing(node, onEditableKeyDown)
       }
       captureCaret()
       updateDirty()
@@ -1140,7 +1185,6 @@ const VisualEditor = defineComponent({
         }
         return
       }
-      if (event.key === 'Enter' && event.target === selected.value) { event.preventDefault(); return }
       if (event.key === 'Tab' && event.target === selected.value) {
         unlockShortcuts?.()
         unlockShortcuts = undefined
@@ -1168,8 +1212,64 @@ const VisualEditor = defineComponent({
     }
     const onSelectionChange = () => { if (!dragging && selected.value?.isConnected) captureCaret() }
     const updateHandleGeometry = () => { geometryVersion.value++ }
+    const insertPlainTextAtSelection = (text: string) => {
+      const selection = window.getSelection()
+      if (!selected.value || !selection?.rangeCount || !selected.value.contains(selection.anchorNode)) return false
+      const range = selection.getRangeAt(0)
+      range.deleteContents()
+      const fragment = textFragment(text)
+      const terminal = fragment.lastChild
+      range.insertNode(fragment)
+      if (terminal?.nodeType === Node.TEXT_NODE && terminal.parentNode) {
+        range.setStart(terminal, terminal.textContent?.length ?? 0)
+      } else {
+        const br = range.endContainer
+        range.setStart(br, range.endOffset)
+      }
+      range.collapse(true)
+      selection.removeAllRanges(); selection.addRange(range)
+      if (text.includes('\n')) selected.value.setAttribute('data-visual-multiline', '')
+      selected.value.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text }))
+      return true
+    }
+    const onEditableKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.currentTarget !== selected.value) return
+      event.preventDefault()
+      event.stopPropagation()
+      insertPlainTextAtSelection('\n')
+    }
     const onBeforeInput = (event: InputEvent) => {
-      if (event.target === selected.value && ['insertParagraph', 'insertLineBreak'].includes(event.inputType)) event.preventDefault()
+      if (event.target !== selected.value || event.isComposing) return
+      if (event.inputType === 'deleteContentBackward') {
+        const selection = window.getSelection()
+        const marker = selection?.anchorNode
+        if (!selection?.isCollapsed || marker?.nodeType !== Node.TEXT_NODE
+          || marker.textContent !== caretPlaceholder
+          || !(marker.previousSibling instanceof HTMLElement)
+          || !marker.previousSibling.hasAttribute('data-visual-line-break')) return
+        const draft = [...drafts.values()].find(item => item.node === selected.value)
+        if (!draft?.textEditable) return
+        const before = readText(selected.value, draft.target)
+        if (!before.endsWith('\n')) return
+        event.preventDefault()
+        const after = before.slice(0, -1)
+        writeText(selected.value, draft.target, after)
+        caretOffset = after.length
+        if (after) restoreCaret(selected.value)
+        else {
+          const range = document.createRange()
+          range.setStart(selected.value, 0)
+          range.collapse(true)
+          selection.removeAllRanges(); selection.addRange(range)
+        }
+        selected.value.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' }))
+        return
+      }
+      const text = ['insertParagraph', 'insertLineBreak'].includes(event.inputType) ? '\n'
+        : event.inputType === 'insertText' ? event.data : null
+      if (text === null) return
+      event.preventDefault()
+      insertPlainTextAtSelection(text)
     }
     const onCopy = (event: ClipboardEvent) => {
       if (!copyingComponent || !clipboardToken || !selected.value || !event.clipboardData) return
@@ -1192,14 +1292,8 @@ const VisualEditor = defineComponent({
         || !selected.value.contains(event.target)
         || !selection?.rangeCount || !selected.value.contains(selection.anchorNode)) return
       event.preventDefault()
-      const text = value.replace(/\s*[\r\n]+\s*/g, ' ')
-      const range = selection.getRangeAt(0)
-      range.deleteContents()
-      const inserted = document.createTextNode(text)
-      range.insertNode(inserted)
-      range.setStartAfter(inserted); range.collapse(true)
-      selection.removeAllRanges(); selection.addRange(range)
-      selected.value.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: text }))
+      const text = value.replace(/\r\n?/g, '\n')
+      insertPlainTextAtSelection(text)
     }
     document.addEventListener('beforeinput', onBeforeInput, true)
     document.addEventListener('copy', onCopy, true)

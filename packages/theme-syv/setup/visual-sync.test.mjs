@@ -123,12 +123,12 @@ test('the shared editor maps the scaffolded cover and raw-HTML content slide', a
   const template = await readFile(new URL('../../../presentations/_template/slides.md', import.meta.url), 'utf8')
   const result = applyVisualChanges(template, [
     { slideNumber: 1, target: { kind: 'cover', field: 'title' }, textBefore: '__TEMPLATE_TITLE__', textAfter: 'Future presentation', delta: { x: 12, y: 4 } },
-    { slideNumber: 3, target: { kind: 'html', path: [0, 0], tag: 'h1' }, textBefore: 'First content slide', textAfter: 'First editable slide', delta: { x: 0, y: 0 } },
+    { slideNumber: 3, target: { kind: 'html', path: [0, 0, 0], tag: 'h1' }, textBefore: 'First content slide', textAfter: 'First editable slide', delta: { x: 0, y: 0 } },
   ])
   const slides = parseSync(result, 'slides.md').slides
   assert.equal(slides[0].frontmatter.title, 'Future presentation')
   assert.deepEqual(slides[0].frontmatter.visualPos.title, { x: 12, y: 4 })
-  assert.match(slides[2].content, /<h1 class="deck-title">First editable slide<\/h1>/)
+  assert.match(slides[2].content, /<h1 class="frame-title-text">First editable slide<\/h1>/)
 })
 
 test('changes only addressed slides, preserving unrelated slides and notes', () => {
@@ -167,6 +167,46 @@ test('mixed heading direct text and styled child edit without changing markup', 
   ])
   assert.match(result, /<h1 class="deck-title">We help people use <span class="dim">AI at work<\/span><\/h1>/)
   assert.throws(() => applyVisualChanges(source, [{ slideNumber: 5, target: { kind: 'html', path: [0, 1], tag: 'h1', textNode: 0 }, textBefore: 'Stale text', textAfter: 'Nope', delta: { x: 0, y: 0 } }]), { status: 409 })
+})
+
+test('cover text can save and reload a newline', () => {
+  const text = 'Shared\npresentation'
+  const saved = applyVisualChanges(source, [cover(text)])
+  assert.equal(parseSync(saved, 'slides.md').slides[0].frontmatter.title, text)
+  const restored = applyVisualChanges(saved, [cover('Shared presentation', { x: 0, y: 0 }, text)])
+  assert.equal(parseSync(restored, 'slides.md').slides[0].frontmatter.title, 'Shared presentation')
+})
+
+test('authored whitespace still matches rendered text when editing', () => {
+  for (const literal of ['Agenda\n for today', 'Agenda   for today']) {
+    const source = `---\nlayout: default\n---\n<h1>${literal}</h1>\n`
+    const saved = applyVisualChanges(source, [{
+      slideNumber: 1, target: { kind: 'html', path: [0], tag: 'h1' },
+      textBefore: 'Agenda for today', textAfter: 'Agenda for tomorrow', delta: { x: 0, y: 0 },
+    }])
+    assert.match(saved, /<h1>Agenda for tomorrow<\/h1>/)
+  }
+})
+
+test('multiline plain text survives source serialization and can return to single-line', () => {
+  const multilineText = 'Agenda\nfor today'
+  const change = { slideNumber: 2, target: { kind: 'html', path: [0, 1], tag: 'h1' }, textBefore: 'Agenda for today', textAfter: multilineText, delta: { x: 0, y: 0 } }
+  const multiline = applyVisualChanges(source, [change])
+  assert.ok(multiline.includes('<h1 class="deck-title" data-visual-multiline="">Agenda<br data-visual-line-break>for today</h1>'))
+  const reloaded = parseSync(multiline, 'slides.md')
+  assert.match(reloaded.slides[1].content, /Agenda<br data-visual-line-break>for today/)
+  const singleLine = applyVisualChanges(multiline, [{ ...change, textBefore: multilineText, textAfter: 'Agenda for today' }])
+  assert.equal(singleLine, source)
+})
+
+test('multiline text preserves styled descendants and consecutive breaks', () => {
+  const target = { kind: 'html', path: [0, 1], tag: 'h1', textNode: 0 }
+  const before = 'We help teams use '
+  const after = 'We help\nteams\n\nuse '
+  const change = { slideNumber: 5, target, textBefore: before, textAfter: after, delta: { x: 0, y: 0 } }
+  const saved = applyVisualChanges(source, [change])
+  assert.match(saved, /We help<br data-visual-line-break>teams<br data-visual-line-break><br data-visual-line-break>use <span class="dim">AI in daily work<\/span>/)
+  assert.equal(applyVisualChanges(saved, [{ ...change, textBefore: after, textAfter: before }]), source)
 })
 
 test('clearing plain and mixed-heading text remains reversible', () => {
@@ -223,6 +263,24 @@ test('quoted angle brackets and self-closing tags survive movement', () => {
   assert.doesNotThrow(() => parseSync(moved, 'slides.md'))
 })
 
+test('visual editor inserts multiline text as caret-safe line breaks and restores logical offsets', () => {
+  assert.match(editorSource, /const onEditableKeyDown = \(event: KeyboardEvent\) => \{[\s\S]*?event\.key !== 'Enter'[\s\S]*?event\.preventDefault\(\)[\s\S]*?insertPlainTextAtSelection\('\\n'\)/)
+  assert.match(editorSource, /br\.setAttribute\('data-visual-line-break', ''\)/)
+  assert.match(editorSource, /if \(text\.endsWith\('\\n'\)\) fragment\.append\(document\.createTextNode\(caretPlaceholder\)\)/)
+  assert.match(editorSource, /replaceAll\(caretPlaceholder, ''\)/)
+  assert.match(editorSource, /pendingText\.endsWith\('\\n'\)/)
+  assert.match(editorSource, /event\.inputType === 'deleteContentBackward'[\s\S]*?before\.endsWith\('\\n'\)[\s\S]*?writeText\(selected\.value, draft\.target, after\)/)
+  assert.match(editorSource, /const logicalTextLength = \(node: Node\): number =>/)
+  assert.match(editorSource, /caretOffset = logicalTextLength\(range\.cloneContents\(\)\)/)
+  assert.match(editorSource, /node\.addEventListener\('keydown', onEditableKeyDown\)/)
+  assert.match(editorSource, /if \(text\.includes\('\\n'\)\) selected\.value\.setAttribute\('data-visual-multiline', ''\)/)
+})
+
+test('routine autosave does not pin the navigation bar', () => {
+  assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value\)/)
+  assert.doesNotMatch(controlsSource, /editorUi\.save !== 'saved'/)
+})
+
 test('visual editor defaults on, autosaves debounced typing and drag release without a manual sync control', () => {
   assert.doesNotMatch(editorSource, /const open =|Visuel editor|panelStyle/)
   assert.match(editorSource, /scheduleSync\(\)\s*$/m)
@@ -246,11 +304,14 @@ test('editable text snapshots and HMR use canonical, durable user text', () => {
   assert.match(editorSource, /writeText\(node, draft\.target, pendingText\)/)
   assert.match(editorSource, /textAfter: draft\.textEditable \? draft\.textState\.latest/)
   assert.doesNotMatch(editorSource, /\.innerText/)
+  assert.match(editorSource, /insertPlainTextAtSelection/)
+  assert.doesNotMatch(editorSource, /event\.key === 'Enter'.*preventDefault/)
+  assert.match(editorSource, /const text = value\.replace/)
 })
 
 test('editable slide text disables browser spelling marks, including after HMR', () => {
-  assert.match(editorSource, /const enableTextEditing = \(node: HTMLElement\) => \{\s*node\.contentEditable = 'true'\s*node\.spellcheck = false/)
-  assert.equal(editorSource.match(/enableTextEditing\(node\)/g)?.length, 3)
+  assert.match(editorSource, /const enableTextEditing = \(node: HTMLElement, onEditableKeyDown: .*?\) => \{\s*node\.contentEditable = 'true'\s*node\.spellcheck = false/)
+  assert.equal(editorSource.match(/enableTextEditing\(node, onEditableKeyDown\)/g)?.length, 3)
 })
 
 test('visual editor lock toggle disables edits without discarding selected drafts', () => {
@@ -262,8 +323,8 @@ test('visual editor lock toggle disables edits without discarding selected draft
   assert.match(editorSource, /locked\.value = \(event as CustomEvent<boolean>\)\.detail/)
   assert.match(editorSource, /if \(locked\.value\) \{[\s\S]*?clearHover\(\)\s*deselectPreservingDrafts\(\)/)
   assert.match(editorSource, /const deselectPreservingDrafts = \(\) => \{[\s\S]*?node\.removeAttribute\('data-visual-selected'\)/)
-  assert.match(editorSource, /else if \(selected\.value\) \{[\s\S]*?enableTextEditing\(selected\.value\)/)
-  assert.match(editorSource, /if \(locked\.value\) node\.removeAttribute\('contenteditable'\)\s*else \{\s*enableTextEditing\(node\)/)
+  assert.match(editorSource, /else if \(selected\.value\) \{[\s\S]*?enableTextEditing\(selected\.value, onEditableKeyDown\)/)
+  assert.match(editorSource, /if \(locked\.value\) node\.removeAttribute\('contenteditable'\)\s*else \{\s*enableTextEditing\(node, onEditableKeyDown\)/)
   assert.match(editorSource, /target instanceof Node && selected\.value\?\.contains\(target\)/)
   assert.doesNotMatch(editorSource, /if \(locked\.value\) \{\s*if \(\(event\.ctrlKey \|\| event\.metaKey\).*?event\.preventDefault\(\)/s)
   for (const action of ['onClick', 'onInput', 'onPointerDown', 'onPaste'])

@@ -11,6 +11,16 @@
   display: inline-block;
 }
 
+/* Preserve saved plain-text line breaks without changing whitespace on other text. */
+.slidev-layout [data-visual-multiline],
+.slidev-layout .syv-cover-title,
+.slidev-layout .syv-cover-subtitle,
+.slidev-layout .cover-classic-title,
+.slidev-layout .cover-classic-chip,
+.slidev-layout .cover-classic-sub {
+  white-space: pre-line;
+}
+
 /* Visible affordance for the shared visual editor; outline does not affect layout. */
 .slidev-layout [data-visual-selected="true"] {
   outline: 2px solid var(--accent);
@@ -136,4 +146,3 @@
 :root[data-preset] .slidev-form-button.primary:hover {
   background-color: color-mix(in srgb, var(--accent) 85%, white);
 }
-

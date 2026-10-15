@@ -20,9 +20,9 @@ const save = computed(() => ({
   failed: { icon: 'i-carbon:warning-alt', label: 'Ikke gemt' },
 })[editorUi.save])
 
-// Unsaved work and messages keep the bar visible instead of hiding with the nav.
+// Routine autosave stays in the hoverable nav; failures and notices remain visible.
 watchEffect(() => {
-  navPinned.value = showEditor.value && !editorLocked.value && (editorUi.save !== 'saved' || !!message.value)
+  navPinned.value = showEditor.value && !editorLocked.value && (editorUi.save === 'failed' || !!message.value)
 })
 
 const syncEditorLock = (event?: Event) => {
