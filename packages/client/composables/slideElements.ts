@@ -5,6 +5,8 @@ export interface SlideElementData {
   y: number
   width: number
   height: number
+  /** Independent axis scales; legacy `scale` remains the uniform fallback. */
+  dimensions?: { x: number, y: number }
   scale?: number
   rotation?: number
   offset?: { x: number, y: number }
