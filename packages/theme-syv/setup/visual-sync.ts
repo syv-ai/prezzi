@@ -353,10 +353,14 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
         const target = change.target as Extract<VisualChange['target'], { kind: 'overlay' }>
         if (ids.has(target.id)) throw new VisualSyncError('Duplicate overlay target')
         ids.add(target.id)
-        const item = updated.find(candidate => candidate.id === target.id && candidate.type === 'text')
-        if (!item) throw new VisualSyncError('Text overlay no longer exists', 409)
-        if (String(item.text ?? '') !== change.textBefore) throw new VisualSyncError('Overlay text changed', 409)
-        item.text = change.textAfter
+        const item = updated.find(candidate => candidate.id === target.id && (candidate.type === 'text' || candidate.type === 'image'))
+        if (!item) throw new VisualSyncError('Overlay no longer exists', 409)
+        if (item.type === 'text') {
+          if (String(item.text ?? '') !== change.textBefore) throw new VisualSyncError('Overlay text changed', 409)
+          item.text = change.textAfter
+        } else if (change.textAfter !== change.textBefore) {
+          throw new VisualSyncError('Image content cannot be edited as text')
+        }
         if (change.delta.x || change.delta.y) {
           const offset = item.offset ?? { x: 0, y: 0 }
           item.offset = {
@@ -373,6 +377,21 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
         if (change.scale) {
           if (Math.abs(Number(item.scale ?? 1) - change.scale.before) > 0.001) throw new VisualSyncError('Overlay scale no longer matches', 409)
           item.scale = change.scale.after
+        }
+        if (change.dimensions) {
+          const current = item.dimensions ?? { x: Number(item.scale ?? 1), y: Number(item.scale ?? 1) }
+          const { before, after } = change.dimensions
+          if (Math.abs(Number(current.x) - before.x) > 0.001 || Math.abs(Number(current.y) - before.y) > 0.001)
+            throw new VisualSyncError('Overlay dimensions no longer match', 409)
+          if (after.x === after.y) {
+            delete item.dimensions
+            if (after.x === 1) delete item.scale
+            else item.scale = rounded(after.x)
+          } else {
+            item.dimensions = { x: rounded(after.x), y: rounded(after.y) }
+            // Independent dimensions supersede the historical uniform scale field.
+            delete item.scale
+          }
         }
         if (change.rotation) {
           if (Math.abs(Number(item.rotation ?? 0) - change.rotation.before) > 0.001) throw new VisualSyncError('Overlay rotation no longer matches', 409)

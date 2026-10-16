@@ -41,6 +41,33 @@ test('text overlays sync by ID in frontmatter without discarding existing overla
   }]), { status: 409 });
 });
 
+test('image overlays share the visual editor target and persist independent anchored dimensions with undo and redo', async () => {
+  const source = `---\nlayout: cover\nslideElements:\n  - id: image-1\n    type: image\n    url: /photo.png\n    alt: Original alt\n    x: 50\n    y: 60\n    width: 30\n    height: 20\n    scale: 1.5\n    offset: { x: 12, y: -8 }\n    rotation: 0\n---\n`
+  const change = { slideNumber: 1, target: { kind: 'overlay', id: 'image-1' }, textBefore: '', textAfter: '', delta: { x: 20, y: -10 }, dimensions: { before: { x: 1.5, y: 1.5 }, after: { x: 1.8, y: 1.2 } }, rotation: { before: 0, after: 25 } }
+  const moved = applyVisualChanges(source, [change])
+  const image = parseSync(moved, 'slides.md').slides[0].frontmatter.slideElements[0]
+  assert.deepEqual(image.dimensions, { x: 1.8, y: 1.2 })
+  assert.equal(image.scale, undefined)
+  assert.deepEqual(image.offset, { x: 32, y: -18 })
+  assert.equal(image.rotation, 25)
+  assert.equal(image.url, '/photo.png')
+  assert.equal(image.alt, 'Original alt')
+  const history = createVisualHistory()
+  history.record([change])
+  const undone = applyVisualChanges(moved, history.undo[0].backward)
+  assert.equal(parseSync(undone, 'slides.md').slides[0].frontmatter.slideElements[0].scale, 1.5)
+  history.step('undo')
+  const redone = applyVisualChanges(undone, history.redo[0].forward)
+  assert.deepEqual(parseSync(redone, 'slides.md').slides[0].frontmatter.slideElements[0].dimensions, { x: 1.8, y: 1.2 })
+  assert.throws(() => applyVisualChanges(source, [{ ...change, target: { kind: 'overlay', id: 'stale' } }]), { status: 409 })
+  assert.throws(() => applyVisualChanges(source, [{ ...change, textAfter: 'corrupt URL' }]), /Image content cannot be edited as text/)
+  const overlays = await readFile(new URL('../../client/internals/SlideElements.vue', import.meta.url), 'utf8')
+  assert.match(overlays, /:data-visual-id="item\.id"/)
+  assert.match(overlays, /data-visual-element-type="item\.type"/)
+  assert.doesNotMatch(overlays, /data-scale-handle|beginMove|contenteditable/)
+  assert.match(editorSource, /target\.kind === 'overlay' && node\.dataset\.visualElementType !== 'image'/)
+})
+
 test('inserted text width resizes in slide pixels and preserves other frontmatter elements', () => {
   const source = `---\nlayout: cover\nslideElements:\n  - id: text-1\n    type: text\n    text: Text\n    x: 50\n    y: 68\n    width: 30\n    height: 12\n  - id: image-1\n    type: image\n    url: /image.png\n    x: 20\n    y: 68\n    width: 28\n    height: 28\n---\n`
   const change = { slideNumber: 1, target: { kind: 'overlay', id: 'text-1' }, textBefore: 'Text', textAfter: 'Text', delta: { x: 15, y: 0 }, width: { before: 384, after: 420 } }
@@ -78,7 +105,7 @@ test('text overlay moves add slide-pixel offsets without changing authored posit
   const redone = applyVisualChanges(undone, history.redo[0].forward);
   assert.deepEqual(parseSync(redone, 'slides.md').slides[0].frontmatter.slideElements[0].offset, { x: 108, y: -28 });
   const overlays = await readFile(new URL('../../client/internals/SlideElements.vue', import.meta.url), 'utf8');
-  assert.match(overlays, /translate: `\$\{patch\?\.offset\?\.x \?\? item\.offset\?\.x \?\? 0\}px/);
+  assert.match(overlays, /calc\(\$\{item\.x\}% \+ \$\{\(item\.offset\?\.x \?\? 0\) \/ 12\.8\}%\)/);
 });
 
 test('overlay sync refreshes client-mutated deck revision while text guards still reject concurrent edits', async () => {
@@ -128,10 +155,11 @@ test('overlay text is routed into shared visual-editor selection before UI exclu
   assert.match(editorSource, /target\.kind === 'overlay' \? `overlay:\$\{target\.id\}`/);
   const overlays = await readEditorFile(new URL('../../client/internals/SlideElements.vue', import.meta.url), 'utf8');
   assert.match(overlays, /class="slide-element-position" :style="positionStyle\(item\)"/);
-  assert.match(overlays, /class="slide-element" :data-visual-id="item\.id"/);
-  assert.match(overlays, /transform: `translate\(-50%, -50%\) rotate\(\$\{rotation\}deg\) scale\(\$\{scale\}\)`/);
-  assert.match(overlays, /translate: `\$\{patch\?\.offset\?\.x \?\? item\.offset\?\.x \?\? 0\}px/);
-  assert.match(overlays, /not\(\[data-visual-id\]\)/);
+  assert.match(overlays, /class="slide-element slide-element-image" :data-visual-id="item\.id"/);
+  assert.match(overlays, /scale: `\$\{dimensions\.x\} \$\{dimensions\.y\}`/);
+  assert.match(overlays, /rotate: `\$\{item\.rotation \?\? 0\}deg`/);
+  assert.match(overlays, /data-visual-element-type="item\.type"/);
+  assert.doesNotMatch(overlays, /data-scale-handle|beginMove|\.selected\[/);
 });
 
 test('text selection requires a second click to enter editing and add-menu colors follow the preset chrome', async () => {

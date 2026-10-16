@@ -485,10 +485,10 @@ const VisualEditor = defineComponent({
       const key = draftKey(no, target)
       let draft = drafts.get(key)
       if (!draft) {
-        const textCandidate = target.kind === 'overlay' || (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
+        const textCandidate = (target.kind === 'overlay' && node.dataset.visualElementType !== 'image') || (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
         // Frontmatter-backed cover fields are always saved; HTML text waits for its source check below.
-        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: target.kind === 'overlay' || (target.kind === 'cover' && textCandidate), textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node), ...(target.kind === 'overlay' && { sourceKind: 'overlay' }) }
-        draft.textBox = target.kind === 'cover' || target.kind === 'overlay' || (textCandidate && !!readText(node, target).trim())
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'overlay' && node.dataset.visualElementType !== 'image') || (target.kind === 'cover' && textCandidate), textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node), ...(target.kind === 'overlay' && { sourceKind: 'overlay' }) }
+        draft.textBox = target.kind === 'cover' || (target.kind === 'overlay' && node.dataset.visualElementType !== 'image') || (textCandidate && !!readText(node, target).trim())
         drafts.set(key, draft)
         const owner = target.kind === 'html' ? classifyOwner(renderOwnerFile(node)) : undefined
         if (owner?.kind === 'component') draft.sourceKind = 'component'
@@ -755,7 +755,7 @@ const VisualEditor = defineComponent({
         const offset = overlayOffset(draft.node, { x: dx * 1280 / canvas.width, y: dy * 720 / canvas.height })
         const x = offset.x, y = offset.y
         draft.node.style.translate = `${Math.round((dragging.x + x) * 100) / 100}px ${Math.round((dragging.y + y) * 100) / 100}px`
-        draft.delta = { x: Math.round((dragging.x + x - currentSourceTranslate(draft)) * 100) / 100, y: Math.round((dragging.y + y - currentSourceTranslate(draft, 'y')) * 100) / 100 }
+        draft.delta = { x: Math.round((dragging.delta.x + dx * 1280 / canvas.width) * 100) / 100, y: Math.round((dragging.delta.y + dy * 720 / canvas.height) * 100) / 100 }
       } else if (dragging.mode === 'rotate') {
         const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
         draft.rotation = rotationDegrees(dragging.center, slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point, dragging.startRotation)
@@ -777,9 +777,10 @@ const VisualEditor = defineComponent({
         // The overlay's percentage-width parent re-centers after source sync;
         // compensate for that future half-width shift as well as the live box.
         const sourceReflow = draft.target.kind === 'overlay' ? (width - dragging.width / dragging.dimensions.x) / 2 : 0
-        const offset = overlayOffset(draft.node, { x: Math.round((dragging.center.x - fixed.x + sourceReflow) * 100) / 100, y: Math.round((dragging.center.y - fixed.y) * 100) / 100 })
+        const logicalOffset = { x: Math.round((dragging.center.x - fixed.x + sourceReflow) * 100) / 100, y: Math.round((dragging.center.y - fixed.y) * 100) / 100 }
+        const offset = overlayOffset(draft.node, logicalOffset)
         draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
-        draft.delta = { x: Math.round((dragging.delta.x + offset.x) * 100) / 100, y: Math.round((dragging.delta.y + offset.y) * 100) / 100 }
+        draft.delta = { x: Math.round((dragging.delta.x + logicalOffset.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalOffset.y) * 100) / 100 }
       } else {
         const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
         const nextDimensions = resizedDimensions(
@@ -789,9 +790,10 @@ const VisualEditor = defineComponent({
         draft.dimensions = nextDimensions
         draft.scale = nextDimensions.x
         draft.node.style.scale = `${nextDimensions.x} ${nextDimensions.y}`
-        const offset = anchoredResizeDimensions(dragging.width, dragging.height, dragging.width * nextDimensions.x / dragging.dimensions.x, dragging.height * nextDimensions.y / dragging.dimensions.y, dragging.handle, dragging.angle)
+        const logicalOffset = anchoredResizeDimensions(dragging.width, dragging.height, dragging.width * nextDimensions.x / dragging.dimensions.x, dragging.height * nextDimensions.y / dragging.dimensions.y, dragging.handle, dragging.angle)
+        const offset = overlayOffset(draft.node, logicalOffset)
         draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
-        draft.delta = { x: Math.round((dragging.delta.x + offset.x) * 100) / 100, y: Math.round((dragging.delta.y + offset.y) * 100) / 100 }
+        draft.delta = { x: Math.round((dragging.delta.x + logicalOffset.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalOffset.y) * 100) / 100 }
       }
       updateDirty()
       geometryVersion.value++
@@ -1130,7 +1132,7 @@ const VisualEditor = defineComponent({
       const node = selected.value
       const target = imageId ? { kind: 'overlay' as const, id: imageId } : node && identify(node)
       if (!target || target.kind === 'cover' || !imageId && (!node?.isConnected || node?.isContentEditable)) return
-      if (imageId && !slide()?.querySelector(`.slide-element.selected[data-element-id="${imageId}"] img`)) return
+      if (imageId && (!node?.isConnected || identify(node)?.kind !== 'overlay' || identify(node)?.id !== imageId)) return
       const draft = node && [...drafts.values()].find(item => item.node === node)
       if (target.kind === 'html' && draft?.sourceKind && draft.sourceKind !== 'html') return
       structuring = true
