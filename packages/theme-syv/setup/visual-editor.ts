@@ -564,7 +564,7 @@ const VisualEditor = defineComponent({
         && (justSelectedOnPointerDown.contains(target) || !!target.closest('[data-visual-text-drag]'))
       justSelectedOnPointerDown = null
       if (firstClick) { event.preventDefault(); event.stopPropagation(); return }
-      if (target.closest('[data-visual-text-drag]') && selected.value?.isContentEditable) {
+      if (target.closest('[data-visual-text-drag]') && selected.value) {
         const underSurface = targetAtPoint(event.clientX, event.clientY)
         const nested = underSurface ? resolveEditableTarget(underSurface) : null
         if (nested && nested !== selected.value) {
@@ -573,6 +573,7 @@ const VisualEditor = defineComponent({
         }
         event.preventDefault(); event.stopPropagation()
         const node = selected.value
+        if (!node.isContentEditable) { choose(node); return }
         if (event.detail >= 3 && !event.shiftKey) {
           const selection = window.getSelection()
           const range = document.createRange()

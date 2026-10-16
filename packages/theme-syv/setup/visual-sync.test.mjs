@@ -171,6 +171,7 @@ test('text selection requires a second click to enter editing and add-menu color
   const controls = await readEditorFile(new URL('../custom-nav-controls.vue', import.meta.url), 'utf8')
   const menu = await readEditorFile(new URL('../../client/internals/SlideElementMenu.vue', import.meta.url), 'utf8')
   assert.match(editor, /if \(selected\.value === node\) \{[\s\S]*?startTextEditing\(draft, lastPointer\)/)
+  assert.match(editor, /if \(!node\.isContentEditable\) \{ choose\(node\); return \}/)
   assert.match(editor, /Selection is the first click; text editing begins only on a subsequent click/)
   assert.match(menu, /class="syv-element-menu/)
   assert.match(controls, /\.syv-element-menu \{[\s\S]*?background: var\(--chrome-surface\);[\s\S]*?color: var\(--chrome-fg\)/)
