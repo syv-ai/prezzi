@@ -4,6 +4,7 @@ export interface HistoryEntry {
   forward: VisualChange[]
   backward: VisualChange[]
   structure?: { action: 'insert' | 'remove'; slideNumber: number; identity: string; receipt?: unknown; parentPath?: number[]; index?: number }
+  deletion?: { slideNumber: number; target: { id: string } | { path: number[]; tag: string; hash: string }; token: string; deleted: boolean }
 }
 
 const reverse = (change: VisualChange): VisualChange => ({
@@ -46,6 +47,10 @@ export function createVisualHistory() {
     },
     recordStructure(structure: NonNullable<HistoryEntry['structure']>) {
       undo.push({ forward: [], backward: [], structure })
+      redo.length = 0
+    },
+    recordDeletion(deletion: NonNullable<HistoryEntry['deletion']>) {
+      undo.push({ forward: [], backward: [], deletion })
       redo.length = 0
     },
     step(direction: 'undo' | 'redo') {

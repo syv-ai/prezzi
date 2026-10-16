@@ -151,7 +151,7 @@ test('selected editable text drags move the box without selecting text or desele
   assert.match(editor, /document\.documentElement\.style\.userSelect = 'none'/)
   assert.match(editor, /if \(!dragging && selected\.value\?\.isConnected\) captureCaret\(\)/)
   assert.match(editor, /if \(suppressDragClick\) \{[\s\S]*?event\.preventDefault\(\); event\.stopPropagation\(\)/)
-  assert.match(editor, /if \(didMove && movedDraft\.textEditable\)[\s\S]*?restoreCaret\(movedDraft\.node\)/)
+  assert.match(editor, /if \(didMove && movedDraft\.textEditable && movedDraft\.node\.isContentEditable\)[\s\S]*?restoreCaret\(movedDraft\.node\)/)
   assert.match(editor, /Shift-træk markerer tekst/)
   assert.equal((editor.match(/if \(dragging\?\.draft === draft\) \{ dragging = undefined; restoreUserSelect\(\) \}/g) ?? []).length, 2)
   assert.match(editor, /const onPointerCancel[\s\S]*?restoreUserSelect\(\)/)
@@ -203,7 +203,7 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /document\.addEventListener\('dblclick', onDoubleClick, true\)/)
   assert.match(editorSource, /document\.removeEventListener\('mousedown', onMouseDown, true\)/)
   assert.match(editorSource, /document\.removeEventListener\('dblclick', onDoubleClick, true\)/)
-  assert.match(editorSource, /else if \(caretOnRelease && movedDraft\.textEditable\) \{\s*placeCaretAtPoint\(movedDraft\.node, event\.clientX, event\.clientY\)/)
+  assert.match(editorSource, /else if \(caretOnRelease && movedDraft\.textEditable && movedDraft\.node\.isContentEditable\) \{\s*placeCaretAtPoint\(movedDraft\.node, event\.clientX, event\.clientY\)/)
   assert.match(editorSource, /const placeCaretAtPoint = \(node: HTMLElement, x: number, y: number\)/)
   assert.match(editorSource, /if \(suppressDragClick\) \{/)
   assert.match(editorSource, /const onPointerCancel[\s\S]*?if \(dirty\.value\) scheduleSync\(0\)/)
@@ -838,7 +838,7 @@ test('structure receipts after hidden slides read the visible slide', () => {
 
 // Slides pulled in with `src:` live in another file. The editor addresses the
 // visible deck, so edits and receipts must resolve through Slidev's loader.
-import { deckRevision, inspectDeckStructure, loadDeck, syncDeckVisualChanges } from './visual-deck.ts'
+import { deckRevision, inspectDeckStructure, loadDeck, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck.ts'
 
 const withImportedDeck = async (entryMd, partMd, run) => {
   const dir = await mkdtemp(join(tmpdir(), 'visual-deck-'))
@@ -968,4 +968,52 @@ test('text width is a source-owned reversible CSS width for HTML and cover field
   const coverRestored = applyVisualChanges(coverResized, [{ ...coverChange, textAfter: 'Heading', width: { before: 420, after: 300 } }])
   assert.equal(parseSync(coverRestored, 'slides.md').slides[0].frontmatter.visualWidth, undefined)
   assert.equal(coverRestored, cover)
+})
+
+test('source-backed text and image deletion round-trip through server receipts', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'visual-delete-html-'))
+  const entry = join(directory, 'slides.md')
+  const original = '---\nlayout: default\n---\n<div class="frame"><p>Keep</p><div class="body-prose">Remove me</div><img src="/photo.png" alt="Photo" /></div>\n'
+  try {
+    await writeFile(entry, original)
+    for (const path of [[0, 1], [0, 2]]) {
+      const { receipt } = await inspectDeckStructure(entry, 1, path)
+      const deleted = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+        action: 'delete', slideNumber: 1, path: receipt.path, tag: receipt.tag, hash: receipt.hash,
+      })
+      assert.ok(deleted.deletionToken)
+      await assert.rejects(syncDeckStructureChange(entry, revision(original), { action: 'restore', slideNumber: 1, token: deleted.deletionToken }), { status: 409 })
+      const reduced = await readFile(entry, 'utf8')
+      assert.notEqual(reduced, original)
+      const restored = await syncDeckStructureChange(entry, deleted.revision, { action: 'restore', slideNumber: 1, token: deleted.deletionToken })
+      assert.equal(await readFile(entry, 'utf8'), original)
+      await assert.rejects(syncDeckStructureChange(entry, restored.revision, { action: 'restore', slideNumber: 1, token: deleted.deletionToken }), { status: 409 })
+    }
+    const parent = (await inspectDeckStructure(entry, 1, [0])).receipt
+    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+      action: 'delete', slideNumber: 1, path: [0, 1], tag: 'div', hash: '0'.repeat(64),
+    }), { status: 409 })
+    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+      action: 'delete', slideNumber: 1, path: parent.path, tag: parent.tag, hash: parent.hash,
+    }), /leaf text and image/)
+    assert.equal(await readFile(entry, 'utf8'), original)
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test('inserted text and image delete and restore in place on cover slides', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'visual-delete-overlays-'))
+  const entry = join(directory, 'slides.md')
+  const original = '---\nlayout: cover\ntitle: Keep\nslideElements:\n  - id: one\n    type: text\n    text: First\n    x: 50\n  - id: photo\n    type: image\n    url: /photo.png\n    x: 20\n  - id: two\n    type: text\n    text: Last\n    x: 70\n---\n'
+  try {
+    await writeFile(entry, original)
+    for (const id of ['one', 'photo', 'two']) {
+      const before = parseSync(await readFile(entry, 'utf8'), entry).slides[0].frontmatter.slideElements
+      const gone = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), { action: 'delete', slideNumber: 1, id })
+      assert.deepEqual(parseSync(await readFile(entry, 'utf8'), entry).slides[0].frontmatter.slideElements.map(item => item.id), before.filter(item => item.id !== id).map(item => item.id))
+      const back = await syncDeckStructureChange(entry, gone.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken })
+      assert.deepEqual(parseSync(await readFile(entry, 'utf8'), entry).slides[0].frontmatter.slideElements, before)
+      await assert.rejects(syncDeckStructureChange(entry, back.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken }), { status: 409 })
+    }
+    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), { action: 'delete', slideNumber: 1, id: 'missing' }), { status: 409 })
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })

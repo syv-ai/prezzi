@@ -7,26 +7,57 @@ export type ElementPath = number[]
 export type MarkdownSpan = { start: number; end: number }
 export type StructureReceipt = { kind: 'html'; slideNumber: number; path: ElementPath; tag: string; hash: string; className: string; text: string }
   | { kind: 'markdown'; slideNumber: number; path: []; tag: string; hash: string; className: ''; text: string; line: number; span: MarkdownSpan }
-export type DeletionReceipt = { token: string; slideNumber: number; kind: 'html'; tag: string; markup: string; before: string; after: string; hash: string }
-
-export function inspectDeletionSource(source: string, change: Extract<StructureChange, { action: 'delete' }>, resolve: SlideResolver = visibleSlide): Omit<DeletionReceipt, 'token'> {
-  if (!validPath(change.path) || !tagValid(change.tag)) throw new VisualSyncError('Invalid deletion path')
-  const { slide, root } = slideInfo(source, change.slideNumber, resolve)
-  const node = element(root, change.path), raw = markup(slide, node), tag = node.tag.toLowerCase()
-  const leaf = tag === 'img' ? node.children.length === 0 : node.children.every((child: any) => child.type === NodeTypes.TEXT)
-  const locked = node.props.some((p: any) => p.type === NodeTypes.ATTRIBUTE && (/^data-visual-/.test(p.name) || p.name === 'contenteditable'))
-  if (!leaf || !['img', 'p', 'span', 'strong', 'em', 'b', 'i', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag) || locked || attr(node, 'data-visual-id') !== undefined)
-    throw new VisualSyncError('Only unlocked source-backed leaf text and image elements can be deleted')
-  if (tag !== change.tag || hash(raw) !== change.hash) throw new VisualSyncError('Deletion target changed', 409)
-  return { kind: 'html', slideNumber: change.slideNumber, tag, markup: raw,
-    before: slide.content.slice(Math.max(0, node.loc.start.offset - 48), node.loc.start.offset),
-    after: slide.content.slice(node.loc.end.offset, node.loc.end.offset + 48), hash: hash(raw) }
-}
+export type DeletionReceipt =
+  | { token: string; slideNumber: number; kind: 'html'; markup: string; before: string; after: string }
+  | { token: string; slideNumber: number; kind: 'overlay'; item: Record<string, unknown>; index: number; previousId?: string; nextId?: string }
+export type DeleteHtmlChange = { action: 'delete'; slideNumber: number; path: ElementPath; tag: string; hash: string }
+export type DeleteOverlayChange = { action: 'delete'; slideNumber: number; id: string }
 export type StructureChange =
   | { action: 'insert'; slideNumber: number; source: StructureReceipt; parentPath: ElementPath; index: number; identity?: string }
   | { action: 'remove'; slideNumber: number; identity: string; path: ElementPath; tag: string; hash: string }
-  | { action: 'delete'; slideNumber: number; path: ElementPath; tag: string; hash: string }
-  | { action: 'restore'; receipt: { token: string } }
+  | DeleteHtmlChange | DeleteOverlayChange
+  | { action: 'restore'; slideNumber: number; token: string }
+
+export function inspectDeletionSource(source: string, change: DeleteHtmlChange, resolve: SlideResolver = visibleSlide): Omit<Extract<DeletionReceipt, { kind: 'html' }>, 'token'> {
+  if (!validPath(change.path) || !change.path.length || !tagValid(change.tag)) throw new VisualSyncError('Invalid deletion path')
+  const { slide, root } = slideInfo(source, change.slideNumber, resolve)
+  const node = element(root, change.path), raw = markup(slide, node), tag = node.tag.toLowerCase()
+  const textChild = (child: any) => child.type === NodeTypes.TEXT || child.type === NodeTypes.ELEMENT
+    && child.tag === 'br' && child.props.some((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-line-break')
+  const leaf = tag === 'img' ? node.children.length === 0 : node.children.every(textChild)
+  if (!leaf || !['img', 'div', 'p', 'span', 'strong', 'em', 'b', 'i', 'small', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)
+    || node.props.some((prop: any) => prop.name === 'contenteditable'))
+    throw new VisualSyncError('Only source-backed leaf text and image elements can be deleted')
+  if (tag !== change.tag || hash(raw) !== change.hash) throw new VisualSyncError('Deletion target changed', 409)
+  return { kind: 'html', slideNumber: change.slideNumber, markup: raw,
+    before: slide.content.slice(Math.max(0, node.loc.start.offset - 48), node.loc.start.offset),
+    after: slide.content.slice(node.loc.end.offset, node.loc.end.offset + 48) }
+}
+function overlaySlide(source: string, slideNumber: number, resolve: SlideResolver) {
+  if (!Number.isInteger(slideNumber) || slideNumber < 1) throw new VisualSyncError('Invalid slide number')
+  const parsed = parseSync(source, 'slides.md')
+  const slide = resolve(parsed.slides, slideNumber)
+  if (!slide?.frontmatterDoc) throw new VisualSyncError('Overlay slide no longer exists', 409)
+  const items = slide.frontmatter.slideElements
+  if (!Array.isArray(items)) throw new VisualSyncError('No slide elements on this slide', 409)
+  return { slide, items: items as Array<Record<string, unknown>> }
+}
+function replaceOverlayItems(source: string, slide: any, items: Array<Record<string, unknown>>) {
+  const frontmatter = slide.raw.match(/^---[^\n]*\n[\s\S]*?\n---/)
+  if (!frontmatter) throw new VisualSyncError('Overlay frontmatter not found')
+  const doc = slide.frontmatterDoc.clone()
+  doc.set('slideElements', items)
+  const start = source.split('\n').slice(0, slide.start).reduce((n, line) => n + line.length + 1, 0)
+  return patch(source, [{ start, end: start + frontmatter[0].length, text: `---\n${doc.toString().trimEnd()}\n---` }])
+}
+export function inspectOverlayDeletion(source: string, change: DeleteOverlayChange, resolve: SlideResolver = visibleSlide): Omit<Extract<DeletionReceipt, { kind: 'overlay' }>, 'token'> {
+  if (typeof change.id !== 'string' || !/^[\w-]{1,128}$/.test(change.id)) throw new VisualSyncError('Invalid overlay ID')
+  const { items } = overlaySlide(source, change.slideNumber, resolve)
+  const index = items.findIndex(item => item.id === change.id && (item.type === 'text' || item.type === 'image'))
+  if (index < 0 || items.filter(item => item.id === change.id).length !== 1) throw new VisualSyncError('Overlay no longer exists', 409)
+  return { kind: 'overlay', slideNumber: change.slideNumber, item: { ...items[index] }, index,
+    previousId: items[index - 1]?.id as string | undefined, nextId: items[index + 1]?.id as string | undefined }
+}
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const validPath = (path: ElementPath) => Array.isArray(path) && path.length <= 20 && path.every(n => Number.isInteger(n) && n >= 0 && n <= 100)
@@ -199,23 +230,26 @@ export function inspectStructureSource(source: string, slideNumber: number, path
 }
 
 /** Applies source-derived clone/remove operations. Client markup is never accepted. */
-export function applyStructureChange(source: string, change: StructureChange, resolve: SlideResolver = visibleSlide): string {
+export function applyStructureChange(source: string, change: StructureChange, resolve: SlideResolver = visibleSlide, trusted?: DeletionReceipt): string {
   if (!change || !['insert', 'remove', 'delete', 'restore'].includes(change.action)) throw new VisualSyncError('Invalid structure action')
   if (change.action === 'restore') {
-    const receipt = change.receipt
-    if (!receipt || typeof receipt.token !== 'string') throw new VisualSyncError('Invalid deletion receipt', 409)
-    throw new VisualSyncError('Restore receipts must be resolved by the sync service', 409)
-    const { slide } = slideInfo(source, receipt.slideNumber, resolve)
+    if (!trusted || trusted.token !== change.token || trusted.slideNumber !== change.slideNumber)
+      throw new VisualSyncError('Invalid deletion receipt', 409)
+    if (trusted.kind === 'overlay') {
+      const { slide, items } = overlaySlide(source, change.slideNumber, resolve)
+      if (items.some(item => item.id === trusted.item.id) || trusted.index > items.length
+        || items[trusted.index - 1]?.id !== trusted.previousId || items[trusted.index]?.id !== trusted.nextId)
+        throw new VisualSyncError('Overlay restore target changed', 409)
+      return replaceOverlayItems(source, slide, [...items.slice(0, trusted.index), trusted.item, ...items.slice(trusted.index)])
+    }
+    const { slide } = slideInfo(source, change.slideNumber, resolve)
     const contentStart = sourceContentStart(source, slide)
     const candidates: number[] = []
-    let at = 0
-    while ((at = slide.content.indexOf(receipt.after, at)) >= 0) {
-      if (slide.content.slice(0, at).endsWith(receipt.before)) candidates.push(at)
-      at += Math.max(receipt.after.length, 1)
-    }
+    for (let at = 0; at <= slide.content.length; at++)
+      if (slide.content.slice(0, at).endsWith(trusted.before) && slide.content.startsWith(trusted.after, at)) candidates.push(at)
     if (candidates.length !== 1) throw new VisualSyncError('Deletion restore target changed or is ambiguous', 409)
     const insertion = candidates[0]
-    return patch(source, [{ start: contentStart + insertion, end: contentStart + insertion, text: receipt.markup }])
+    return patch(source, [{ start: contentStart + insertion, end: contentStart + insertion, text: trusted.markup }])
   }
   if (change.action === 'insert') {
     if (!change.source || !['html', 'markdown'].includes(change.source.kind) || !tagValid(change.source.tag)) throw new VisualSyncError('Invalid source path')
@@ -253,7 +287,7 @@ export function applyStructureChange(source: string, change: StructureChange, re
     if (!change.parentPath.length && change.source.kind === 'html'
       && change.source.slideNumber === change.slideNumber && change.source.path.length === 1
       && change.index === change.source.path[0] + 1) {
-      const sourceIndex = topLevel.findIndex(entry => 'node' in entry
+      const sourceIndex = topLevel.findIndex((entry: { offset: number; node?: any }) => entry.node
         && entry.node.loc.start.offset === target.loc.start.offset)
       if (sourceIndex < 0) throw new VisualSyncError('Source block no longer exists', 409)
       insertionIndex = sourceIndex + 1
@@ -318,20 +352,15 @@ export function applyStructureChange(source: string, change: StructureChange, re
       : clone
     return patch(source, [{ start: absolute, end: absolute, text: prefix + markedGap + suffix }])
   }
+  if (change.action === 'delete' && 'id' in change) {
+    const { slide, items } = overlaySlide(source, change.slideNumber, resolve)
+    inspectOverlayDeletion(source, change, resolve)
+    return replaceOverlayItems(source, slide, items.filter(item => item.id !== change.id))
+  }
   const { slide, root } = slideInfo(source, change.slideNumber, resolve)
   if (change.action === 'delete') {
-    if (!validPath(change.path) || !tagValid(change.tag)) throw new VisualSyncError('Invalid deletion path')
+    inspectDeletionSource(source, change, resolve)
     const node = element(root, change.path)
-    const raw = markup(slide, node)
-    const tag = node.tag.toLowerCase()
-    const leaf = tag === 'img' ? node.children.length === 0 : node.children.every((child: any) => child.type === NodeTypes.TEXT)
-    const locked = node.props.some((p: any) => p.type === NodeTypes.ATTRIBUTE && (/^data-visual-/.test(p.name) || p.name === 'contenteditable'))
-    if (!leaf || !['img', 'p', 'span', 'strong', 'em', 'b', 'i', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)
-      || locked || attr(node, 'data-visual-id') !== undefined)
-      throw new VisualSyncError('Only unlocked source-backed leaf text and image elements can be deleted')
-    if (tag !== change.tag || hash(raw) !== change.hash) throw new VisualSyncError('Deletion target changed', 409)
-    const before = slide.content.slice(Math.max(0, node.loc.start.offset - 48), node.loc.start.offset)
-    const after = slide.content.slice(node.loc.end.offset, node.loc.end.offset + 48)
     const contentStart = sourceContentStart(source, slide)
     return patch(source, [{ start: contentStart + node.loc.start.offset, end: contentStart + node.loc.end.offset, text: '' }])
   }

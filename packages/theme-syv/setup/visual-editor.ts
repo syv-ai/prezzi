@@ -87,6 +87,7 @@ const VisualEditor = defineComponent({
     let unlockShortcuts: (() => void) | undefined
     let dragging: { draft: Draft; startX: number; startY: number; x: number; y: number; pointerId: number; moved: boolean; delta: Position; mode: 'move' | 'resize' | 'resize-width' | 'rotate'; startScale: number; dimensions: { x: number; y: number }; startWidth?: number; startInlineWidth?: string; startRotation: number; center: { x: number; y: number }; handle: string; width: number; height: number; angle: number; caretOnRelease?: boolean } | undefined
     let suppressDragClick = false
+    let justSelectedOnPointerDown: HTMLElement | null = null
     let priorUserSelect: string | undefined
     const restoreUserSelect = () => {
       if (priorUserSelect === undefined) return
@@ -539,16 +540,21 @@ const VisualEditor = defineComponent({
         // Keep navigation shortcuts suppressed while an asynchronous source check runs.
         unlockShortcuts = lockShortcuts()
       }
-      status.value = 'Klik og skriv; træk for at flytte. Shift-træk markerer tekst.'
+      status.value = 'Klik igen for at skrive; Delete/Backspace sletter det valgte element. Shift-træk markerer tekst.'
     }
     const onClick = (event: MouseEvent) => {
       if (locked.value) return
       if (suppressDragClick) {
         suppressDragClick = false
+        justSelectedOnPointerDown = null
         event.preventDefault(); event.stopPropagation()
         return
       }
       const target = event.target as Element
+      const firstClick = justSelectedOnPointerDown && selected.value === justSelectedOnPointerDown
+        && (justSelectedOnPointerDown.contains(target) || !!target.closest('[data-visual-text-drag]'))
+      justSelectedOnPointerDown = null
+      if (firstClick) { event.preventDefault(); event.stopPropagation(); return }
       if (target.closest('[data-visual-text-drag]') && selected.value?.isContentEditable) {
         const underSurface = targetAtPoint(event.clientX, event.clientY)
         const nested = underSurface ? resolveEditableTarget(underSurface) : null
@@ -693,6 +699,7 @@ const VisualEditor = defineComponent({
       const insideSelected = selected.value?.contains(node)
       const wasSelected = selected.value === node
       choose(node)
+      if (!wasSelected) justSelectedOnPointerDown = node
       const target = identify(node)
       if (!target) return
       const draft = drafts.get(draftKey(slideNumber(), target))
@@ -805,11 +812,10 @@ const VisualEditor = defineComponent({
       dragging = undefined
       restoreUserSelect()
       // The source check may have confirmed the text while it was being dragged.
-      if (movedDraft.textEditable && selected.value === movedDraft.node && !movedDraft.node.isContentEditable && !locked.value) startTextEditing(movedDraft)
-      if (didMove && movedDraft.textEditable) {
+      if (didMove && movedDraft.textEditable && movedDraft.node.isContentEditable) {
         window.getSelection()?.removeAllRanges()
         restoreCaret(movedDraft.node)
-      } else if (caretOnRelease && movedDraft.textEditable) {
+      } else if (caretOnRelease && movedDraft.textEditable && movedDraft.node.isContentEditable) {
         placeCaretAtPoint(movedDraft.node, event.clientX, event.clientY)
         captureCaret()
       }
@@ -957,6 +963,27 @@ const VisualEditor = defineComponent({
       if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return
+      if (entry.deletion) {
+        syncing.value = true
+        try {
+          await loadRevision()
+          const op = entry.deletion
+          if (op.deleted) {
+            await postStructure({ action: 'restore', slideNumber: op.slideNumber, token: op.token })
+            op.deleted = false
+          } else {
+            const result = await postStructure({ action: 'delete', slideNumber: op.slideNumber, ...op.target })
+            if (!result.deletionToken) throw new Error('Deletion receipt is unavailable')
+            op.token = result.deletionToken
+            op.deleted = true
+          }
+          clearSelection()
+          history.step(direction); historyVersion.value++
+          status.value = direction === 'undo' ? 'Elementet er gendannet.' : 'Elementet er slettet igen.'
+        } catch (error) { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` }
+        finally { syncing.value = false }
+        return
+      }
       if (entry.structure) {
         syncing.value = true
         try {
@@ -1097,6 +1124,39 @@ const VisualEditor = defineComponent({
       sourceRevision = result.revision
       return result
     }
+    const deleteSelected = async (imageId?: string) => {
+      if (locked.value || structuring || failed.value || composing || dragging) return
+      const slideNo = slideNumber()
+      const node = selected.value
+      const target = imageId ? { kind: 'overlay' as const, id: imageId } : node && identify(node)
+      if (!target || target.kind === 'cover' || !imageId && (!node?.isConnected || node?.isContentEditable)) return
+      if (imageId && !slide()?.querySelector(`.slide-element.selected[data-element-id="${imageId}"] img`)) return
+      const draft = node && [...drafts.values()].find(item => item.node === node)
+      if (target.kind === 'html' && draft?.sourceKind && draft.sourceKind !== 'html') return
+      structuring = true
+      try {
+        if (!(await flushDrafts()) || locked.value || slideNo !== slideNumber()) return
+        await loadRevision()
+        let deletion: { id: string } | { path: number[]; tag: string; hash: string }
+        if (target.kind === 'overlay') deletion = { id: target.id }
+        else {
+          const path = selectedHtmlPath()
+          if (!path || !node) return
+          const checked = await receiptFor(slideNo, path, node)
+          if (checked.receipt.kind !== 'html') { status.value = 'Dette element er ikke skrevet som HTML på sliden.'; return }
+          sourceRevision = checked.revision
+          deletion = { path: checked.receipt.path, tag: checked.receipt.tag, hash: checked.receipt.hash }
+        }
+        syncing.value = true
+        const result = await postStructure({ action: 'delete', slideNumber: slideNo, ...deletion })
+        if (!result.deletionToken) throw new Error('Deletion receipt is unavailable')
+        history.recordDeletion({ slideNumber: slideNo, target: deletion, token: result.deletionToken, deleted: true })
+        historyVersion.value++
+        clearSelection()
+        status.value = 'Elementet er slettet. Fortryd for at gendanne det.'
+      } catch (error) { failed.value = true; status.value = `Kunne ikke slette elementet: ${error instanceof Error ? error.message : String(error)}` }
+      finally { syncing.value = false; structuring = false }
+    }
     const waitForIdentity = async (identity: string, slideNo = slideNumber()) => {
       for (let i = 0; i < 40; i++) {
         const node = document.querySelector<HTMLElement>(`.slidev-page-${slideNo} [data-visual-id="${identity}"]`)
@@ -1222,6 +1282,14 @@ const VisualEditor = defineComponent({
         unlockShortcuts?.()
         unlockShortcuts = undefined
       }
+      if (['Backspace', 'Delete'].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !composing && selected.value && !selected.value.isContentEditable) {
+        const target = event.target
+        if (target instanceof Element && target.closest('input,textarea,[contenteditable],.slide-element:not([data-visual-id])')) return
+        if (identify(selected.value)?.kind === 'cover') return
+        event.preventDefault(); event.stopPropagation()
+        void deleteSelected()
+        return
+      }
       if (!(event.ctrlKey || event.metaKey) || event.altKey || composing) return
       const key = event.key.toLowerCase()
       const selection = window.getSelection()
@@ -1340,6 +1408,12 @@ const VisualEditor = defineComponent({
     document.addEventListener('compositionend', onCompositionEnd, true)
     document.addEventListener('focusout', onBlur, true)
     document.addEventListener('keydown', onKeyDown, true)
+    const onOverlayDelete = (event: Event) => {
+      const detail = (event as CustomEvent<{ id: string; slideNumber: number }>).detail
+      if (detail?.slideNumber !== slideNumber() || typeof detail.id !== 'string' || !/^[\w-]{1,128}$/.test(detail.id)) return
+      void deleteSelected(detail.id)
+    }
+    document.addEventListener('syv-visual-delete-overlay', onOverlayDelete)
     document.addEventListener('selectionchange', onSelectionChange)
     window.addEventListener('resize', updateHandleGeometry)
     window.addEventListener('scroll', updateHandleGeometry, true)
@@ -1373,6 +1447,7 @@ const VisualEditor = defineComponent({
       document.removeEventListener('compositionend', onCompositionEnd, true)
       document.removeEventListener('focusout', onBlur, true)
       document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('syv-visual-delete-overlay', onOverlayDelete)
       document.removeEventListener('selectionchange', onSelectionChange)
       window.removeEventListener('resize', updateHandleGeometry)
       window.removeEventListener('scroll', updateHandleGeometry, true)

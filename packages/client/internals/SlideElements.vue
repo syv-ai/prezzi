@@ -73,6 +73,7 @@ function beginMove(event: PointerEvent, item: SlideElement) {
   const handle = (event.target as HTMLElement).dataset.scaleHandle
   event.preventDefault()
   const element = (event.target as HTMLElement).closest('.slide-element') as HTMLElement
+  element.focus()
   const bounds = element.parentElement!.getBoundingClientRect()
   const mode = event.ctrlKey || event.metaKey ? 'rotate' : (event.altKey || altDown.value) ? 'scale' : (event.target as HTMLElement).classList.contains('resize-handle') ? 'resize' : 'move'
   gesture = { id: item.id, pointerId: event.pointerId, base: item, start: { x: event.clientX, y: event.clientY }, center: { x: bounds.left + bounds.width * item.x / 100, y: bounds.top + bounds.height * item.y / 100 }, bounds, mode, handle }
@@ -109,7 +110,13 @@ function endMove(event: PointerEvent) {
     change(current.id, patch)
 }
 function onElementKeydown(event: KeyboardEvent, item: SlideElement) {
-  if (item.type === 'text' || !editing.value || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
+  if (item.type === 'text' || !editing.value || activeId.value !== item.id) return
+  if (['Backspace', 'Delete'].includes(event.key) && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    event.preventDefault(); event.stopPropagation()
+    document.dispatchEvent(new CustomEvent('syv-visual-delete-overlay', { detail: { id: item.id, slideNumber: no.value } }))
+    return
+  }
+  if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
   if (event.target instanceof HTMLElement && event.target.isContentEditable && !event.altKey && !event.ctrlKey && !event.metaKey) return
   event.preventDefault(); event.stopPropagation(); activeId.value = item.id
   const step = event.shiftKey ? 5 : 1
@@ -135,8 +142,9 @@ function displayStyle(item: SlideElement) {
     scale: String(scale), rotate: `${rotation}deg`,
   }
 }
-watch(no, cancelGesture)
-watch(locked, value => { if (value) cancelGesture() })
+watch(no, () => { cancelGesture(); activeId.value = '' })
+watch(elements, items => { if (activeId.value && !items.some(item => item.id === activeId.value)) activeId.value = '' })
+watch(locked, value => { if (value) { cancelGesture(); activeId.value = '' } })
 </script>
 
 <template>
@@ -145,7 +153,7 @@ watch(locked, value => { if (value) cancelGesture() })
       <div v-if="item.type === 'text'" class="slide-element-position" :style="positionStyle(item)">
         <div class="slide-element" :data-visual-id="item.id" :class="{ editable: editing, selected: activeId === item.id }" :style="displayStyle(item)" :tabindex="editing ? 0 : undefined" :aria-describedby="editing ? 'slide-element-keyboard-help' : undefined" v-editable-text="item.text" role="textbox" aria-label="Slide text element" @pointerdown="beginMove($event, item)" @focus="activeId = item.id" @keydown="onElementKeydown($event, item)">{{ item.text }}</div>
       </div>
-      <div v-else class="slide-element" data-visual-editor="" :class="{ editable: editing, selected: activeId === item.id, scaling: activeId === item.id && altDown }" :style="{ ...positionStyle(item), ...displayStyle(item) }" :tabindex="editing ? 0 : undefined" :aria-describedby="editing ? 'slide-element-keyboard-help' : undefined" @pointerdown="beginMove($event, item)" @focus="activeId = item.id" @keydown="onElementKeydown($event, item)">
+      <div v-else class="slide-element" data-visual-editor="" :data-element-id="item.id" :class="{ editable: editing, selected: activeId === item.id, scaling: activeId === item.id && altDown }" :style="{ ...positionStyle(item), ...displayStyle(item) }" :tabindex="editing ? 0 : undefined" :aria-describedby="editing ? 'slide-element-keyboard-help' : undefined" @pointerdown="beginMove($event, item)" @focus="activeId = item.id" @keydown="onElementKeydown($event, item)">
         <img :src="item.url" :alt="item.alt || 'Slide image'" draggable="false">
         <button v-if="editing && activeId === item.id" class="resize-handle" aria-label="Resize element" @pointerdown.stop="beginMove($event, item)" />
         <template v-if="editing && activeId === item.id && altDown">
@@ -153,7 +161,7 @@ watch(locked, value => { if (value) cancelGesture() })
         </template>
       </div>
     </template>
-    <p v-if="editing" id="slide-element-keyboard-help" class="sr-only">Use arrow keys to move the selected element. Hold Shift to move faster. Hold Control or Command with an arrow key to resize. Hold Control or Command and drag to rotate; hold Option or Alt and drag a scale handle to scale uniformly. In text, use Alt with an arrow key to move without changing the caret.</p>
+    <p v-if="editing" id="slide-element-keyboard-help" class="sr-only">Press Backspace or Delete to remove the selected image; use undo to restore it. Use arrow keys to move the selected element. Hold Shift to move faster. Hold Control or Command with an arrow key to resize. Hold Control or Command and drag to rotate; hold Option or Alt and drag a scale handle to scale uniformly. In text, use Alt with an arrow key to move without changing the caret.</p>
     <div v-if="error" class="element-error" role="alert">{{ error }}</div>
   </div>
 </template>
