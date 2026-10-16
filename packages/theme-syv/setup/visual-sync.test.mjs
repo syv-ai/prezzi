@@ -997,6 +997,21 @@ test('source-backed text and image deletion round-trip through server receipts',
       action: 'delete', slideNumber: 1, path: parent.path, tag: parent.tag, hash: parent.hash,
     }), /leaf text and image/)
     assert.equal(await readFile(entry, 'utf8'), original)
+    const empty = '---\nlayout: default\n---\n<div class="frame-content">  </div>\n'
+    await writeFile(entry, empty)
+    const container = (await inspectDeckStructure(entry, 1, [0])).receipt
+    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+      action: 'delete', slideNumber: 1, path: container.path, tag: container.tag, hash: container.hash,
+    }), /leaf text and image/)
+    for (const single of ['---\nlayout: default\n---\n<p>Only</p>', '---\nlayout: default\n---\n<p>Only</p>\n']) {
+      await writeFile(entry, single)
+      const receipt = (await inspectDeckStructure(entry, 1, [0])).receipt
+      const gone = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+        action: 'delete', slideNumber: 1, path: receipt.path, tag: receipt.tag, hash: receipt.hash,
+      })
+      await syncDeckStructureChange(entry, gone.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken })
+      assert.equal(await readFile(entry, 'utf8'), single)
+    }
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 

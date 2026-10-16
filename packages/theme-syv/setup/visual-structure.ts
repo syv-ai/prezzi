@@ -26,6 +26,7 @@ export function inspectDeletionSource(source: string, change: DeleteHtmlChange, 
     && child.tag === 'br' && child.props.some((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-line-break')
   const leaf = tag === 'img' ? node.children.length === 0 : node.children.every(textChild)
   if (!leaf || !['img', 'div', 'p', 'span', 'strong', 'em', 'b', 'i', 'small', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)
+    || tag === 'div' && !node.children.some((child: any) => child.type === NodeTypes.TEXT && child.content.trim())
     || node.props.some((prop: any) => prop.name === 'contenteditable'))
     throw new VisualSyncError('Only source-backed leaf text and image elements can be deleted')
   if (tag !== change.tag || hash(raw) !== change.hash) throw new VisualSyncError('Deletion target changed', 409)
@@ -89,7 +90,9 @@ function attr(node: any, name: string): string | undefined {
 }
 function layout(slide: any, parsed: any) { return slide.frontmatter.layout ?? parsed.slides[0]?.frontmatter.defaults?.layout ?? 'default' }
 function sourceContentStart(source: string, slide: any): number {
-  const contentOffset = slide.raw.indexOf(slide.content)
+  const contentOffset = slide.content
+    ? slide.raw.indexOf(slide.content)
+    : (slide.raw.match(/^---[^\n]*\n[\s\S]*?\n---\n?/)?.[0].length ?? -1)
   if (contentOffset < 0) throw new VisualSyncError('Slide content not found')
   const lines = source.split('\n')
   if (!Number.isInteger(slide.start) || slide.start < 0 || slide.start >= lines.length)
@@ -103,11 +106,11 @@ function markup(slide: any, node: any): string {
   if (start < 0) throw new VisualSyncError('Source element is ambiguous', 409)
   return slide.content.slice(node.loc.start.offset, node.loc.end.offset)
 }
-function slideInfo(source: string, slideNumber: number, resolve: SlideResolver = visibleSlide) {
+function slideInfo(source: string, slideNumber: number, resolve: SlideResolver = visibleSlide, allowEmpty = false) {
   if (!Number.isInteger(slideNumber) || slideNumber < 1) throw new VisualSyncError('Invalid slide number')
   const parsed = parseSync(source, 'slides.md'), slide = resolve(parsed.slides, slideNumber)
   if (!slide) throw new VisualSyncError('Slide no longer exists', 409)
-  if (layout(slide, parsed) !== 'default' || !slide.content) throw new VisualSyncError('Structure edits are supported only on default-layout content slides')
+  if (layout(slide, parsed) !== 'default' || !allowEmpty && !slide.content) throw new VisualSyncError('Structure edits are supported only on default-layout content slides')
   return { parsed, slide, root: parseTemplate(slide.content, { comments: true }) }
 }
 
@@ -242,7 +245,7 @@ export function applyStructureChange(source: string, change: StructureChange, re
         throw new VisualSyncError('Overlay restore target changed', 409)
       return replaceOverlayItems(source, slide, [...items.slice(0, trusted.index), trusted.item, ...items.slice(trusted.index)])
     }
-    const { slide } = slideInfo(source, change.slideNumber, resolve)
+    const { slide } = slideInfo(source, change.slideNumber, resolve, true)
     const contentStart = sourceContentStart(source, slide)
     const candidates: number[] = []
     for (let at = 0; at <= slide.content.length; at++)
