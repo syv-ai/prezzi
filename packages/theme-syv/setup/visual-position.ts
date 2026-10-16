@@ -14,3 +14,17 @@ export function rebaseVisualPosition(
     y: rendered.y + pending.y - alreadySaved('y'),
   }
 }
+
+/** Overlays encode saved slide-pixel offsets in their position, not CSS translate. */
+export function rebaseOverlayPosition(
+  rendered: Position,
+  committed: Position,
+  source: Position,
+  pending: Position,
+  viewportScale: Position,
+): Position {
+  return {
+    x: rendered.x + (committed.x + pending.x - source.x) * viewportScale.x,
+    y: rendered.y + (committed.y + pending.y - source.y) * viewportScale.y,
+  }
+}

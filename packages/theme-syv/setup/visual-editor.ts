@@ -1,7 +1,7 @@
 import { lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
 import { createApp, defineComponent, h, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import type { Position } from './visual-position'
-import { rebaseVisualPosition } from './visual-position'
+import { rebaseOverlayPosition, rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
 import { revisionForVisualChanges } from './visual-sync-revision'
@@ -39,6 +39,7 @@ interface Draft {
   rotation: number
   sourceKind?: string
   sourcePath?: number[]
+  sourceOffsetBefore?: Position
 }
 
 const rotationCursor = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M25 11a10 10 0 1 0 1 9' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M21 5l6 6-8 1' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, crosshair`
@@ -138,6 +139,9 @@ const VisualEditor = defineComponent({
       return r.width > 0 && r.height > 0 && getComputedStyle(page).display !== 'none'
     })
     const currentTranslate = (node: HTMLElement): Position => visualTranslate(node.style.translate)
+    const overlaySourceOffset = (node: HTMLElement): Position => ({
+      x: Number(node.dataset.visualSourceOffsetX ?? 0), y: Number(node.dataset.visualSourceOffsetY ?? 0),
+    })
     const elementPath = (node: HTMLElement, layout: HTMLElement): number[] | null => {
       const path: number[] = []
       for (let current: HTMLElement | null = node; current && current !== layout; current = current.parentElement) {
@@ -354,7 +358,12 @@ const VisualEditor = defineComponent({
           const pendingDimensions = { ...draft.dimensions }
           const baseline = { x: currentSourceTranslate(draft), y: currentSourceTranslate(draft, 'y') }
           const saving = inFlightMoves.get(draft)
-          const position = rebaseVisualPosition(rendered, baseline, draft.delta, saving)
+          const position = draft.target.kind === 'overlay'
+            ? rebaseOverlayPosition(rendered, draft.sourceOffsetBefore ?? { x: 0, y: 0 }, overlaySourceOffset(node), draft.delta, {
+                x: (overlayPage(node)?.offsetWidth ?? 1280) / 1280,
+                y: (overlayPage(node)?.offsetHeight ?? 720) / 720,
+              })
+            : rebaseVisualPosition(rendered, baseline, draft.delta, saving)
           draft.node = node
           if (draft.width !== draft.widthBefore) node.style.width = `${cssTextWidth(node, draft.width)}px`
           if (wasSelected) clearHover()
@@ -487,7 +496,7 @@ const VisualEditor = defineComponent({
       if (!draft) {
         const textCandidate = (target.kind === 'overlay' && node.dataset.visualElementType !== 'image') || (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
         // Frontmatter-backed cover fields are always saved; HTML text waits for its source check below.
-        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'overlay' && node.dataset.visualElementType !== 'image') || (target.kind === 'cover' && textCandidate), textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node), ...(target.kind === 'overlay' && { sourceKind: 'overlay' }) }
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'overlay' && node.dataset.visualElementType !== 'image') || (target.kind === 'cover' && textCandidate), textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node), ...(target.kind === 'overlay' && { sourceKind: 'overlay', sourceOffsetBefore: overlaySourceOffset(node) }) }
         draft.textBox = target.kind === 'cover' || (target.kind === 'overlay' && node.dataset.visualElementType !== 'image') || (textCandidate && !!readText(node, target).trim())
         drafts.set(key, draft)
         const owner = target.kind === 'html' ? classifyOwner(renderOwnerFile(node)) : undefined
@@ -905,6 +914,10 @@ const VisualEditor = defineComponent({
             draft.dimensionsBefore = dimensions
             draft.widthBefore = width
             draft.rotationBefore = rotation
+            if (draft.target.kind === 'overlay') draft.sourceOffsetBefore = {
+              x: (draft.sourceOffsetBefore?.x ?? 0) + delta.x,
+              y: (draft.sourceOffsetBefore?.y ?? 0) + delta.y,
+            }
             draft.delta = { x: draft.delta.x - delta.x, y: draft.delta.y - delta.y }
           }
           rebindDrafts()

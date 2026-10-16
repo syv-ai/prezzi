@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { parseSync } from '@slidev/parser'
 import { applyVisualChanges, revision, syncVisualChanges } from './visual-sync.ts'
 import { revisionForVisualChanges } from './visual-sync-revision.ts'
-import { rebaseVisualPosition } from './visual-position.ts'
+import { rebaseOverlayPosition, rebaseVisualPosition } from './visual-position.ts'
 import { createVisualHistory } from './visual-history.ts'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text.ts'
 import { readFile as readEditorFile } from 'node:fs/promises'
@@ -157,9 +157,12 @@ test('overlay text is routed into shared visual-editor selection before UI exclu
   assert.match(overlays, /class="slide-element-position" :style="positionStyle\(item\)"/);
   assert.match(overlays, /class="slide-element slide-element-image" :data-visual-id="item\.id"/);
   assert.match(overlays, /class="slide-element slide-element-text body-prose"/);
+  assert.match(overlays, /v-editable-text="item\.text"/);
+  assert.match(overlays, /document\.activeElement !== element/);
   assert.match(overlays, /scale: `\$\{dimensions\.x\} \$\{dimensions\.y\}`/);
   assert.match(overlays, /rotate: `\$\{item\.rotation \?\? 0\}deg`/);
   assert.match(overlays, /data-visual-element-type="item\.type"/);
+  assert.match(overlays, /data-visual-source-offset-x="item\.offset\?\.x \?\? 0"/);
   assert.doesNotMatch(overlays, /data-scale-handle|beginMove|\.selected\[/);
 });
 
@@ -583,6 +586,21 @@ test('HMR rebind does not double an in-flight drag', () => {
   assert.deepEqual(rebaseVisualPosition({ x: 48, y: 22 }, baseline, { x: 68, y: 22 }, saving), { x: 68, y: 22 })
   assert.deepEqual(rebaseVisualPosition(baseline, baseline, saving, saving), saving)
   assert.deepEqual(rebaseVisualPosition(saving, saving, { x: 0, y: 0 }), saving)
+})
+
+test('overlay rebind keeps pending movement exactly once across an in-flight save and HMR', () => {
+  const before = { x: 12, y: -8 }, saving = { x: 48, y: 22 }, saved = { x: 60, y: 14 }
+  const viewport = { x: 0.75, y: 0.75 }, empty = { x: 0, y: 0 }
+  // Unrelated HMR arrives before the write; the old offset still needs previewing.
+  assert.deepEqual(rebaseOverlayPosition(empty, before, before, saving, viewport), { x: 36, y: 16.5 })
+  // The source write arrives before its HTTP response; it already includes the drag.
+  assert.deepEqual(rebaseOverlayPosition(empty, before, saved, saving, viewport), empty)
+  assert.deepEqual(rebaseOverlayPosition(empty, before, saved, { x: 68, y: 22 }, viewport), { x: 15, y: 0 })
+  // Replacing the node a second time must not put the saved drag back.
+  assert.deepEqual(rebaseOverlayPosition(empty, before, saved, saving, viewport), empty)
+  // After acknowledgement, a delayed stale render must keep the saved position.
+  assert.deepEqual(rebaseOverlayPosition(empty, saved, before, empty, viewport), { x: 36, y: 16.5 })
+  assert.deepEqual(rebaseOverlayPosition(empty, saved, saved, empty, viewport), empty)
 })
 
 test('draft text survives HMR replacement before and after a save response', () => {
