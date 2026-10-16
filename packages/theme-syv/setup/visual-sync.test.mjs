@@ -1012,6 +1012,15 @@ test('source-backed text and image deletion round-trip through server receipts',
       await syncDeckStructureChange(entry, gone.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken })
       assert.equal(await readFile(entry, 'utf8'), single)
     }
+    const indented = '---\nlayout: default\n---\n<div class="frame-content">\n    <p>Remove</p>\n    <img src="/photo.png" />\n</div>\n'
+    await writeFile(entry, indented)
+    const first = (await inspectDeckStructure(entry, 1, [0, 0])).receipt
+    const gone = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+      action: 'delete', slideNumber: 1, path: first.path, tag: first.tag, hash: first.hash,
+    })
+    assert.match(await readFile(entry, 'utf8'), /<div class="frame-content">\n    <img src="\/photo.png" \/>/)
+    await syncDeckStructureChange(entry, gone.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken })
+    assert.equal(await readFile(entry, 'utf8'), indented)
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 

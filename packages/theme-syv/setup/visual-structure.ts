@@ -18,6 +18,17 @@ export type StructureChange =
   | DeleteHtmlChange | DeleteOverlayChange
   | { action: 'restore'; slideNumber: number; token: string }
 
+function deletionRange(slide: any, node: any) {
+  const start = node.loc.start.offset, end = node.loc.end.offset
+  const lineStart = slide.content.lastIndexOf('\n', start - 1) + 1
+  const lineEnd = slide.content.indexOf('\n', end)
+  const trailing = lineEnd < 0 ? slide.content.length : lineEnd
+  if (/^[ \t]*$/.test(slide.content.slice(lineStart, start))
+    && /^[ \t]*$/.test(slide.content.slice(end, trailing)))
+    return { start: lineStart, end: lineEnd < 0 ? trailing : trailing + 1 }
+  return { start, end }
+}
+
 export function inspectDeletionSource(source: string, change: DeleteHtmlChange, resolve: SlideResolver = visibleSlide): Omit<Extract<DeletionReceipt, { kind: 'html' }>, 'token'> {
   if (!validPath(change.path) || !change.path.length || !tagValid(change.tag)) throw new VisualSyncError('Invalid deletion path')
   const { slide, root } = slideInfo(source, change.slideNumber, resolve)
@@ -30,9 +41,10 @@ export function inspectDeletionSource(source: string, change: DeleteHtmlChange, 
     || node.props.some((prop: any) => prop.name === 'contenteditable'))
     throw new VisualSyncError('Only source-backed leaf text and image elements can be deleted')
   if (tag !== change.tag || hash(raw) !== change.hash) throw new VisualSyncError('Deletion target changed', 409)
-  return { kind: 'html', slideNumber: change.slideNumber, markup: raw,
-    before: slide.content.slice(Math.max(0, node.loc.start.offset - 48), node.loc.start.offset),
-    after: slide.content.slice(node.loc.end.offset, node.loc.end.offset + 48) }
+  const range = deletionRange(slide, node)
+  return { kind: 'html', slideNumber: change.slideNumber, markup: slide.content.slice(range.start, range.end),
+    before: slide.content.slice(Math.max(0, range.start - 48), range.start),
+    after: slide.content.slice(range.end, range.end + 48) }
 }
 function overlaySlide(source: string, slideNumber: number, resolve: SlideResolver) {
   if (!Number.isInteger(slideNumber) || slideNumber < 1) throw new VisualSyncError('Invalid slide number')
@@ -364,8 +376,9 @@ export function applyStructureChange(source: string, change: StructureChange, re
   if (change.action === 'delete') {
     inspectDeletionSource(source, change, resolve)
     const node = element(root, change.path)
+    const range = deletionRange(slide, node)
     const contentStart = sourceContentStart(source, slide)
-    return patch(source, [{ start: contentStart + node.loc.start.offset, end: contentStart + node.loc.end.offset, text: '' }])
+    return patch(source, [{ start: contentStart + range.start, end: contentStart + range.end, text: '' }])
   }
   if (!validPath(change.path) || !tagValid(change.tag)) throw new VisualSyncError('Invalid removal path')
   const node = element(root, change.path)
