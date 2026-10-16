@@ -466,7 +466,14 @@ const VisualEditor = defineComponent({
       if (locked.value) return
       const target = identify(node)
       if (!target) return
-      if (selected.value === node) return
+      if (selected.value === node) {
+        const draft = drafts.get(draftKey(slideNumber(), target))
+        if (draft?.textEditable && !draft.node.isContentEditable && !refused(draft)) {
+          unlockShortcuts = lockShortcuts()
+          startTextEditing(draft, lastPointer)
+        }
+        return
+      }
       clearHover()
       if (selected.value) {
         selected.value.removeAttribute('data-visual-selected')
@@ -493,7 +500,6 @@ const VisualEditor = defineComponent({
             geometryVersion.value++
             if (receipt.kind === 'html') {
               draft!.textEditable = draft!.textCandidate
-              if (draft!.textEditable && selected.value === draft!.node && !locked.value && !dragging) startTextEditing(draft!, lastPointer)
               if (hasChange(draft!) && !dragging) scheduleSync(0)
             } else {
               if (dragging?.draft === draft) { dragging = undefined; restoreUserSelect() }
@@ -528,11 +534,9 @@ const VisualEditor = defineComponent({
       unlockShortcuts = undefined
       if (refused(draft)) {
         lockAsReadOnly(draft, draft.sourceKind === 'component' ? lockedMessage(classifyOwner(renderOwnerFile(node))) : lockedMessage(draft.sourceKind === 'markdown' ? 'markdown' : 'unknown-source'))
-      } else if (draft.textEditable) {
-        unlockShortcuts = lockShortcuts()
-        startTextEditing(draft)
-      } else if (draft.textCandidate) {
-        // Keys typed while the source check runs must not reach Slidev's navigation.
+      } else if (draft.textEditable || draft.textCandidate) {
+        // Selection is the first click; text editing begins only on a subsequent click.
+        // Keep navigation shortcuts suppressed while an asynchronous source check runs.
         unlockShortcuts = lockShortcuts()
       }
       status.value = 'Klik og skriv; træk for at flytte. Shift-træk markerer tekst.'
