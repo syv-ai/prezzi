@@ -20,6 +20,7 @@ Local edits on top of pristine upstream (keep this list current):
 - packages/client/internals/ShikiEditor.vue — mounts @syv/slidev-blocks BlockFieldHints
 - packages/client/internals/SideEditor.vue — schema-driven widget form (@syv/slidev-blocks BlockForm) for block slides, with a widgets/code toggle and a frontmatter-patch save
 - packages/slidev/node/vite/loaders.ts — flag frontmatter-patch saves for HMR (hmrSlidesIndexes) so the canvas $frontmatter repaints live; without it a frontmatter-only patch leaves the slide's virtual module stale
+- packages/slidev/node/vite/imageUpload.ts and index.ts — serve-only POST /__slidev/upload-image endpoint saves validated raster image uploads to public/uploads for persistence across reloads and builds
 - packages/slidev/node/virtual/configs.ts — reactive/HMR config virtual module
 - packages/slidev/node/vite/importGuard.ts — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow
 - packages/client/pages/play.vue — nav dock centred at the bottom; the nav slides up from the bottom edge (hover strip, focus) instead of fading, and stays up while `navPinned` is set (the theme's editor controls pin it for unsaved work and messages)

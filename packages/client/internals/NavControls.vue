@@ -11,6 +11,7 @@ import IconButton from './IconButton.vue'
 import MenuButton from './MenuButton.vue'
 import Settings from './Settings.vue'
 import SyncControls from './SyncControls.vue'
+import SlideElementMenu from './SlideElementMenu.vue'
 
 import VerticalDivider from './VerticalDivider.vue'
 
@@ -184,6 +185,11 @@ if (__SLIDEV_FEATURE_RECORD__)
             <Settings />
           </template>
         </MenuButton>
+      </template>
+
+      <template v-if="__DEV__ && __SLIDEV_FEATURE_EDITOR__ && !isPresenter && !isEmbedded">
+        <VerticalDivider />
+        <SlideElementMenu />
       </template>
 
       <VerticalDivider v-if="!isEmbedded" />

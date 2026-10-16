@@ -4,13 +4,14 @@ import type { Position } from './visual-position'
 import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
+import { revisionForVisualChanges } from './visual-sync-revision'
 import type { VisualChange } from './visual-sync'
 import { classifyOwner, lockedMessage, renderOwnerFile } from './visual-source'
 import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 
 declare const __DEV__: boolean
-type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
+type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number } | { kind: 'overlay'; id: string }
 interface Draft {
   node: HTMLElement
   slideNumber: number
@@ -145,6 +146,8 @@ const VisualEditor = defineComponent({
       return layout.contains(node) ? path : null
     }
     const identify = (node: HTMLElement): Target | null => {
+      const overlayId = node.dataset.visualId
+      if (overlayId && node.closest('.slide-element')) return { kind: 'overlay', id: overlayId }
       const layout = node.closest<HTMLElement>('.slidev-layout')
       if (!layout) return null
       if (layout.classList.contains('cover-classic') || layout.classList.contains('cover')) {
@@ -202,7 +205,7 @@ const VisualEditor = defineComponent({
         node.insertBefore(textFragment(text), node.firstChild)
       } else node.replaceChildren(textFragment(text))
     }
-    const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.path.join('.')}`
+    const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.kind === 'overlay' ? `overlay:${target.id}` : target.path.join('.')}`
     const hasChange = (draft: Draft) => (draft.textEditable && draftTextIsDirty(draft.textState)) || draft.delta.x !== 0 || draft.delta.y !== 0 || draft.scale !== draft.scaleBefore || draft.dimensions.x !== draft.dimensionsBefore.x || draft.dimensions.y !== draft.dimensionsBefore.y || draft.width !== draft.widthBefore || draft.rotation !== draft.rotationBefore
     const renderedDimensions = (node: HTMLElement): Position => {
       const values = node.style.scale.trim().split(/\s+/).map(Number)
@@ -211,9 +214,19 @@ const VisualEditor = defineComponent({
     const renderedScale = (node: HTMLElement) => renderedDimensions(node).x
     // Computed widths are quantized to CSS subpixels (e.g. 602.67 -> 602.656).
     // Once saved, use the authored editor value for optimistic source checks.
-    const savedTextWidth = (node: HTMLElement, target: Target) => (target.kind === 'cover' || node.hasAttribute('data-visual-width'))
+    const savedTextWidth = (node: HTMLElement, target: Target) => target.kind !== 'overlay'
+      && (target.kind === 'cover' || node.hasAttribute('data-visual-width'))
       && /^\d+(?:\.\d+)?px$/.test(node.style.width)
       ? Number.parseFloat(node.style.width) : layoutBoxSize(node).x
+    // Overlay percentages are relative to Slidev's DOM canvas (often 980px),
+    // while the shared editor and the source writer use a 1280×720 slide.
+    const overlayPage = (node: HTMLElement) => node.matches('.slide-element[data-visual-id]')
+      ? node.closest<HTMLElement>('.slidev-page') : null
+    const cssTextWidth = (node: HTMLElement, width: number) => width * (overlayPage(node)?.offsetWidth ?? 1280) / 1280
+    const overlayOffset = (node: HTMLElement, offset: Position): Position => {
+      const page = overlayPage(node)
+      return page ? { x: offset.x * page.offsetWidth / 1280, y: offset.y * page.offsetHeight / 720 } : offset
+    }
     const canResizeText = (draft: Draft) => !draft.textBox || draft.target.kind === 'cover'
       || !draft.widthOriginal || draft.node.hasAttribute('data-visual-width')
     // offsetWidth/Height round CSS's fractional box sizes to integers. A resize
@@ -226,15 +239,16 @@ const VisualEditor = defineComponent({
           ? parsed + (style.boxSizing === 'border-box' ? 0 : sides.reduce((sum, side) => sum + (Number.parseFloat(side) || 0), 0))
           : fallback
       }
+      const page = overlayPage(node)
       return {
-        x: dimension(style.width, node.offsetWidth, [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]),
-        y: dimension(style.height, node.offsetHeight, [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]),
+        x: dimension(style.width, node.offsetWidth, [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]) * (page?.offsetWidth ? 1280 / page.offsetWidth : 1),
+        y: dimension(style.height, node.offsetHeight, [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]) * (page?.offsetHeight ? 720 / page.offsetHeight : 1),
       }
     }
     const renderedRotation = (node: HTMLElement) => { const value = node.dataset.visualRotate || node.style.rotate || '0'; return Number.parseFloat(value) || 0 }
     const applyModifierToSelection = (draft?: Draft) => {
       if (!selected.value) return
-      const canTransform = draft?.target.kind === 'cover' || draft?.sourceKind === 'html'
+      const canTransform = draft?.target.kind === 'cover' || draft?.target.kind === 'overlay' || draft?.sourceKind === 'html'
       selected.value.dataset.visualRotateMode = String(modifiers.value.rotate && !!canTransform)
       selected.value.dataset.visualScaleMode = String(modifiers.value.alt && !modifiers.value.rotate && !!canTransform)
     }
@@ -318,6 +332,7 @@ const VisualEditor = defineComponent({
         const classes = { title: '.cover-classic-title,.syv-cover-title', chip: '.cover-classic-chip', subtitle: '.cover-classic-sub,.syv-cover-subtitle' }
         return page.querySelector<HTMLElement>(classes[target.field])
       }
+      if (target.kind === 'overlay') return [...page.querySelectorAll<HTMLElement>('[data-visual-id]')].find(node => node.dataset.visualId === target.id) ?? null
       let node: Element | null = page.querySelector('.slidev-layout.default')
       for (const index of target.path) node = node?.children[index] ?? null
       return node?.tagName.toLowerCase() === target.tag ? node as HTMLElement : null
@@ -340,7 +355,7 @@ const VisualEditor = defineComponent({
           const saving = inFlightMoves.get(draft)
           const position = rebaseVisualPosition(rendered, baseline, draft.delta, saving)
           draft.node = node
-          if (draft.width !== draft.widthBefore) node.style.width = `${draft.width}px`
+          if (draft.width !== draft.widthBefore) node.style.width = `${cssTextWidth(node, draft.width)}px`
           if (wasSelected) clearHover()
           draft.styleBefore = node.getAttribute('style')
           draft.scaleBefore = renderedScaleBefore
@@ -383,6 +398,8 @@ const VisualEditor = defineComponent({
     }
     const resolveEditableTarget = (raw: Element): HTMLElement | null => {
       const page = slide()
+      const overlayText = raw.closest<HTMLElement>('[data-visual-id]')
+      if (overlayText && overlayText.closest('.slide-element')) return overlayText
       if (raw.closest('[data-visual-editor]')) return null
       const target = raw.closest<HTMLElement>('.slidev-page *')
       if (!target || !page?.contains(target)) return null
@@ -460,10 +477,10 @@ const VisualEditor = defineComponent({
       const key = draftKey(no, target)
       let draft = drafts.get(key)
       if (!draft) {
-        const textCandidate = (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
+        const textCandidate = target.kind === 'overlay' || (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
         // Frontmatter-backed cover fields are always saved; HTML text waits for its source check below.
-        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: target.kind === 'cover' && textCandidate, textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
-        draft.textBox = target.kind === 'cover' || (textCandidate && !!readText(node, target).trim())
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: target.kind === 'overlay' || (target.kind === 'cover' && textCandidate), textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node), ...(target.kind === 'overlay' && { sourceKind: 'overlay' }) }
+        draft.textBox = target.kind === 'cover' || target.kind === 'overlay' || (textCandidate && !!readText(node, target).trim())
         drafts.set(key, draft)
         const owner = target.kind === 'html' ? classifyOwner(renderOwnerFile(node)) : undefined
         if (owner?.kind === 'component') draft.sourceKind = 'component'
@@ -724,7 +741,8 @@ const VisualEditor = defineComponent({
       if (!canvas?.width || !canvas.height) return
       const draft = dragging.draft
       if (dragging.mode === 'move') {
-        const x = dx * 1280 / canvas.width, y = dy * 720 / canvas.height
+        const offset = overlayOffset(draft.node, { x: dx * 1280 / canvas.width, y: dy * 720 / canvas.height })
+        const x = offset.x, y = offset.y
         draft.node.style.translate = `${Math.round((dragging.x + x) * 100) / 100}px ${Math.round((dragging.y + y) * 100) / 100}px`
         draft.delta = { x: Math.round((dragging.x + x - currentSourceTranslate(draft)) * 100) / 100, y: Math.round((dragging.y + y - currentSourceTranslate(draft, 'y')) * 100) / 100 }
       } else if (dragging.mode === 'rotate') {
@@ -739,13 +757,16 @@ const VisualEditor = defineComponent({
         // Reflow can also move a box through its parent's alignment. Measure
         // the actual opposite handle after layout, not just the width delta.
         draft.node.style.translate = `${dragging.x}px ${dragging.y}px`
-        draft.node.style.width = `${width}px`
+        draft.node.style.width = `${cssTextWidth(draft.node, width)}px`
         const rect = draft.node.getBoundingClientRect()
         const box = layoutBoxSize(draft.node)
         const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
         const opposite = ({ nw: 'se', ne: 'sw', e: 'w', se: 'nw', sw: 'ne', w: 'e' } as Record<string, string>)[dragging.handle]
         const fixed = rotatedHandlePoint(center, box.x * dragging.dimensions.x, box.y * dragging.dimensions.y, dragging.angle, opposite)
-        const offset = { x: Math.round((dragging.center.x - fixed.x) * 100) / 100, y: Math.round((dragging.center.y - fixed.y) * 100) / 100 }
+        // The overlay's percentage-width parent re-centers after source sync;
+        // compensate for that future half-width shift as well as the live box.
+        const sourceReflow = draft.target.kind === 'overlay' ? (width - dragging.width / dragging.dimensions.x) / 2 : 0
+        const offset = overlayOffset(draft.node, { x: Math.round((dragging.center.x - fixed.x + sourceReflow) * 100) / 100, y: Math.round((dragging.center.y - fixed.y) * 100) / 100 })
         draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
         draft.delta = { x: Math.round((dragging.delta.x + offset.x) * 100) / 100, y: Math.round((dragging.delta.y + offset.y) * 100) / 100 }
       } else {
@@ -846,6 +867,10 @@ const VisualEditor = defineComponent({
       if (!failed.value) status.value = 'Gemmer…'
       syncPromise = (async () => {
         try {
+          sourceRevision = await revisionForVisualChanges(changes, sourceRevision, async () => {
+            await loadRevision()
+            return sourceRevision
+          })
           if (!sourceRevision) await loadRevision()
           const response = await fetch('/__pi_visual_edit/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, changes }) })
           const result = await response.json()
@@ -963,6 +988,10 @@ const VisualEditor = defineComponent({
       })
       syncing.value = true
       try {
+        sourceRevision = await revisionForVisualChanges(changes, sourceRevision, async () => {
+          await loadRevision()
+          return sourceRevision
+        })
         const response = await fetch('/__pi_visual_edit/sync', {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ revision: sourceRevision, changes }),
@@ -999,7 +1028,7 @@ const VisualEditor = defineComponent({
             const marker = node.getAttribute('data-visual-width')
             const removesMarker = change.target.kind === 'html' && marker !== null
               && Math.abs(Number(marker) - change.width.after) < 0.01
-            node.style.width = restoresNaturalWidth || removesMarker ? '' : `${change.width.after}px`
+            node.style.width = restoresNaturalWidth || removesMarker ? '' : `${cssTextWidth(node, change.width.after)}px`
             if (change.target.kind === 'html') {
               if (removesMarker || restoresNaturalWidth) node.removeAttribute('data-visual-width')
               else if (!node.hasAttribute('data-visual-width')) node.dataset.visualWidth = String(before.draft?.widthInitial ?? change.width.before)
@@ -1194,6 +1223,11 @@ const VisualEditor = defineComponent({
       const selection = window.getSelection()
       const textRange = !!selection && !selection.isCollapsed && !!selection.toString()
       if (key === 'c' && textRange) { clipboardReceipt = undefined; clipboardToken = undefined; clipboardVersion.value++; return }
+      if ((key === 'd' || key === 'c' && !textRange) && selected.value && identify(selected.value)?.kind === 'overlay') {
+        event.preventDefault(); event.stopPropagation()
+        status.value = 'Tekstfelter kan ikke kopieres eller duplikeres som komponenter.'
+        return
+      }
       if (key === 'c' && selected.value && identify(selected.value) && !textRange) {
         event.stopPropagation()
         if (copyComponent()) {
@@ -1362,7 +1396,7 @@ const VisualEditor = defineComponent({
       void clipboardVersion.value
       void geometryVersion.value
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
-      const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
+      const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.target.kind === 'overlay' || selectionDraft?.sourceKind === 'html'
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
       return [
         !locked.value && selected.value ? h('div', { 'data-visual-editor': '', 'aria-label': 'Move selected component' }, (() => {
