@@ -7,9 +7,26 @@ export type ElementPath = number[]
 export type MarkdownSpan = { start: number; end: number }
 export type StructureReceipt = { kind: 'html'; slideNumber: number; path: ElementPath; tag: string; hash: string; className: string; text: string }
   | { kind: 'markdown'; slideNumber: number; path: []; tag: string; hash: string; className: ''; text: string; line: number; span: MarkdownSpan }
+export type DeletionReceipt = { token: string; slideNumber: number; kind: 'html'; tag: string; markup: string; before: string; after: string; hash: string }
+
+export function inspectDeletionSource(source: string, change: Extract<StructureChange, { action: 'delete' }>, resolve: SlideResolver = visibleSlide): Omit<DeletionReceipt, 'token'> {
+  if (!validPath(change.path) || !tagValid(change.tag)) throw new VisualSyncError('Invalid deletion path')
+  const { slide, root } = slideInfo(source, change.slideNumber, resolve)
+  const node = element(root, change.path), raw = markup(slide, node), tag = node.tag.toLowerCase()
+  const leaf = tag === 'img' ? node.children.length === 0 : node.children.every((child: any) => child.type === NodeTypes.TEXT)
+  const locked = node.props.some((p: any) => p.type === NodeTypes.ATTRIBUTE && (/^data-visual-/.test(p.name) || p.name === 'contenteditable'))
+  if (!leaf || !['img', 'p', 'span', 'strong', 'em', 'b', 'i', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag) || locked || attr(node, 'data-visual-id') !== undefined)
+    throw new VisualSyncError('Only unlocked source-backed leaf text and image elements can be deleted')
+  if (tag !== change.tag || hash(raw) !== change.hash) throw new VisualSyncError('Deletion target changed', 409)
+  return { kind: 'html', slideNumber: change.slideNumber, tag, markup: raw,
+    before: slide.content.slice(Math.max(0, node.loc.start.offset - 48), node.loc.start.offset),
+    after: slide.content.slice(node.loc.end.offset, node.loc.end.offset + 48), hash: hash(raw) }
+}
 export type StructureChange =
   | { action: 'insert'; slideNumber: number; source: StructureReceipt; parentPath: ElementPath; index: number; identity?: string }
   | { action: 'remove'; slideNumber: number; identity: string; path: ElementPath; tag: string; hash: string }
+  | { action: 'delete'; slideNumber: number; path: ElementPath; tag: string; hash: string }
+  | { action: 'restore'; receipt: { token: string } }
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const validPath = (path: ElementPath) => Array.isArray(path) && path.length <= 20 && path.every(n => Number.isInteger(n) && n >= 0 && n <= 100)
@@ -183,7 +200,23 @@ export function inspectStructureSource(source: string, slideNumber: number, path
 
 /** Applies source-derived clone/remove operations. Client markup is never accepted. */
 export function applyStructureChange(source: string, change: StructureChange, resolve: SlideResolver = visibleSlide): string {
-  if (!change || !['insert', 'remove'].includes(change.action)) throw new VisualSyncError('Invalid structure action')
+  if (!change || !['insert', 'remove', 'delete', 'restore'].includes(change.action)) throw new VisualSyncError('Invalid structure action')
+  if (change.action === 'restore') {
+    const receipt = change.receipt
+    if (!receipt || typeof receipt.token !== 'string') throw new VisualSyncError('Invalid deletion receipt', 409)
+    throw new VisualSyncError('Restore receipts must be resolved by the sync service', 409)
+    const { slide } = slideInfo(source, receipt.slideNumber, resolve)
+    const contentStart = sourceContentStart(source, slide)
+    const candidates: number[] = []
+    let at = 0
+    while ((at = slide.content.indexOf(receipt.after, at)) >= 0) {
+      if (slide.content.slice(0, at).endsWith(receipt.before)) candidates.push(at)
+      at += Math.max(receipt.after.length, 1)
+    }
+    if (candidates.length !== 1) throw new VisualSyncError('Deletion restore target changed or is ambiguous', 409)
+    const insertion = candidates[0]
+    return patch(source, [{ start: contentStart + insertion, end: contentStart + insertion, text: receipt.markup }])
+  }
   if (change.action === 'insert') {
     if (!change.source || !['html', 'markdown'].includes(change.source.kind) || !tagValid(change.source.tag)) throw new VisualSyncError('Invalid source path')
     let raw: string, sourceTag = change.source.tag
@@ -286,6 +319,22 @@ export function applyStructureChange(source: string, change: StructureChange, re
     return patch(source, [{ start: absolute, end: absolute, text: prefix + markedGap + suffix }])
   }
   const { slide, root } = slideInfo(source, change.slideNumber, resolve)
+  if (change.action === 'delete') {
+    if (!validPath(change.path) || !tagValid(change.tag)) throw new VisualSyncError('Invalid deletion path')
+    const node = element(root, change.path)
+    const raw = markup(slide, node)
+    const tag = node.tag.toLowerCase()
+    const leaf = tag === 'img' ? node.children.length === 0 : node.children.every((child: any) => child.type === NodeTypes.TEXT)
+    const locked = node.props.some((p: any) => p.type === NodeTypes.ATTRIBUTE && (/^data-visual-/.test(p.name) || p.name === 'contenteditable'))
+    if (!leaf || !['img', 'p', 'span', 'strong', 'em', 'b', 'i', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)
+      || locked || attr(node, 'data-visual-id') !== undefined)
+      throw new VisualSyncError('Only unlocked source-backed leaf text and image elements can be deleted')
+    if (tag !== change.tag || hash(raw) !== change.hash) throw new VisualSyncError('Deletion target changed', 409)
+    const before = slide.content.slice(Math.max(0, node.loc.start.offset - 48), node.loc.start.offset)
+    const after = slide.content.slice(node.loc.end.offset, node.loc.end.offset + 48)
+    const contentStart = sourceContentStart(source, slide)
+    return patch(source, [{ start: contentStart + node.loc.start.offset, end: contentStart + node.loc.end.offset, text: '' }])
+  }
   if (!validPath(change.path) || !tagValid(change.tag)) throw new VisualSyncError('Invalid removal path')
   const node = element(root, change.path)
   if (node.tag.toLowerCase() !== change.tag || attr(node, 'data-visual-id') !== change.identity || hash(markup(slide, node)) !== change.hash)
