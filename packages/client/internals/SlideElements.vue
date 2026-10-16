@@ -147,7 +147,7 @@ watch(locked, value => { if (value) cancelGesture() })
       </div>
       <div v-else class="slide-element" data-visual-editor="" :class="{ editable: editing, selected: activeId === item.id, scaling: activeId === item.id && altDown }" :style="{ ...positionStyle(item), ...displayStyle(item) }" :tabindex="editing ? 0 : undefined" :aria-describedby="editing ? 'slide-element-keyboard-help' : undefined" @pointerdown="beginMove($event, item)" @focus="activeId = item.id" @keydown="onElementKeydown($event, item)">
         <img :src="item.url" :alt="item.alt || 'Slide image'" draggable="false">
-        <button v-if="editing" class="resize-handle" aria-label="Resize element" @pointerdown.stop="beginMove($event, item)" />
+        <button v-if="editing && activeId === item.id" class="resize-handle" aria-label="Resize element" @pointerdown.stop="beginMove($event, item)" />
         <template v-if="editing && activeId === item.id && altDown">
           <button v-for="handle in ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']" :key="handle" class="scale-handle" :class="`handle-${handle}`" :data-scale-handle="handle" :aria-label="`Scale element from ${handle} handle`" @pointerdown.stop="beginMove($event, item)" />
         </template>
