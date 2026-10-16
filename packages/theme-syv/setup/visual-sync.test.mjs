@@ -134,6 +134,17 @@ test('overlay text is routed into shared visual-editor selection before UI exclu
   assert.match(overlays, /not\(\[data-visual-id\]\)/);
 });
 
+test('text selection requires a second click to enter editing and add-menu colors follow the preset chrome', async () => {
+  const editor = await readEditorFile(new URL('./visual-editor.ts', import.meta.url), 'utf8')
+  const controls = await readEditorFile(new URL('../custom-nav-controls.vue', import.meta.url), 'utf8')
+  const menu = await readEditorFile(new URL('../../client/internals/SlideElementMenu.vue', import.meta.url), 'utf8')
+  assert.match(editor, /if \(selected\.value === node\) \{[\s\S]*?startTextEditing\(draft, lastPointer\)/)
+  assert.match(editor, /Selection is the first click; text editing begins only on a subsequent click/)
+  assert.match(menu, /class="syv-element-menu/)
+  assert.match(controls, /\.syv-element-menu \{[\s\S]*?background: var\(--chrome-surface\);[\s\S]*?color: var\(--chrome-fg\)/)
+  assert.match(controls, /\.syv-element-menu-item:hover[\s\S]*?background: var\(--surface-strong\)/)
+})
+
 test('selected editable text drags move the box without selecting text or deselecting', async () => {
   const editor = await readEditorFile(new URL('./visual-editor.ts', import.meta.url), 'utf8')
   assert.match(editor, /wasSelected && draft\.textEditable && event\.shiftKey\) return/)

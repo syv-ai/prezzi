@@ -121,7 +121,8 @@ function toggle() {
    with the preset's ink, rules and accent, and switches live with night/paper.
    (When Slidev docks the nav beside the side editor, it keeps Slidev's own look.) */
 :root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar,
-:root[data-preset] .syv-editor-message {
+:root[data-preset] .syv-editor-message,
+:root[data-preset] .syv-element-menu {
   background: var(--chrome-surface);
   color: var(--chrome-fg);
   /* No border: the surface and shadow set the bar off the slide. */
@@ -129,8 +130,20 @@ function toggle() {
   box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--fg) 30%, transparent);
 }
 :root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar .slidev-icon-btn:hover,
-:root[data-preset] .syv-editor-message-action:hover {
+:root[data-preset] .syv-editor-message-action:hover,
+:root[data-preset] .syv-element-menu-item:hover,
+:root[data-preset] .syv-element-menu-item:focus-visible {
   background: var(--surface-strong);
+}
+:root[data-preset] .syv-element-menu-item {
+  color: inherit;
+  border: 0;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+:root[data-preset] .syv-element-menu-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 :root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar .slidev-icon-btn:focus-visible {
   outline-color: var(--accent);
