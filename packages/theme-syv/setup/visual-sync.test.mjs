@@ -156,6 +156,7 @@ test('overlay text is routed into shared visual-editor selection before UI exclu
   const overlays = await readEditorFile(new URL('../../client/internals/SlideElements.vue', import.meta.url), 'utf8');
   assert.match(overlays, /class="slide-element-position" :style="positionStyle\(item\)"/);
   assert.match(overlays, /class="slide-element slide-element-image" :data-visual-id="item\.id"/);
+  assert.match(overlays, /class="slide-element slide-element-text body-prose"/);
   assert.match(overlays, /scale: `\$\{dimensions\.x\} \$\{dimensions\.y\}`/);
   assert.match(overlays, /rotate: `\$\{item\.rotation \?\? 0\}deg`/);
   assert.match(overlays, /data-visual-element-type="item\.type"/);

@@ -34,7 +34,7 @@ function displayStyle(item: SlideElementData) {
   <div class="slide-elements">
     <template v-for="item in elements" :key="item.id">
       <div v-if="item.type === 'text'" class="slide-element-position" :style="positionStyle(item)">
-        <div class="slide-element slide-element-text" :data-visual-id="item.id" :data-visual-element-type="item.type" :class="{ editable: editorAllowed }" :style="displayStyle(item)" role="textbox" aria-label="Slide text element">{{ item.text }}</div>
+        <div class="slide-element slide-element-text body-prose" :data-visual-id="item.id" :data-visual-element-type="item.type" :class="{ editable: editorAllowed }" :style="displayStyle(item)" role="textbox" aria-label="Slide text element">{{ item.text }}</div>
       </div>
       <div v-else class="slide-element slide-element-image" :data-visual-id="item.id" :data-visual-element-type="item.type" :class="{ editable: editorAllowed }" :style="{ ...positionStyle(item), ...displayStyle(item) }">
         <img :src="item.url" :alt="item.alt || 'Slide image'" draggable="false">
@@ -51,5 +51,5 @@ function displayStyle(item: SlideElementData) {
 .slide-element img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .slide-element.editable { cursor: move; pointer-events: auto; }
 .slide-element[data-visual-id] { outline: none; }
-.slide-element-text { font-family: var(--font-body); font-size: 1.1rem; line-height: 1.36; color: var(--fg); white-space: pre-wrap; }
+.slide-element-text { line-height: 1.5rem; white-space: pre-wrap; }
 </style>
