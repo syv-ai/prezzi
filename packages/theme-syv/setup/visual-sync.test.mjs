@@ -623,6 +623,11 @@ test('visual editor lock toggle disables edits without discarding selected draft
   assert.match(editorSource, /editorUi\.canUndo = !locked\.value && /)
 })
 
+test('selected element deletion requires focus on the canvas or selected element', () => {
+  assert.match(editorSource, /const onKeyDown = \(event: KeyboardEvent\) => \{[\s\S]*?\['Backspace', 'Delete'\][\s\S]*?if \(!\(target instanceof Node\) \|\| \(target !== document\.body && !selected\.value\.contains\(target\)\)\) return[\s\S]*?void deleteSelected\(\)/)
+  assert.match(editorSource, /if \(target instanceof Element && target\.closest\('input,textarea,\[contenteditable\],\.slide-element:not\(\[data-visual-id\]\)'\)\) return/)
+})
+
 test('contenteditable typing locks Slidev shortcuts until pointer leaves the selection', () => {
   assert.match(editorSource, /unlockShortcuts = lockShortcuts\(\)/)
   assert.match(editorSource, /if \(!node\) \{[\s\S]*?deselectPreservingDrafts\(\)[\s\S]*?else \{ unlockShortcuts\?\.\(\)/)

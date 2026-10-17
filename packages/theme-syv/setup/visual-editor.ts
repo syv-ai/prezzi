@@ -1407,6 +1407,7 @@ const VisualEditor = defineComponent({
       }
       if (['Backspace', 'Delete'].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !composing && selected.value && !selected.value.isContentEditable) {
         const target = event.target
+        if (!(target instanceof Node) || (target !== document.body && !selected.value.contains(target))) return
         if (target instanceof Element && target.closest('input,textarea,[contenteditable],.slide-element:not([data-visual-id])')) return
         if (identify(selected.value)?.kind === 'cover') return
         event.preventDefault(); event.stopPropagation()
