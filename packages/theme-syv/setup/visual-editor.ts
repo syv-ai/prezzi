@@ -1602,6 +1602,7 @@ const VisualEditor = defineComponent({
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
       const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.target.kind === 'overlay' || selectionDraft?.sourceKind === 'html'
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
+      const rotateMode = canTransform && modifiers.value.rotate
       return [
         !locked.value && selected.value ? h('div', { 'data-visual-editor': '', 'aria-label': 'Move selected component' }, (() => {
           const node = selected.value!
@@ -1613,7 +1614,7 @@ const VisualEditor = defineComponent({
           const angle = renderedRotation(node)
           const active = !modifiers.value.shift
           const draft = selectionDraft
-          const textSurface = draft?.textEditable ? h('div', { 'data-visual-text-drag': '', 'aria-label': 'Move selected text', style: `position:fixed;left:${center.x - width / 2}px;top:${center.y - height / 2}px;width:${width}px;height:${height}px;z-index:2147483644;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center;cursor:move` }) : null
+          const textSurface = draft?.textEditable ? h('div', { 'data-visual-text-drag': '', ...(rotateMode ? { 'data-visual-rotate-mode': 'true' } : {}), 'aria-label': 'Move selected text', style: `position:fixed;left:${center.x - width / 2}px;top:${center.y - height / 2}px;width:${width}px;height:${height}px;z-index:2147483644;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center${rotateMode ? '' : ';cursor:move'}` }) : null
           const targets = [
             { name: 'n', handle: 'n', w: width, h: 8 }, { name: 'e', handle: 'e', w: 8, h: height },
             { name: 's', handle: 's', w: width, h: 8 }, { name: 'w', handle: 'w', w: 8, h: height },
@@ -1621,7 +1622,7 @@ const VisualEditor = defineComponent({
           ]
           return [textSurface, ...targets.map(({ name, handle, w, h: targetHeight }) => {
             const point = rotatedHandlePoint(center, width, height, angle, handle)
-            return h('div', { 'data-visual-move-border': name, style: `position:fixed;left:${point.x - w / 2}px;top:${point.y - targetHeight / 2}px;width:${w}px;height:${targetHeight}px;z-index:2147483645;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center;cursor:move` })
+            return h('div', { 'data-visual-move-border': name, ...(rotateMode ? { 'data-visual-rotate-mode': 'true' } : {}), style: `position:fixed;left:${point.x - w / 2}px;top:${point.y - targetHeight / 2}px;width:${w}px;height:${targetHeight}px;z-index:2147483645;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center${rotateMode ? '' : ';cursor:move'}` })
           })]
         })()) : null,
         // Text boxes resize width only; vertical and corner handles imply scaling.

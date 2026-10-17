@@ -371,6 +371,18 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(controlsSource, /<span class="sr-only">Gendan<\/span>/)
 })
 
+test('rotation cursor reaches the active drag surfaces without changing released or resize cursors', async () => {
+  const styles = await readFile(new URL('../styles/layout.css', import.meta.url), 'utf8')
+  assert.match(styles, /--visual-rotate-cursor:\s*url\("data:image\/svg\+xml,/)
+  assert.match(styles, /\[data-visual-selected="true"\]\[data-visual-rotate-mode="true"\],[\s\S]*?\[data-visual-text-drag\]\[data-visual-rotate-mode="true"\],[\s\S]*?\[data-visual-move-border\]\[data-visual-rotate-mode="true"\][\s\S]*?cursor:\s*var\(--visual-rotate-cursor\)/)
+  const surfaces = editorSource.match(/const rotateMode = canTransform && modifiers\.value\.rotate[\s\S]*?\/\/ Text boxes resize width only/)?.[0]
+  assert.ok(surfaces, 'rotation mode is limited to transformable selections and drives both surfaces')
+  assert.equal((surfaces.match(/data-visual-rotate-mode/g) ?? []).length, 2)
+  assert.equal((surfaces.match(/rotateMode \? '' : ';cursor:move'/g) ?? []).length, 2)
+  assert.match(surfaces, /pointer-events:\$\{active \? 'auto' : 'none'\}/)
+  assert.match(editorSource, /cursor:\$\{handle\}-resize/)
+})
+
 test('inline text is boxed only while selected or carrying a saved visual transform', async () => {
   const styles = await readFile(new URL('../styles/layout.css', import.meta.url), 'utf8')
   const rule = styles.match(/:where\(\.slidev-layout :is\(([^)]*)\):is\(([^)]*)\)\)\s*\{([^}]*)\}/s)
