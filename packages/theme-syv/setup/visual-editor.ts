@@ -9,7 +9,7 @@ import { revisionForVisualChanges } from './visual-sync-revision'
 import type { VisualChange } from './visual-sync'
 import { classifyOwner, lockedMessage, renderOwnerFile } from './visual-source'
 import { editorUi } from './visual-editor-ui'
-import { anchoredResizeDimensions, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
+import { anchoredResizeDimensions, centeredResizeCompensation, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 
 declare const __DEV__: boolean
 type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number } | { kind: 'overlay'; id: string }
@@ -250,6 +250,21 @@ const VisualEditor = defineComponent({
         x: dimension(style.width, node.offsetWidth, [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]) * (page?.offsetWidth ? 1280 / page.offsetWidth : 1),
         y: dimension(style.height, node.offsetHeight, [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]) * (page?.offsetHeight ? 720 / page.offsetHeight : 1),
       }
+    }
+    const resizePoint = (point: Position, canvas: DOMRect, node: HTMLElement): Position => {
+      const slidePosition = slidePoint(point, canvas)
+      if (overlayPage(node)) return slidePosition
+      const page = node.closest<HTMLElement>('.slidev-page')
+      return page ? { x: slidePosition.x * page.offsetWidth / 1280, y: slidePosition.y * page.offsetHeight / 720 } : slidePosition
+    }
+    const renderedBoxSize = (node: HTMLElement, canvas: DOMRect): Position => {
+      const box = layoutBoxSize(node)
+      const page = node.closest<HTMLElement>('.slidev-page')
+      // Overlay boxes use slide units; HTML boxes use the page's CSS pixels.
+      const baseWidth = overlayPage(node) ? 1280 : page?.offsetWidth || 1280
+      const baseHeight = overlayPage(node) ? 720 : page?.offsetHeight || 720
+      const dimensions = renderedDimensions(node)
+      return { x: box.x * dimensions.x * canvas.width / baseWidth, y: box.y * dimensions.y * canvas.height / baseHeight }
     }
     const renderedRotation = (node: HTMLElement) => { const value = node.dataset.visualRotate || node.style.rotate || '0'; return Number.parseFloat(value) || 0 }
     const applyModifierToSelection = (draft?: Draft) => {
@@ -659,11 +674,11 @@ const VisualEditor = defineComponent({
         const rect = node.getBoundingClientRect()
         const canvas = slide()?.getBoundingClientRect()
         if (!canvas) return
-        const mode = event.ctrlKey || event.metaKey ? 'rotate' : draft.textBox ? 'resize-width' : 'resize'
+        const mode = draft.textBox ? 'resize-width' : 'resize'
         const handleName = handle.dataset.visualHandle ?? 'se'
         const centerPoint = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
-        // Layout box dimensions are already in slide units; only pointer
-        // coordinates need conversion from viewport to slide space.
+        // Overlay boxes use slide units; HTML boxes use CSS pixels. resizePoint
+        // maps pointer coordinates into the matching space for image scaling.
         const box = layoutBoxSize(node)
         const width = box.x * draft.dimensions.x
         const height = box.y * draft.dimensions.y
@@ -684,6 +699,20 @@ const VisualEditor = defineComponent({
         const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
         const initial = currentTranslate(node)
         dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode: 'move', startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation, caretOnRelease: false }
+        event.preventDefault(); event.stopPropagation()
+        return
+      }
+      if ((moveBorder || textDragSurface) && selected.value && (event.altKey || rotateModifier)) {
+        const node = selected.value
+        const draft = [...drafts.values()].find(item => item.node === node)
+        if (!draft || refused(draft)) return
+        const rect = node.getBoundingClientRect()
+        const canvas = slide()?.getBoundingClientRect()
+        if (!canvas) return
+        const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+        const initial = currentTranslate(node)
+        dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode: 'rotate', startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation }
+        if (textDragSurface) try { textDragSurface.setPointerCapture(event.pointerId) } catch {}
         event.preventDefault(); event.stopPropagation()
         return
       }
@@ -795,9 +824,9 @@ const VisualEditor = defineComponent({
         draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
         draft.delta = { x: Math.round((dragging.delta.x + logicalOffset.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalOffset.y) * 100) / 100 }
       } else {
-        const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
+        const point = resizePoint({ x: event.clientX, y: event.clientY }, canvas, draft.node)
         const nextDimensions = resizedDimensions(
-          slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point,
+          resizePoint({ x: dragging.startX, y: dragging.startY }, canvas, draft.node), point,
           dragging.width, dragging.height, dragging.dimensions, dragging.handle, dragging.angle,
         )
         draft.dimensions = nextDimensions
@@ -806,11 +835,10 @@ const VisualEditor = defineComponent({
         const nextWidth = dragging.width * nextDimensions.x / dragging.dimensions.x
         const nextHeight = dragging.height * nextDimensions.y / dragging.dimensions.y
         const logicalOffset = anchoredResizeDimensions(dragging.width, dragging.height, nextWidth, nextHeight, dragging.handle, dragging.angle)
-        // A source-authored percentage translation (commonly translate(-50%, -50%))
-        // moves with the transformed box. Counter its changing center displacement.
-        const sourceTransform = draft.node.style.transform
-        if (/translate\s*\([^)]*-?50%[^)]*-?50%/i.test(sourceTransform)) {
-          const centerShift = anchoredResizeDimensions(dragging.width, dragging.height, nextWidth, nextHeight, dragging.handle, dragging.angle)
+        // translate(-50%, -50%) is applied to the scaled box. Its changing
+        // half-size shifts the box regardless of which handle was dragged.
+        if (/translate\s*\(\s*-50%\s*,\s*-50%\s*\)/i.test(draft.node.style.transform)) {
+          const centerShift = centeredResizeCompensation(dragging.width, dragging.height, nextWidth, nextHeight, dragging.angle)
           logicalOffset.x += centerShift.x
           logicalOffset.y += centerShift.y
         }
@@ -1311,10 +1339,12 @@ const VisualEditor = defineComponent({
     document.addEventListener('pointercancel', onPointerCancel, true)
     document.addEventListener('dragstart', onDragStart, true)
     const onContextMenu = (event: MouseEvent) => {
-      if ((event.altKey || event.ctrlKey || event.metaKey) && (dragging?.mode === 'rotate' || !!(event.target as Element).closest?.('[data-visual-handle], [data-visual-move-border], [data-visual-text-drag]')))
-        event.preventDefault()
-      else if (dragging?.mode === 'rotate' && (selected.value?.contains(event.target as Node) || !!(event.target as Element).closest?.('[data-visual-handle]')))
-        event.preventDefault()
+      if (!selected.value || !(event.target instanceof Element)) return
+      const onTransformSurface = !!event.target.closest('[data-visual-handle], [data-visual-move-border], [data-visual-text-drag]')
+      if ((event.altKey || event.ctrlKey || event.metaKey || dragging?.mode === 'rotate')
+        && (selected.value.contains(event.target) || onTransformSurface)) {
+        event.preventDefault(); event.stopPropagation()
+      }
     }
     const onModifierChange = (event: KeyboardEvent) => {
       modifiers.value = { alt: event.altKey, rotate: event.ctrlKey || event.metaKey, shift: event.shiftKey }
@@ -1555,13 +1585,10 @@ const VisualEditor = defineComponent({
           const rect = node.getBoundingClientRect()
           const canvas = slide()?.getBoundingClientRect()
           if (!canvas) return []
-          const factorX = canvas.width / 1280, factorY = canvas.height / 720
           const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-          const box = layoutBoxSize(node)
-          const width = box.x * renderedDimensions(node).x * factorX
-          const height = box.y * renderedDimensions(node).y * factorY
+          const { x: width, y: height } = renderedBoxSize(node, canvas)
           const angle = renderedRotation(node)
-          const active = !modifiers.value.alt && !modifiers.value.rotate && !modifiers.value.shift
+          const active = !modifiers.value.shift
           const draft = selectionDraft
           const textSurface = draft?.textEditable ? h('div', { 'data-visual-text-drag': '', 'aria-label': 'Move selected text', style: `position:fixed;left:${center.x - width / 2}px;top:${center.y - height / 2}px;width:${width}px;height:${height}px;z-index:2147483644;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center;cursor:move` }) : null
           const targets = [
@@ -1580,11 +1607,8 @@ const VisualEditor = defineComponent({
           const rect = node.getBoundingClientRect()
           const canvas = slide()?.getBoundingClientRect()
           if (!canvas) return null
-          const factorX = canvas.width / 1280, factorY = canvas.height / 720
           const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-          const box = layoutBoxSize(node)
-          const width = box.x * renderedDimensions(node).x * factorX
-          const height = box.y * renderedDimensions(node).y * factorY
+          const { x: width, y: height } = renderedBoxSize(node, canvas)
           const point = rotatedHandlePoint(center, width, height, renderedRotation(node), handle)
           const edge = handle.length === 1
           const horizontal = handle === 'n' || handle === 's'
@@ -1595,7 +1619,7 @@ const VisualEditor = defineComponent({
           const top = point.y - targetHeight / 2
           const rotation = edge ? `transform:rotate(${renderedRotation(node)}deg);transform-origin:center` : ''
           return h('button', { 'data-visual-handle': handle, class: edge ? 'visual-handle-edge' : 'visual-handle-corner',
-            'aria-label': `Resize ${handle}`, title: selectionDraft?.textBox ? 'Træk vandret for at ændre tekstfeltets bredde · Ctrl/Cmd-træk for at rotere' : 'Alt/Option-træk for at skalere · Ctrl/Cmd-træk for at rotere',
+            'aria-label': `Resize ${handle}`, title: selectionDraft?.textBox ? 'Alt/Option-træk i håndtaget ændrer bredden · Alt/Option-træk på teksten roterer' : 'Alt/Option-træk i håndtaget skalerer · Alt/Option-træk på elementet roterer',
             style: `position:fixed;left:${left}px;top:${top}px;width:${targetWidth}px;height:${targetHeight}px;padding:0;z-index:2147483647;cursor:${handle}-resize;pointer-events:${scaleMode ? 'auto' : 'none'};visibility:${scaleMode ? 'visible' : 'hidden'};touch-action:none;${rotation}` })
         })) : null,
       ]

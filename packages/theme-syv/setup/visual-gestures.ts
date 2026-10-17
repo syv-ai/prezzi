@@ -33,6 +33,11 @@ export function rotateDelta(delta: Point, angle: number, origin: Point = { x: 0,
   return { x: origin.x + delta.x * cos - delta.y * sin, y: origin.y + delta.x * sin + delta.y * cos }
 }
 
+/** A centered CSS percentage translation shifts as the scaled box changes size. */
+export function centeredResizeCompensation(width: number, height: number, nextWidth: number, nextHeight: number, angle = 0): Point {
+  return rotateDelta({ x: (nextWidth - width) / 2, y: (nextHeight - height) / 2 }, angle)
+}
+
 export function anchoredResizeDelta(width: number, height: number, scaleRatio: number, handle: string, angle = 0): Point {
   return anchoredResizeDimensions(width, height, width * scaleRatio, height * scaleRatio, handle, angle)
 }
