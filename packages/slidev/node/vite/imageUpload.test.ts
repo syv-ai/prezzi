@@ -1,13 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { createImageUploadPlugin, getImageType, isTrustedSameOriginRequest, readImagePart } from './imageUpload'
+import { EventEmitter } from 'node:events'
+import { createImageUploadPlugin, getImageType, isTrustedSameOriginRequest, readImagePart } from './imageUpload.ts'
 
 const boundary = 'upload-boundary'
 
 function minimalPng() {
   return Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/nWQAAAAASUVORK5CYII=', 'base64')
+}
+
+function adam7Png() {
+  return Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAAHe9q7oAAAAFElEQVR4nGP4z8DwnwFOEGDgFAAATjEf4b/pjowAAAAASUVORK5CYII=', 'base64')
 }
 
 function multipart(name: string, data: Buffer) {
@@ -27,13 +33,13 @@ describe('uploaded image serving', () => {
       const image = Buffer.from([0xFF, 0xD8, 0xFF, 0xD9])
       await fs.writeFile(path.join(root, 'public', 'uploads', filename), image)
       const middleware = uploadMiddleware(root)
-      const response = await invoke(middleware, `/uploads/${filename}`)
-      expect(response.statusCode).toBe(200)
-      expect(response.headers['Content-Type']).toBe('image/jpeg')
-      expect(response.body).toEqual(image)
-      const head = await invoke(middleware, `/uploads/${filename}`, 'HEAD')
-      expect(head.statusCode).toBe(200)
-      expect(head.body).toBeUndefined()
+      const response = await invoke(middleware.serve, `/uploads/${filename}`)
+      assert.equal(response.statusCode, 200)
+      assert.equal(response.headers['Content-Type'], 'image/jpeg')
+      assert.deepEqual(response.body, image)
+      const head = await invoke(middleware.serve, `/uploads/${filename}`, 'HEAD')
+      assert.equal(head.statusCode, 200)
+      assert.equal(head.body, undefined)
     }
     finally {
       await fs.rm(root, { recursive: true, force: true })
@@ -46,7 +52,7 @@ describe('uploaded image serving', () => {
       await fs.mkdir(path.join(root, 'public', 'uploads'), { recursive: true })
       const middleware = uploadMiddleware(root)
       for (const url of ['/uploads/../../secret.jpg', '/uploads/photo.jpg', '/uploads/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.svg']) {
-        expect((await invoke(middleware, url)).nextCalled).toBe(true)
+        assert.equal((await invoke(middleware.serve, url)).nextCalled, true)
       }
     }
     finally {
@@ -56,23 +62,39 @@ describe('uploaded image serving', () => {
 })
 
 function uploadMiddleware(userRoot: string) {
-  let handler: ((req: any, res: any, next: (error?: unknown) => void) => void) | undefined
-  const server = { middlewares: { use: (...args: any[]) => { handler = args.length === 1 ? args[0] : args[1] } } }
+  const handlers: Array<{ path?: string, handler: (req: any, res: any, next: (error?: unknown) => void) => void }> = []
+  const server = { middlewares: { use: (...args: any[]) => {
+    handlers.push(args.length === 1
+      ? { handler: args[0] }
+      : { path: args[0], handler: args[1] })
+  } } }
   const plugin = createImageUploadPlugin({ userRoot } as any)
   plugin.configureServer?.(server as any)
-  if (!handler)
+  const serve = handlers.find(entry => !entry.path)?.handler
+  const upload = handlers.find(entry => entry.path === '/__slidev/upload-image')?.handler
+  if (!serve || !upload)
     throw new Error('Upload middleware was not registered')
-  return handler
+  return { serve, upload }
 }
 
-function invoke(handler: (req: any, res: any, next: (error?: unknown) => void) => void, url: string, method = 'GET') {
-  return new Promise<{ statusCode: number, headers: Record<string, unknown>, body?: Buffer, nextCalled: boolean }>((resolve, reject) => {
-    const result = { statusCode: 0, headers: {} as Record<string, unknown>, body: undefined as Buffer | undefined, nextCalled: false }
+type Response = { statusCode: number, headers: Record<string, unknown>, body?: Buffer, nextCalled: boolean }
+type InvokeOptions = { headers?: Record<string, string>, body?: Buffer }
+
+function invoke(handler: (req: any, res: any, next: (error?: unknown) => void) => void, url: string, method = 'GET', options: InvokeOptions = {}) {
+  return new Promise<Response>((resolve, reject) => {
+    const result: Response = { statusCode: 0, headers: {}, body: undefined, nextCalled: false }
+    const req = new EventEmitter() as EventEmitter & { method: string, url: string, headers: Record<string, string>, resume: () => void }
+    Object.assign(req, { method, url, headers: options.headers ?? {}, resume: () => {} })
     const res = {
+      set statusCode(value: number) { result.statusCode = value },
+      get statusCode() { return result.statusCode },
       setHeader: (name: string, value: unknown) => { result.headers[name] = value },
-      end: (body?: Buffer) => { result.body = body; resolve(result) },
+      end: (body?: Buffer | string) => {
+        result.body = body === undefined ? undefined : Buffer.isBuffer(body) ? body : Buffer.from(body)
+        resolve(result)
+      },
     }
-    handler({ method, url }, res, (error) => {
+    handler(req, res, (error) => {
       if (error)
         reject(error)
       else {
@@ -80,28 +102,63 @@ function invoke(handler: (req: any, res: any, next: (error?: unknown) => void) =
         resolve(result)
       }
     })
+    if (options.body) {
+      queueMicrotask(() => {
+        req.emit('data', options.body!)
+        req.emit('end')
+      })
+    }
   })
 }
 
 describe('image upload validation', () => {
   it('extracts only the image multipart field', () => {
     const png = minimalPng()
-    expect(readImagePart(multipart('image', png), boundary)).toEqual(png)
-    expect(readImagePart(multipart('other', png), boundary)).toBeUndefined()
+    assert.deepEqual(readImagePart(multipart('image', png), boundary), png)
+    assert.equal(readImagePart(multipart('other', png), boundary), undefined)
+  })
+
+  it('recognizes valid Adam7 PNG data', () => {
+    assert.equal(getImageType(adam7Png())?.ext, 'png')
+  })
+
+  it('stores valid Adam7 uploads and rejects invalid image uploads', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'slidev-upload-'))
+    const middleware = uploadMiddleware(root)
+    const headers = {
+      origin: 'http://slides.example:3030',
+      host: 'slides.example:3030',
+      'sec-fetch-site': 'same-origin',
+      'content-type': `multipart/form-data; boundary=${boundary}`,
+    }
+    try {
+      const image = adam7Png()
+      const response = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', image) })
+      assert.equal(response.statusCode, 200)
+      const { url } = JSON.parse(response.body!.toString()) as { url: string }
+      assert.match(url, /^\/uploads\/[a-f0-9]{32}\.png$/)
+      assert.deepEqual(await fs.readFile(path.join(root, 'public', url.slice(1))), image)
+
+      const rejected = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', Buffer.from('not an image')) })
+      assert.equal(rejected.statusCode, 415)
+    }
+    finally {
+      await fs.rm(root, { recursive: true, force: true })
+    }
   })
 
   it('recognizes raster data from bytes rather than the submitted MIME type or filename', () => {
-    expect(getImageType(minimalPng())?.ext).toBe('png')
-    expect(getImageType(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBeUndefined()
-    expect(getImageType(Buffer.from('not an image'))).toBeUndefined()
-    expect(getImageType(Buffer.from([0xFF, 0xD8, 0xFF, 0xD9]))).toBeUndefined()
+    assert.equal(getImageType(minimalPng())?.ext, 'png')
+    assert.equal(getImageType(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')), undefined)
+    assert.equal(getImageType(Buffer.from('not an image')), undefined)
+    assert.equal(getImageType(Buffer.from([0xFF, 0xD8, 0xFF, 0xD9])), undefined)
   })
 
   it('accepts only requests whose Origin matches Host and whose fetch site is same-origin', () => {
     const request = (headers: Record<string, string>) => ({ headers }) as import('node:http').IncomingMessage
-    expect(isTrustedSameOriginRequest(request({ origin: 'http://slides.example:3030', host: 'slides.example:3030', 'sec-fetch-site': 'same-origin' }))).toBe(true)
-    expect(isTrustedSameOriginRequest(request({ origin: 'http://evil.example', host: 'slides.example' }))).toBe(false)
-    expect(isTrustedSameOriginRequest(request({ origin: 'http://slides.example', host: 'slides.example', 'sec-fetch-site': 'cross-site' }))).toBe(false)
-    expect(isTrustedSameOriginRequest(request({ host: 'localhost:3030' }))).toBe(false)
+    assert.equal(isTrustedSameOriginRequest(request({ origin: 'http://slides.example:3030', host: 'slides.example:3030', 'sec-fetch-site': 'same-origin' })), true)
+    assert.equal(isTrustedSameOriginRequest(request({ origin: 'http://evil.example', host: 'slides.example' })), false)
+    assert.equal(isTrustedSameOriginRequest(request({ origin: 'http://slides.example', host: 'slides.example', 'sec-fetch-site': 'cross-site' })), false)
+    assert.equal(isTrustedSameOriginRequest(request({ host: 'localhost:3030' })), false)
   })
 })

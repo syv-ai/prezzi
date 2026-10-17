@@ -21,6 +21,7 @@ function validPng(data: Buffer): boolean {
     let height = 0
     let bitDepth = 0
     let colorType = 0
+    let interlace = 0
     const compressed: Buffer[] = []
     let ended = false
     while (offset + 12 <= data.length) {
@@ -37,7 +38,8 @@ function validPng(data: Buffer): boolean {
         height = payload.readUInt32BE(4)
         bitDepth = payload[8]
         colorType = payload[9]
-        if (!width || !height || width * height > 100_000_000 || payload[10] || payload[11] || payload[12])
+        interlace = payload[12]
+        if (!width || !height || width * height > 100_000_000 || payload[10] || payload[11] || interlace > 1)
           return false
       } else if (type === 'IDAT') {
         compressed.push(payload)
@@ -55,9 +57,29 @@ function validPng(data: Buffer): boolean {
     const bitsPerPixel = channels * bitDepth
     if (![1, 2, 4, 8, 16].includes(bitDepth) || (colorType === 2 && bitDepth < 8) || (colorType === 4 && bitDepth < 8) || (colorType === 6 && bitDepth < 8) || (colorType === 3 && bitDepth === 16))
       return false
-    const rowBytes = Math.ceil(width * bitsPerPixel / 8)
-    const decoded = inflateSync(Buffer.concat(compressed), { maxOutputLength: (rowBytes + 1) * height })
-    return decoded.length === (rowBytes + 1) * height && Array.from({ length: height }, (_, y) => decoded[y * (rowBytes + 1)]).every(filter => filter <= 4)
+    const passes: [number, number, number, number][] = interlace === 0
+      ? [[0, 0, 1, 1]]
+      : [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
+    const passRows = passes.flatMap(([xStart, yStart, xStep, yStep]) => {
+      const passWidth = width > xStart ? Math.ceil((width - xStart) / xStep) : 0
+      const passHeight = height > yStart ? Math.ceil((height - yStart) / yStep) : 0
+      return passWidth && passHeight
+        ? [{ rowLength: Math.ceil(passWidth * bitsPerPixel / 8) + 1, rowCount: passHeight }]
+        : []
+    })
+    const expectedLength = passRows.reduce((total, pass) => total + pass.rowLength * pass.rowCount, 0)
+    const decoded = inflateSync(Buffer.concat(compressed), { maxOutputLength: expectedLength })
+    if (decoded.length !== expectedLength)
+      return false
+    let decodedOffset = 0
+    for (const { rowLength, rowCount } of passRows) {
+      for (let row = 0; row < rowCount; row++) {
+        if (decoded[decodedOffset] > 4)
+          return false
+        decodedOffset += rowLength
+      }
+    }
+    return true
   } catch {
     return false
   }
