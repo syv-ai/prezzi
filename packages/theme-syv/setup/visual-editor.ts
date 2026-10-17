@@ -1209,13 +1209,12 @@ const VisualEditor = defineComponent({
       sourceRevision = result.revision
       return result
     }
-    const deleteSelected = async (imageId?: string) => {
+    const deleteSelected = async () => {
       if (locked.value || structuring || failed.value || composing || dragging) return
       const slideNo = slideNumber()
       const node = selected.value
-      const target = imageId ? { kind: 'overlay' as const, id: imageId } : node && identify(node)
-      if (!target || target.kind === 'cover' || !imageId && (!node?.isConnected || node?.isContentEditable)) return
-      if (imageId && (!node?.isConnected || identify(node)?.kind !== 'overlay' || identify(node)?.id !== imageId)) return
+      const target = node && identify(node)
+      if (!target || target.kind === 'cover' || !node?.isConnected || node?.isContentEditable) return
       const draft = node && [...drafts.values()].find(item => item.node === node)
       if (target.kind === 'html' && draft?.sourceKind && draft.sourceKind !== 'html') return
       structuring = true
@@ -1532,12 +1531,6 @@ const VisualEditor = defineComponent({
     document.addEventListener('compositionend', onCompositionEnd, true)
     document.addEventListener('focusout', onBlur, true)
     document.addEventListener('keydown', onKeyDown, true)
-    const onOverlayDelete = (event: Event) => {
-      const detail = (event as CustomEvent<{ id: string; slideNumber: number }>).detail
-      if (detail?.slideNumber !== slideNumber() || typeof detail.id !== 'string' || !/^[\w-]{1,128}$/.test(detail.id)) return
-      void deleteSelected(detail.id)
-    }
-    document.addEventListener('syv-visual-delete-overlay', onOverlayDelete)
     document.addEventListener('syv-visual-insert-element', onInsertElement)
     document.addEventListener('selectionchange', onSelectionChange)
     window.addEventListener('resize', updateHandleGeometry)
@@ -1572,7 +1565,6 @@ const VisualEditor = defineComponent({
       document.removeEventListener('compositionend', onCompositionEnd, true)
       document.removeEventListener('focusout', onBlur, true)
       document.removeEventListener('keydown', onKeyDown, true)
-      document.removeEventListener('syv-visual-delete-overlay', onOverlayDelete)
       document.removeEventListener('syv-visual-insert-element', onInsertElement)
       document.removeEventListener('selectionchange', onSelectionChange)
       window.removeEventListener('resize', updateHandleGeometry)

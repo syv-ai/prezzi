@@ -118,7 +118,7 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', onKeydown); docu
     <div v-if="open" class="syv-element-menu absolute bottom-full left-0 mb-2 min-w-36 rounded p-1 shadow-xl" role="menu" aria-label="Add slide element">
       <button ref="firstItem" class="syv-element-menu-item block w-full px-3 py-2 text-left" role="menuitem" @click="addText">Textbox</button>
       <button class="syv-element-menu-item block w-full px-3 py-2 text-left" role="menuitem" @click="fileInput?.click()">Image from file</button>
-      <input ref="fileInput" class="hidden" type="file" accept="image/*" @change="addImage">
+      <input ref="fileInput" class="hidden" type="file" accept="image/png,image/jpeg" @change="addImage">
       <p v-if="error" class="max-w-48 px-2 py-1 text-sm text-red-600" role="alert">{{ error }}</p>
     </div>
   </div>

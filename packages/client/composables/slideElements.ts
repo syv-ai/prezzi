@@ -15,10 +15,6 @@ export interface SlideElementData {
   alt?: string
 }
 
-export function patchSlideElement<T extends SlideElementData>(elements: T[], id: string, patch: Partial<T>): T[] {
-  return elements.map(element => element.id === id ? { ...element, ...patch } : element)
-}
-
 export function nextSlideElementPlacement(
   elements: SlideElementData[],
   width: number,
