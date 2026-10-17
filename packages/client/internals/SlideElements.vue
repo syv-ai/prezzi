@@ -4,6 +4,7 @@ import { computed, inject } from 'vue'
 import { injectionRenderContext, injectionRoute } from '../constants'
 import type { SlideElementData } from '../composables/slideElements'
 import { useDynamicSlideInfo } from '../composables/useSlideInfo'
+import { resolveAssetUrl } from '../layoutHelper'
 
 const route = inject(injectionRoute) as SlideRoute
 const renderContext = inject(injectionRenderContext)!
@@ -44,7 +45,7 @@ function displayStyle(item: SlideElementData) {
         <div v-editable-text="item.text" class="slide-element slide-element-text body-prose" :data-visual-id="item.id" :data-visual-element-type="item.type" :data-visual-source-offset-x="item.offset?.x ?? 0" :data-visual-source-offset-y="item.offset?.y ?? 0" :class="{ editable: editorAllowed }" :style="displayStyle(item)" role="textbox" aria-label="Slide text element" />
       </div>
       <div v-else class="slide-element slide-element-image" :data-visual-id="item.id" :data-visual-element-type="item.type" :data-visual-source-offset-x="item.offset?.x ?? 0" :data-visual-source-offset-y="item.offset?.y ?? 0" :class="{ editable: editorAllowed }" :style="{ ...positionStyle(item), ...displayStyle(item) }">
-        <img :src="item.url" :alt="item.alt || 'Slide image'" draggable="false">
+        <img :src="resolveAssetUrl(item.url)" :alt="item.alt || 'Slide image'" draggable="false">
       </div>
     </template>
   </div>
