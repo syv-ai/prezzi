@@ -725,7 +725,7 @@ const VisualEditor = defineComponent({
       const canvas = slide()?.getBoundingClientRect()
       if (!canvas) return
       const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
-      const mode = wasSelected && rotateModifier ? 'rotate' : 'move'
+      const mode = wasSelected && (rotateModifier || event.altKey) ? 'rotate' : 'move'
       const caretOnRelease = wasSelected && draft.textEditable && mode === 'move' && !event.shiftKey
       dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode, startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation, caretOnRelease }
       if (mode === 'rotate' || event.altKey) { event.preventDefault(); event.stopPropagation() }
@@ -803,7 +803,17 @@ const VisualEditor = defineComponent({
         draft.dimensions = nextDimensions
         draft.scale = nextDimensions.x
         draft.node.style.scale = `${nextDimensions.x} ${nextDimensions.y}`
-        const logicalOffset = anchoredResizeDimensions(dragging.width, dragging.height, dragging.width * nextDimensions.x / dragging.dimensions.x, dragging.height * nextDimensions.y / dragging.dimensions.y, dragging.handle, dragging.angle)
+        const nextWidth = dragging.width * nextDimensions.x / dragging.dimensions.x
+        const nextHeight = dragging.height * nextDimensions.y / dragging.dimensions.y
+        const logicalOffset = anchoredResizeDimensions(dragging.width, dragging.height, nextWidth, nextHeight, dragging.handle, dragging.angle)
+        // A source-authored percentage translation (commonly translate(-50%, -50%))
+        // moves with the transformed box. Counter its changing center displacement.
+        const sourceTransform = draft.node.style.transform
+        if (/translate\s*\([^)]*-?50%[^)]*-?50%/i.test(sourceTransform)) {
+          const centerShift = anchoredResizeDimensions(dragging.width, dragging.height, nextWidth, nextHeight, dragging.handle, dragging.angle)
+          logicalOffset.x += centerShift.x
+          logicalOffset.y += centerShift.y
+        }
         const offset = overlayOffset(draft.node, logicalOffset)
         draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
         draft.delta = { x: Math.round((dragging.delta.x + logicalOffset.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalOffset.y) * 100) / 100 }
@@ -1300,7 +1310,12 @@ const VisualEditor = defineComponent({
     document.addEventListener('pointerup', onPointerUp, true)
     document.addEventListener('pointercancel', onPointerCancel, true)
     document.addEventListener('dragstart', onDragStart, true)
-    const onContextMenu = (event: MouseEvent) => { if (dragging?.mode === 'rotate' && selected.value?.contains(event.target as Node)) event.preventDefault() }
+    const onContextMenu = (event: MouseEvent) => {
+      if ((event.altKey || event.ctrlKey || event.metaKey) && (dragging?.mode === 'rotate' || !!(event.target as Element).closest?.('[data-visual-handle], [data-visual-move-border], [data-visual-text-drag]')))
+        event.preventDefault()
+      else if (dragging?.mode === 'rotate' && (selected.value?.contains(event.target as Node) || !!(event.target as Element).closest?.('[data-visual-handle]')))
+        event.preventDefault()
+    }
     const onModifierChange = (event: KeyboardEvent) => {
       modifiers.value = { alt: event.altKey, rotate: event.ctrlKey || event.metaKey, shift: event.shiftKey }
       applyModifierToSelection([...drafts.values()].find(item => item.node === selected.value))
