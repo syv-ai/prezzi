@@ -872,6 +872,32 @@ test('structure duplicate can be reversibly removed by its stable editor identit
   assert.throws(() => applyStructureChange(cloned, { action: 'remove', slideNumber: 2, identity, path: clonePath, tag: 'h1', hash: '0'.repeat(64) }), { status: 409 })
 })
 
+test('centered source rotation saves its position correction and reverses repeated turns', () => {
+  const deck = '---\nlayout: default\n---\n<div style="position:absolute;left:70%;top:60%;width:25%;height:28%;transform:translate(-50%,-50%)"><img src="picture.png" /></div>\n'
+  const target = { kind: 'html', path: [0], tag: 'div' }
+  const first = { slideNumber: 1, target, textBefore: '', textAfter: '', delta: { x: -125.45, y: 116.02 }, rotation: { before: 0, after: 69.08 } }
+  const saved = applyVisualChanges(deck, [first])
+  assert.match(saved, /data-visual-offset=""/)
+  assert.match(saved, /data-visual-rotate=""/)
+  assert.match(saved, /rotate: 69\.08deg; translate: -125\.45px 116\.02px/)
+
+  const second = { ...first, delta: { x: -43.28, y: -19.35 }, rotation: { before: 69.08, after: 110.43 } }
+  const turnedAgain = applyVisualChanges(saved, [second])
+  assert.match(turnedAgain, /rotate: 110\.43deg; translate: -168\.73px 96\.67px/)
+  const history = createVisualHistory()
+  history.record([first])
+  history.record([second])
+  assert.equal(applyVisualChanges(turnedAgain, history.undo.at(-1).backward), saved)
+  history.step('undo')
+  assert.equal(applyVisualChanges(saved, history.undo.at(-1).backward), deck)
+
+  const rotationBranch = editorSource.split("} else if (dragging.mode === 'rotate') {")[1]?.split("} else if (dragging.mode === 'resize-width') {")[0]
+  assert.ok(rotationBranch, 'rotation keeps one shared gesture path')
+  assert.match(rotationBranch, /draft\.node\.style\.translate = `\$\{dragging\.x\}px \$\{dragging\.y\}px`[\s\S]*?draft\.node\.getBoundingClientRect\(\)/)
+  assert.match(rotationBranch, /logicalCorrection = draft\.target\.kind === 'overlay'[\s\S]*?overlayOffset\(draft\.node, logicalCorrection\)/)
+  assert.match(rotationBranch, /draft\.delta = \{ x: Math\.round\(\(dragging\.delta\.x \+ logicalCorrection\.x\)/)
+})
+
 test('rotation round-trips independently on cover and raw HTML', () => {
   const change = { ...cover('Shared presentation'), rotation: { before: 0, after: -27.5 } }
   const rotatedCover = applyVisualChanges(source, [change])
