@@ -30,11 +30,27 @@ const unsupportedLayout = computed(() => {
 watch(unsupportedLayout, (unsupported) => { if (unsupported) open.value = false })
 function placement(slideNumber: number, width: number, height: number) {
   const overlays = (currentInfo.info.value?.frontmatter.slideElements as SlideElementData[] | undefined) ?? []
-  const authored = [...document.querySelectorAll<HTMLElement>(`.slidev-page-${slideNumber} .slidev-layout.default > [data-visual-id]`)]
-    .filter(node => node.style.position === 'absolute' && [node.style.left, node.style.top, node.style.width, node.style.height].every(Boolean))
-    .map(node => ({ id: node.dataset.visualId!, type: 'text' as const, x: Number.parseFloat(node.style.left),
-      y: Number.parseFloat(node.style.top), width: Number.parseFloat(node.style.width), height: Number.parseFloat(node.style.height) }))
-  return nextSlideElementPlacement([...overlays, ...authored], width, height)
+  const page = document.querySelector<HTMLElement>(`.slidev-page-${slideNumber}`)
+  const layout = page?.querySelector<HTMLElement>('.slidev-layout.default')
+  if (!page || !layout) throw new Error('Slide layout is unavailable')
+  const slideRect = page.getBoundingClientRect()
+  const shellCandidates = [...layout.children].filter((node): node is HTMLElement => node instanceof HTMLElement
+    && (node.classList.contains('slide-shell') || node.classList.contains('frame-shell')))
+  const shell = shellCandidates.length === 1 ? shellCandidates[0] : undefined
+  const shellName = shell?.classList.contains('frame-shell') ? 'frame-shell' : shell?.classList.contains('slide-shell') ? 'slide-shell' : null
+  const authored = [...layout.querySelectorAll<HTMLElement>('[data-visual-id]')]
+    .filter(node => node.style.position === 'absolute' && node.dataset.visualId
+      && [node.style.left, node.style.top, node.style.width, node.style.height].every(Boolean))
+    .map(node => {
+      const rect = node.getBoundingClientRect()
+      return { id: node.dataset.visualId!, type: 'text' as const, x: ((rect.left + rect.width / 2 - slideRect.left) / slideRect.width) * 100,
+        y: ((rect.top + rect.height / 2 - slideRect.top) / slideRect.height) * 100, width: rect.width / slideRect.width * 100, height: rect.height / slideRect.height * 100 }
+    })
+  const point = nextSlideElementPlacement([...overlays, ...authored], width, height)
+  const frameRect = shellName === 'frame-shell' ? shell!.getBoundingClientRect() : undefined
+  return { ...point, shell: shellName, ...(frameRect ? { frame: { left: (frameRect.left - slideRect.left) / slideRect.width * 100,
+    top: (frameRect.top - slideRect.top) / slideRect.height * 100, width: frameRect.width / slideRect.width * 100,
+    height: frameRect.height / slideRect.height * 100 } } : {}) }
 }
 async function insertSourceElement(change: { element: 'text' | 'image'; text?: string; url?: string; alt?: string; x: number; y: number; width: number; height: number }, slideNumber = currentSlideNo.value) {
   if (slideNumber !== currentSlideNo.value) throw new Error('The slide changed before insertion finished')

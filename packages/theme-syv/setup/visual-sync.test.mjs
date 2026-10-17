@@ -27,13 +27,14 @@ test('new source elements use editable HTML and undo to the original source', ()
   const identity = '12345678-1234-4234-8234-123456789abc'
   const text = { action: 'author', slideNumber: 1, identity, element: 'text', text: '<b>Text</b> & more', x: 50, y: 50, width: 30, height: 12 }
   const inserted = applyStructureChange(deck, text)
-  assert.match(inserted, /<p class="body-prose" data-visual-id="12345678-1234-4234-8234-123456789abc"[^>]*>&lt;b&gt;Text&lt;\/b&gt; &amp; more<\/p>/)
+  assert.match(inserted, /<div class="slide-shell"><p>Body<\/p>\n<p class="body-prose" data-visual-id="12345678-1234-4234-8234-123456789abc"[^>]*>&lt;b&gt;Text&lt;\/b&gt; &amp; more<\/p><\/div>/)
   assert.doesNotMatch(inserted, /slideElements:/)
-  const receipt = inspectStructureSource(inserted, 1, [1])
+  assert.match(inserted, /height:12%;transform:translate\(-50%,-50%\);margin:0/)
+  const receipt = inspectStructureSource(inserted, 1, [0, 1])
   assert.equal(receipt.tag, 'p')
-  const changed = applyVisualChanges(inserted, [{ slideNumber: 1, target: { kind: 'html', path: [1], tag: 'p' }, textBefore: '<b>Text</b> & more', textAfter: 'Edited', delta: { x: 12, y: -5 } }])
+  const changed = applyVisualChanges(inserted, [{ slideNumber: 1, target: { kind: 'html', path: [0, 1], tag: 'p' }, textBefore: '<b>Text</b> & more', textAfter: 'Edited', delta: { x: 12, y: -5 } }])
   assert.match(changed, /Edited<\/p>/)
-  const current = inspectStructureSource(inserted, 1, [1])
+  const current = inspectStructureSource(inserted, 1, [0, 1])
   assert.equal(applyStructureChange(inserted, { action: 'remove', slideNumber: 1, identity, path: current.path, tag: current.tag, hash: current.hash }), deck)
   const target = { action: 'delete', slideNumber: 1, path: current.path, tag: current.tag, hash: current.hash }
   const token = 'text-deletion'
@@ -58,6 +59,37 @@ test('first authored element works on a blank default slide', () => {
   assert.throws(() => applyStructureChange(inherited, { action: 'author', slideNumber: 2, element: 'text', text: 'No', x: 50, y: 68, width: 30, height: 12 }), /default-layout/)
 })
 
+test('frame-shell insertion maps slide percentages into its positioned containing block', () => {
+  const deck = '---\nlayout: default\n---\n<div class="frame-shell">\n  <p>Body</p>\n</div>  \n'
+  const identity = '12345678-1234-4234-8234-123456789abf'
+  const change = { action: 'author', slideNumber: 1, identity, shell: 'frame-shell', frame: { left: 10, top: 20, width: 80, height: 60 }, element: 'text', text: 'Placed', x: 50, y: 50, width: 20, height: 12 }
+  const inserted = applyStructureChange(deck, change)
+  assert.match(inserted, /<p>Body<\/p>\n<p class="body-prose"[^>]*left:50%;top:50%;width:25%;height:20%[^>]*>Placed<\/p>\n<\/div>/)
+  const receipt = inspectStructureSource(inserted, 1, [0, 1])
+  const edited = applyVisualChanges(inserted, [{ slideNumber: 1, target: { kind: 'html', path: receipt.path, tag: receipt.tag }, textBefore: 'Placed', textAfter: 'Edited', delta: { x: 1, y: 1 } }])
+  assert.match(edited, /Edited<\/p>/)
+  const deletion = { action: 'delete', slideNumber: 1, path: receipt.path, tag: receipt.tag, hash: receipt.hash }
+  const trusted = { ...inspectDeletionSource(inserted, deletion), token: 'frame-delete' }
+  assert.equal(applyStructureChange(inserted, deletion), deck)
+  assert.equal(applyStructureChange(deck, { action: 'restore', slideNumber: 1, token: 'frame-delete' }, undefined, trusted), inserted)
+  assert.throws(() => applyStructureChange(deck, { ...change, shell: 'slide-shell' }), { status: 409 })
+  const repeated = applyStructureChange(inserted, { ...change, identity: '12345678-1234-4234-8234-123456789ac0', x: 40 })
+  assert.equal((repeated.match(/data-visual-id=/g) ?? []).length, 2)
+  assert.match(repeated, /<\/p>\n<p class="body-prose"/)
+  const first = inspectStructureSource(repeated, 1, [0, 1])
+  const second = inspectStructureSource(repeated, 1, [0, 2])
+  const remove = (text, receipt, identity) => applyStructureChange(text, { action: 'remove', slideNumber: 1, identity, path: receipt.path, tag: receipt.tag, hash: receipt.hash })
+  assert.equal(remove(remove(repeated, first, identity), inspectStructureSource(remove(repeated, first, identity), 1, [0, 1]), '12345678-1234-4234-8234-123456789ac0'), deck)
+  assert.equal(remove(remove(repeated, second, '12345678-1234-4234-8234-123456789ac0'), inspectStructureSource(remove(repeated, second, '12345678-1234-4234-8234-123456789ac0'), 1, [0, 1]), identity), deck)
+})
+
+test('ambiguous shells fall back to root insertion and preserve blank-slide behavior', () => {
+  const deck = '---\nlayout: default\n---\n<div class="slide-shell">A</div>\n<div class="frame-shell">B</div>  '
+  const inserted = applyStructureChange(deck, { action: 'author', slideNumber: 1, identity: '12345678-1234-4234-8234-123456789ac1', element: 'text', text: 'Root', x: 50, y: 50, width: 20, height: 10 })
+  assert.ok(inserted.indexOf('<p class="body-prose"') > inserted.indexOf('</div>'))
+  assert.match(inserted, /<div class="slide-shell">A<\/div>\n<div class="frame-shell">B<\/div>/)
+})
+
 test('uploaded images are source-backed HTML blocks that can be removed', () => {
   const deck = '---\nlayout: default\n---\n<div class="slide-shell">Existing</div>\n'
   const identity = '12345678-1234-4234-8234-123456789abd'
@@ -66,9 +98,9 @@ test('uploaded images are source-backed HTML blocks that can be removed', () => 
   assert.match(inserted, /<div class="slide-element-image" data-visual-inserted="" data-visual-id="12345678-1234-4234-8234-123456789abd"/)
   assert.match(inserted, /<img :src="'\/uploads\/[a-f0-9]{32}\.png'" alt="A &lt;photo&gt; &amp; &quot;you&quot;"/)
   assert.doesNotMatch(inserted, /<img src="\/uploads\//)
-  const receipt = inspectStructureSource(inserted, 1, [1])
+  const receipt = inspectStructureSource(inserted, 1, [0, 0])
   assert.equal(receipt.tag, 'div')
-  const transform = { slideNumber: 1, target: { kind: 'html', path: [1], tag: 'div' }, textBefore: '', textAfter: '',
+  const transform = { slideNumber: 1, target: { kind: 'html', path: [0, 0], tag: 'div' }, textBefore: '', textAfter: '',
     delta: { x: 12, y: -4 }, dimensions: { before: { x: 1, y: 1 }, after: { x: 1.25, y: 0.9 } }, rotation: { before: 0, after: 15 } }
   const transformed = applyVisualChanges(inserted, [transform])
   assert.match(transformed, /data-visual-offset=""/)

@@ -13,7 +13,7 @@ export type DeletionReceipt =
 export type DeleteHtmlChange = { action: 'delete'; slideNumber: number; path: ElementPath; tag: string; hash: string }
 export type DeleteOverlayChange = { action: 'delete'; slideNumber: number; id: string }
 export type StructureChange =
-  | { action: 'author'; slideNumber: number; identity?: string; element: 'text' | 'image'; text?: string; url?: string; alt?: string; x: number; y: number; width: number; height: number }
+  | { action: 'author'; slideNumber: number; identity?: string; element: 'text' | 'image'; text?: string; url?: string; alt?: string; x: number; y: number; width: number; height: number; shell?: 'slide-shell' | 'frame-shell' | null; frame?: { left: number; top: number; width: number; height: number } }
   | { action: 'insert'; slideNumber: number; source: StructureReceipt; parentPath: ElementPath; index: number; identity?: string }
   | { action: 'remove'; slideNumber: number; identity: string; path: ElementPath; tag: string; hash: string }
   | DeleteHtmlChange | DeleteOverlayChange
@@ -291,11 +291,26 @@ export function applyStructureChange(source: string, change: StructureChange, re
       || !/^\/uploads\/[a-f0-9]{32}\.(?:png|jpe?g|gif|webp|svg|avif)$/i.test(change.url)))
       throw new VisualSyncError('Invalid uploaded image URL')
     if (change.element === 'text' && typeof change.text !== 'string') throw new VisualSyncError('Invalid textbox text')
-    const { slide } = slideInfo(source, change.slideNumber, resolve, true)
+    const { slide, root } = slideInfo(source, change.slideNumber, resolve, true)
+    const shells = root.children.filter((node: any) => node.type === NodeTypes.ELEMENT
+      && ['slide-shell', 'frame-shell'].some(name => (attr(node, 'class') ?? '').split(/\s+/).includes(name)))
+    const selectedShell = shells.length === 1 ? (['slide-shell', 'frame-shell'] as const).find(name => (attr(shells[0], 'class') ?? '').split(/\s+/).includes(name)) : undefined
+    const shellName = selectedShell && shells.length === 1 ? selectedShell : null
+    if (change.shell !== undefined && change.shell !== shellName) throw new VisualSyncError('Slide shell changed; retry insertion', 409)
     const identity = change.identity ?? randomUUID()
     if (typeof identity !== 'string' || !/^[a-f0-9-]{36}$/i.test(identity)) throw new VisualSyncError('Invalid element identity')
     const escapeAttr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    const style = `position:absolute;left:${change.x}%;top:${change.y}%;width:${change.width}%;height:${change.height}%;transform:translate(-50%,-50%)`
+    let { x, y, width, height } = change
+    if (shellName === 'frame-shell') {
+      const frame = change.frame
+      if (!frame || ![frame.left, frame.top, frame.width, frame.height].every(Number.isFinite)
+        || frame.width <= 0 || frame.height <= 0) throw new VisualSyncError('Frame shell geometry is unavailable', 409)
+      x = (x - frame.left) / frame.width * 100
+      y = (y - frame.top) / frame.height * 100
+      width = width / frame.width * 100
+      height = height / frame.height * 100
+    }
+    const style = `position:absolute;left:${x}%;top:${y}%;width:${width}%;height:${height}%;transform:translate(-50%,-50%)`
     for (const candidate of parseSync(source, 'slides.md').slides) {
       const root = parseTemplate(candidate.content, { comments: true })
       const visit = (node: any): boolean => (node.type === NodeTypes.ELEMENT && attr(node, 'data-visual-id') === identity)
@@ -303,14 +318,28 @@ export function applyStructureChange(source: string, change: StructureChange, re
       if (visit(root)) throw new VisualSyncError('Duplicate element identity', 409)
     }
     const contentStart = sourceContentStart(source, slide)
-    const insertAt = contentStart + slide.content.length
-    const prefix = slide.content.trim() ? '\n\n' : ''
-    // Slidev trims trailing newlines from slide.content. Keep the source's own
-    // trailing whitespace after the element so removal restores it exactly.
+    let localInsertAt = slide.content.length
+    let prefix = slide.content.trim() ? '\n\n' : ''
+    if (shellName) {
+      const shell = shells[0]
+      const closingStart = shell.loc.end.offset - shell.tag.length - 3
+      if (closingStart < shell.loc.start.offset || slide.content.slice(closingStart, shell.loc.end.offset).toLowerCase() !== `</${shell.tag.toLowerCase()}>`)
+        throw new VisualSyncError('Slide shell closing tag is ambiguous', 409)
+      // Insert before the existing closing-tag line, leaving its whitespace
+      // untouched. Each element then owns only its preceding newline, so
+      // siblings can be removed in either order without changing the source.
+      const lineStart = slide.content.lastIndexOf('\n', closingStart - 1)
+      localInsertAt = lineStart >= 0 && /^[ \t]*$/.test(slide.content.slice(lineStart + 1, closingStart))
+        ? lineStart : closingStart
+      const inside = slide.content.slice(shell.loc.start.offset, localInsertAt)
+      prefix = inside.trim() && !inside.endsWith('\n') ? '\n' : ''
+    }
+    const insertAt = contentStart + localInsertAt
+    // Keep the source's original closing tag and trailing whitespace intact.
     const suffix = ''
     const gap = `data-visual-id="${identity}" data-visual-gap-before="${prefix.length}" data-visual-gap-after="0"`
     const markup = change.element === 'text'
-      ? `<p class="body-prose" ${gap} style="${style}">${escapeAttr(change.text!)}</p>`
+      ? `<p class="body-prose" ${gap} style="${style};margin:0">${escapeAttr(change.text!)}</p>`
       // A literal src becomes a Vite module import. Uploaded assets are served
       // directly, so bind the validated path as a Vue string expression.
       : `<div class="slide-element-image" data-visual-inserted="" ${gap} style="${style}"><img :src="'${change.url!}'" alt="${escapeAttr(String(change.alt ?? '').slice(0, 500))}" draggable="false" style="width:100%;height:100%;object-fit:contain;pointer-events:none" /></div>`
