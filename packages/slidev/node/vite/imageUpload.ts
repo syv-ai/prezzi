@@ -1,6 +1,7 @@
 import type { ResolvedSlidevOptions } from '@slidev/types'
 import type { Plugin, ViteDevServer } from 'vite'
 import { randomBytes } from 'node:crypto'
+import jpeg from 'jpeg-js'
 import { inflateSync } from 'node:zlib'
 import fs from 'node:fs/promises'
 import { constants as fsConstants } from 'node:fs'
@@ -107,30 +108,12 @@ function validPng(data: Buffer): boolean {
 function validJpeg(data: Buffer): boolean {
   if (data.length < 20 || data[0] !== 0xFF || data[1] !== 0xD8 || data[data.length - 2] !== 0xFF || data[data.length - 1] !== 0xD9)
     return false
-  let offset = 2
-  let frame = false
-  while (offset < data.length - 2) {
-    if (data[offset++] !== 0xFF)
-      return false
-    while (data[offset] === 0xFF) offset++
-    const marker = data[offset++]
-    if (marker === 0xD9 || marker === 0xDA)
-      return marker === 0xDA && frame && data.subarray(offset).includes(Buffer.from([0xFF, 0xD9]))
-    if (marker === 0xD8 || marker === 0x00 || (marker >= 0xD0 && marker <= 0xD7))
-      return false
-    if (offset + 2 > data.length)
-      return false
-    const length = data.readUInt16BE(offset)
-    if (length < 2 || offset + length > data.length)
-      return false
-    if ([0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF].includes(marker)) {
-      if (length < 8 || data.readUInt16BE(offset + 3) === 0 || data.readUInt16BE(offset + 5) === 0)
-        return false
-      frame = true
-    }
-    offset += length
+  try {
+    const decoded = jpeg.decode(data, { useTArray: true, tolerantDecoding: false, maxResolutionInMP: 16, maxMemoryUsageInMB: 64 })
+    return decoded.width > 0 && decoded.height > 0 && decoded.data.length === decoded.width * decoded.height * 4
+  } catch {
+    return false
   }
-  return false
 }
 
 const imageTypes = [

@@ -9,6 +9,20 @@ import { createImageUploadPlugin, getImageType, isTrustedSameOriginRequest, read
 
 const boundary = 'upload-boundary'
 
+function minimalJpeg() {
+  return Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDiaKKK+CP6QP/Z', 'base64')
+}
+
+function progressiveJpeg() {
+  return Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wgARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAVAQEBAAAAAAAAAAAAAAAAAAAFB//aAAwDAQACEAMQAAABiACkf//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAQUCf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Bf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQIBAT8Bf//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEABj8Cf//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAT8hf//aAAwDAQACAAMAAAAQC//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Qf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQIBAT8Qf//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAT8Qf//Z', 'base64')
+}
+
+function oversizedJpeg() {
+  const jpeg = minimalJpeg()
+  const sof = Buffer.from([0xFF, 0xC0, 0, 11, 8, 0xFF, 0xFF, 0xFF, 0xFF, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0])
+  return Buffer.concat([jpeg.subarray(0, 2), sof, Buffer.from([0xFF, 0xDA, 0, 2, 0, 0xFF, 0xD9])])
+}
+
 function minimalPng() {
   return Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64')
 }
@@ -158,6 +172,13 @@ describe('image upload validation', () => {
     assert.equal(readImagePart(multipart('other', png), boundary), undefined)
   })
 
+  it('decodes valid JPEGs and rejects truncated entropy or oversized dimensions', () => {
+    assert.equal(getImageType(minimalJpeg())?.ext, 'jpg')
+    assert.equal(getImageType(progressiveJpeg())?.ext, 'jpg')
+    assert.equal(getImageType(Buffer.from([0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, 0, 1, 0, 1, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 0xFF, 0xDA, 0, 2, 0xFF, 0xD9])), undefined)
+    assert.equal(getImageType(oversizedJpeg()), undefined)
+  })
+
   it('recognizes valid normal and Adam7 PNG data', () => {
     assert.equal(getImageType(minimalPng())?.ext, 'png')
     assert.equal(getImageType(adam7Png())?.ext, 'png')
@@ -172,7 +193,7 @@ describe('image upload validation', () => {
     assert.equal(getImageType(oversizedPng()), undefined)
   })
 
-  it('stores valid Adam7 uploads and rejects invalid image uploads', async () => {
+  it('stores valid JPEG and Adam7 uploads and rejects invalid images', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'slidev-upload-'))
     const middleware = uploadMiddleware(root)
     const headers = {
@@ -182,6 +203,14 @@ describe('image upload validation', () => {
       'content-type': `multipart/form-data; boundary=${boundary}`,
     }
     try {
+      const jpegResponse = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', minimalJpeg()) })
+      assert.equal(jpegResponse.statusCode, 200)
+      const { url: jpegUrl } = JSON.parse(jpegResponse.body!.toString()) as { url: string }
+      assert.deepEqual(await fs.readFile(path.join(root, 'public', jpegUrl.slice(1))), minimalJpeg())
+      for (const invalid of [Buffer.from([0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, 0, 1, 0, 1, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 0xFF, 0xDA, 0, 2, 0xFF, 0xD9]), oversizedJpeg()]) {
+        const invalidResponse = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', invalid) })
+        assert.equal(invalidResponse.statusCode, 415)
+      }
       const image = adam7Png()
       const response = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', image) })
       assert.equal(response.statusCode, 200)
