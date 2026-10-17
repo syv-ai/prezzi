@@ -4,6 +4,7 @@ import type { Position } from './visual-position'
 import { rebaseOverlayPosition, rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
+import type { StructureChange } from './visual-structure'
 import { revisionForVisualChanges } from './visual-sync-revision'
 import type { VisualChange } from './visual-sync'
 import { classifyOwner, lockedMessage, renderOwnerFile } from './visual-source'
@@ -410,6 +411,8 @@ const VisualEditor = defineComponent({
       const page = slide()
       const overlayText = raw.closest<HTMLElement>('[data-visual-id]')
       if (overlayText && overlayText.closest('.slide-element')) return overlayText
+      const insertedImage = raw.closest<HTMLElement>('.slidev-layout.default [data-visual-inserted]')
+      if (insertedImage && page?.contains(insertedImage)) return insertedImage
       if (raw.closest('[data-visual-editor]')) return null
       const target = raw.closest<HTMLElement>('.slidev-page *')
       if (!target || !page?.contains(target)) return null
@@ -1004,7 +1007,7 @@ const VisualEditor = defineComponent({
         syncing.value = true
         try {
           const op = entry.structure
-          if (op.action === 'insert') {
+          if (op.action === 'insert' || op.action === 'author') {
             const node = document.querySelector<HTMLElement>(`.slidev-page-${op.slideNumber} [data-visual-id="${op.identity}"]`)
             if (!node) throw new Error('Inserted component is no longer available')
             const layout = node.closest<HTMLElement>('.slidev-layout.default')!
@@ -1013,14 +1016,19 @@ const VisualEditor = defineComponent({
             await postStructure({ action: 'remove', slideNumber: op.slideNumber, identity: op.identity, path: current.receipt.path, tag: current.receipt.tag, hash: current.receipt.hash })
             op.action = 'remove'  // Preserve the original source receipt for redo.
           } else {
-            if (!op.receipt) throw new Error('Component receipt is unavailable')
-            await postStructure({ action: 'insert', slideNumber: op.slideNumber, source: op.receipt, parentPath: op.parentPath ?? [], index: op.index ?? 0, identity: op.identity })
-            op.action = 'insert'
+            if (op.author) {
+              await postStructure({ ...op.author, identity: op.identity })
+              op.action = 'author'
+            } else {
+              if (!op.receipt) throw new Error('Component receipt is unavailable')
+              await postStructure({ action: 'insert', slideNumber: op.slideNumber, source: op.receipt, parentPath: op.parentPath ?? [], index: op.index ?? 0, identity: op.identity })
+              op.action = 'insert'
+            }
           }
           clearSelection()
           history.step(direction); historyVersion.value++
           status.value = direction === 'undo' ? 'Ændringen er fortrudt.' : 'Ændringen er gendannet.'
-          if (op.action === 'insert') await waitForIdentity(op.identity, op.slideNumber)
+          if (op.action === 'insert' || op.action === 'author') await waitForIdentity(op.identity, op.slideNumber)
         } catch (error) { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` }
         finally { syncing.value = false }
         return
@@ -1179,6 +1187,37 @@ const VisualEditor = defineComponent({
         if (node) { if (slideNo === slideNumber()) choose(node); return }
         await new Promise(resolve => setTimeout(resolve, 100))
       }
+    }
+    type InsertElementDetail = Omit<Extract<StructureChange, { action: 'author' }>, 'action' | 'identity'> & {
+      resolve: () => void
+      reject: (error: Error) => void
+    }
+    const onInsertElement = (event: Event) => {
+      const request = event as CustomEvent<InsertElementDetail>
+      if (!request.detail) return
+      event.preventDefault()
+      const { resolve, reject, ...placement } = request.detail
+      void (async () => {
+        if (locked.value || structuring || failed.value || composing || dragging || syncing.value && !syncPromise)
+          throw new Error('The visual editor is busy or locked')
+        if (placement.slideNumber !== slideNumber() || !slide()?.querySelector('.slidev-layout.default'))
+          throw new Error('Elements can only be added to editable HTML slides')
+        structuring = true
+        try {
+          if (!(await flushDrafts()) || locked.value || placement.slideNumber !== slideNumber())
+            throw new Error('The visual editor is busy or locked')
+          await loadRevision()
+          syncing.value = true
+          const identity = crypto.randomUUID()
+          const author = { action: 'author' as const, ...placement, identity }
+          await postStructure(author)
+          history.recordStructure({ action: 'author', slideNumber: placement.slideNumber, identity, author })
+          historyVersion.value++
+          clearSelection()
+          await waitForIdentity(identity, placement.slideNumber)
+          status.value = 'Elementet er indsat. Fortryd for at fjerne det.'
+        } finally { syncing.value = false; structuring = false }
+      })().then(resolve, reject)
     }
     const flushDrafts = async () => {
       if (dragging || composing || failed.value || (syncing.value && !syncPromise)) return false
@@ -1430,6 +1469,7 @@ const VisualEditor = defineComponent({
       void deleteSelected(detail.id)
     }
     document.addEventListener('syv-visual-delete-overlay', onOverlayDelete)
+    document.addEventListener('syv-visual-insert-element', onInsertElement)
     document.addEventListener('selectionchange', onSelectionChange)
     window.addEventListener('resize', updateHandleGeometry)
     window.addEventListener('scroll', updateHandleGeometry, true)
@@ -1464,6 +1504,7 @@ const VisualEditor = defineComponent({
       document.removeEventListener('focusout', onBlur, true)
       document.removeEventListener('keydown', onKeyDown, true)
       document.removeEventListener('syv-visual-delete-overlay', onOverlayDelete)
+      document.removeEventListener('syv-visual-insert-element', onInsertElement)
       document.removeEventListener('selectionchange', onSelectionChange)
       window.removeEventListener('resize', updateHandleGeometry)
       window.removeEventListener('scroll', updateHandleGeometry, true)

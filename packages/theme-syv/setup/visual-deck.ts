@@ -78,7 +78,8 @@ export function syncDeckVisualChanges(entry: string, expectedRevision: string, c
 const deleted = new Map<string, { entry: string; filepath: string; receipt: DeletionReceipt }>()
 
 export async function syncDeckStructureChange(entry: string, expectedRevision: string, change: StructureChange, roots: string[] = []): Promise<{ revision: string; identity?: string; deletionToken?: string }> {
-  const operation = change.action === 'insert' && !change.identity ? { ...change, identity: randomUUID() } : change
+  const operation = (change.action === 'insert' || change.action === 'author') && !change.identity
+    ? { ...change, identity: randomUUID() } : change
   let saved: { entry: string; filepath: string; receipt: DeletionReceipt } | undefined
   const nextRevision = await commitDeck(entry, roots, expectedRevision, (deck) => {
     const { filepath } = locate(deck, operation.slideNumber)
@@ -99,7 +100,7 @@ export async function syncDeckStructureChange(entry: string, expectedRevision: s
   if (saved) deleted.set(saved.receipt.token, saved)
   if (operation.action === 'restore') deleted.delete(operation.token)
   return { revision: nextRevision,
-    ...(operation.action === 'insert' ? { identity: operation.identity } : {}),
+    ...(operation.action === 'insert' || operation.action === 'author' ? { identity: operation.identity } : {}),
     ...(saved ? { deletionToken: saved.receipt.token } : {}) }
 }
 

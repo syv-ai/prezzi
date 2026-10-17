@@ -27,7 +27,7 @@ export function nextSlideElementPlacement(
   // Stay below the default title/subtitle area, then scan the main slide space
   // in a stable grid so repeated insertions occupy separate free regions.
   const candidates = [
-    { x: 50, y: 68 }, { x: 20, y: 68 }, { x: 80, y: 68 },
+    { x: 50, y: 68 }, { x: 80, y: 68 }, { x: 20, y: 68 },
     { x: 35, y: 88 }, { x: 65, y: 88 }, { x: 20, y: 88 }, { x: 80, y: 88 },
     { x: 35, y: 48 }, { x: 65, y: 48 }, { x: 20, y: 48 }, { x: 80, y: 48 },
     ...Array.from({ length: 9 }, (_, x) => (x + 1) * 10).flatMap(x =>

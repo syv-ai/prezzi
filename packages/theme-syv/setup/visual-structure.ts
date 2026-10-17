@@ -13,6 +13,7 @@ export type DeletionReceipt =
 export type DeleteHtmlChange = { action: 'delete'; slideNumber: number; path: ElementPath; tag: string; hash: string }
 export type DeleteOverlayChange = { action: 'delete'; slideNumber: number; id: string }
 export type StructureChange =
+  | { action: 'author'; slideNumber: number; identity?: string; element: 'text' | 'image'; text?: string; url?: string; alt?: string; x: number; y: number; width: number; height: number }
   | { action: 'insert'; slideNumber: number; source: StructureReceipt; parentPath: ElementPath; index: number; identity?: string }
   | { action: 'remove'; slideNumber: number; identity: string; path: ElementPath; tag: string; hash: string }
   | DeleteHtmlChange | DeleteOverlayChange
@@ -20,6 +21,15 @@ export type StructureChange =
 
 function deletionRange(slide: any, node: any) {
   const start = node.loc.start.offset, end = node.loc.end.offset
+  if (attr(node, 'data-visual-id') !== undefined && attr(node, 'data-visual-gap-before') !== undefined) {
+    const before = Number(attr(node, 'data-visual-gap-before'))
+    const after = Number(attr(node, 'data-visual-gap-after') ?? 0)
+    if (![before, after].every(n => Number.isInteger(n) && n >= 0 && n <= 2)
+      || slide.content.slice(start - before, start) !== '\n'.repeat(before)
+      || slide.content.slice(end, end + after) !== '\n'.repeat(after))
+      throw new VisualSyncError('Element separators changed', 409)
+    return { start: start - before, end: end + after }
+  }
   const lineStart = slide.content.lastIndexOf('\n', start - 1) + 1
   const lineEnd = slide.content.indexOf('\n', end)
   const trailing = lineEnd < 0 ? slide.content.length : lineEnd
@@ -36,8 +46,13 @@ export function inspectDeletionSource(source: string, change: DeleteHtmlChange, 
   const textChild = (child: any) => child.type === NodeTypes.TEXT || child.type === NodeTypes.ELEMENT
     && child.tag === 'br' && child.props.some((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-line-break')
   const leaf = tag === 'img' ? node.children.length === 0 : node.children.every(textChild)
-  if (!leaf || !['img', 'div', 'p', 'span', 'strong', 'em', 'b', 'i', 'small', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)
-    || tag === 'div' && !node.children.some((child: any) => child.type === NodeTypes.TEXT && child.content.trim())
+  const imageChildren = node.children.filter((child: any) => child.type === NodeTypes.ELEMENT)
+  const insertedImage = tag === 'div' && attr(node, 'data-visual-inserted') !== undefined
+    && attr(node, 'data-visual-id') !== undefined && imageChildren.length === 1
+    && imageChildren[0].tag === 'img' && imageChildren[0].children.length === 0
+    && node.children.every((child: any) => child === imageChildren[0] || child.type === NodeTypes.TEXT && !child.content.trim())
+  if ((!leaf && !insertedImage) || !['img', 'div', 'p', 'span', 'strong', 'em', 'b', 'i', 'small', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)
+    || tag === 'div' && !insertedImage && !node.children.some((child: any) => child.type === NodeTypes.TEXT && child.content.trim())
     || node.props.some((prop: any) => prop.name === 'contenteditable'))
     throw new VisualSyncError('Only source-backed leaf text and image elements can be deleted')
   if (tag !== change.tag || hash(raw) !== change.hash) throw new VisualSyncError('Deletion target changed', 409)
@@ -246,7 +261,7 @@ export function inspectStructureSource(source: string, slideNumber: number, path
 
 /** Applies source-derived clone/remove operations. Client markup is never accepted. */
 export function applyStructureChange(source: string, change: StructureChange, resolve: SlideResolver = visibleSlide, trusted?: DeletionReceipt): string {
-  if (!change || !['insert', 'remove', 'delete', 'restore'].includes(change.action)) throw new VisualSyncError('Invalid structure action')
+  if (!change || !['insert', 'remove', 'delete', 'restore', 'author'].includes(change.action)) throw new VisualSyncError('Invalid structure action')
   if (change.action === 'restore') {
     if (!trusted || trusted.token !== change.token || trusted.slideNumber !== change.slideNumber)
       throw new VisualSyncError('Invalid deletion receipt', 409)
@@ -265,6 +280,41 @@ export function applyStructureChange(source: string, change: StructureChange, re
     if (candidates.length !== 1) throw new VisualSyncError('Deletion restore target changed or is ambiguous', 409)
     const insertion = candidates[0]
     return patch(source, [{ start: contentStart + insertion, end: contentStart + insertion, text: trusted.markup }])
+  }
+  if (change.action === 'author') {
+    if (!['text', 'image'].includes(change.element)
+      || ![change.x, change.y, change.width, change.height].every(Number.isFinite)
+      || change.x < 0 || change.x > 100 || change.y < 0 || change.y > 100
+      || change.width <= 0 || change.width > 100 || change.height <= 0 || change.height > 100)
+      throw new VisualSyncError('Invalid element placement')
+    if (change.element === 'image' && (typeof change.url !== 'string'
+      || !/^\/uploads\/[a-f0-9]{32}\.(?:png|jpe?g|gif|webp|svg|avif)$/i.test(change.url)))
+      throw new VisualSyncError('Invalid uploaded image URL')
+    if (change.element === 'text' && typeof change.text !== 'string') throw new VisualSyncError('Invalid textbox text')
+    const { slide } = slideInfo(source, change.slideNumber, resolve, true)
+    const identity = change.identity ?? randomUUID()
+    if (typeof identity !== 'string' || !/^[a-f0-9-]{36}$/i.test(identity)) throw new VisualSyncError('Invalid element identity')
+    const escapeAttr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    const style = `position:absolute;left:${change.x}%;top:${change.y}%;width:${change.width}%;height:${change.height}%;transform:translate(-50%,-50%)`
+    for (const candidate of parseSync(source, 'slides.md').slides) {
+      const root = parseTemplate(candidate.content, { comments: true })
+      const visit = (node: any): boolean => (node.type === NodeTypes.ELEMENT && attr(node, 'data-visual-id') === identity)
+        || (node.children ?? []).some(visit)
+      if (visit(root)) throw new VisualSyncError('Duplicate element identity', 409)
+    }
+    const contentStart = sourceContentStart(source, slide)
+    const insertAt = contentStart + slide.content.length
+    const prefix = slide.content.trim() ? '\n\n' : ''
+    // Slidev trims trailing newlines from slide.content. Keep the source's own
+    // trailing whitespace after the element so removal restores it exactly.
+    const suffix = ''
+    const gap = `data-visual-id="${identity}" data-visual-gap-before="${prefix.length}" data-visual-gap-after="0"`
+    const markup = change.element === 'text'
+      ? `<p class="body-prose" ${gap} style="${style}">${escapeAttr(change.text!)}</p>`
+      // A literal src becomes a Vite module import. Uploaded assets are served
+      // directly, so bind the validated path as a Vue string expression.
+      : `<div class="slide-element-image" data-visual-inserted="" ${gap} style="${style}"><img :src="'${change.url!}'" alt="${escapeAttr(String(change.alt ?? '').slice(0, 500))}" draggable="false" style="width:100%;height:100%;object-fit:contain;pointer-events:none" /></div>`
+    return patch(source, [{ start: insertAt, end: insertAt, text: prefix + markup + suffix }])
   }
   if (change.action === 'insert') {
     if (!change.source || !['html', 'markdown'].includes(change.source.kind) || !tagValid(change.source.tag)) throw new VisualSyncError('Invalid source path')

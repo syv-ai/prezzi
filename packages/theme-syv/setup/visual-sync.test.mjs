@@ -22,6 +22,87 @@ const heading = (after = 'New agenda', delta = { x: 0, y: 0 }, before = 'Agenda 
   slideNumber: 2, target: { kind: 'html', path: [0, 1], tag: 'h1' }, textBefore: before, textAfter: after, delta,
 })
 
+test('new source elements use editable HTML and undo to the original source', () => {
+  const deck = `---\nlayout: default\n---\n<div class="slide-shell"><p>Body</p></div>\n`
+  const identity = '12345678-1234-4234-8234-123456789abc'
+  const text = { action: 'author', slideNumber: 1, identity, element: 'text', text: '<b>Text</b> & more', x: 50, y: 50, width: 30, height: 12 }
+  const inserted = applyStructureChange(deck, text)
+  assert.match(inserted, /<p class="body-prose" data-visual-id="12345678-1234-4234-8234-123456789abc"[^>]*>&lt;b&gt;Text&lt;\/b&gt; &amp; more<\/p>/)
+  assert.doesNotMatch(inserted, /slideElements:/)
+  const receipt = inspectStructureSource(inserted, 1, [1])
+  assert.equal(receipt.tag, 'p')
+  const changed = applyVisualChanges(inserted, [{ slideNumber: 1, target: { kind: 'html', path: [1], tag: 'p' }, textBefore: '<b>Text</b> & more', textAfter: 'Edited', delta: { x: 12, y: -5 } }])
+  assert.match(changed, /Edited<\/p>/)
+  const current = inspectStructureSource(inserted, 1, [1])
+  assert.equal(applyStructureChange(inserted, { action: 'remove', slideNumber: 1, identity, path: current.path, tag: current.tag, hash: current.hash }), deck)
+  const target = { action: 'delete', slideNumber: 1, path: current.path, tag: current.tag, hash: current.hash }
+  const token = 'text-deletion'
+  const deletion = { ...inspectDeletionSource(inserted, target), token }
+  assert.equal(applyStructureChange(inserted, target), deck)
+  assert.equal(applyStructureChange(deck, { action: 'restore', slideNumber: 1, token }, undefined, deletion), inserted)
+  assert.equal(applyStructureChange(deck, text), inserted)
+  assert.throws(() => applyStructureChange(inserted, text), { status: 409 })
+  assert.throws(() => applyStructureChange(deck, { ...text, identity: 'invalid' }), /Invalid element identity/)
+  assert.throws(() => applyStructureChange(deck, { action: 'author', slideNumber: 1, element: 'image', url: 'javascript:alert(1)', x: 50, y: 50, width: 20, height: 20 }), /Invalid uploaded image URL/)
+  assert.throws(() => applyStructureChange(deck.replace('layout: default', 'layout: cover'), text), /default-layout/)
+})
+
+test('first authored element works on a blank default slide', () => {
+  const deck = '---\nlayout: default\n---\n'
+  const identity = '12345678-1234-4234-8234-123456789abe'
+  const inserted = applyStructureChange(deck, { action: 'author', slideNumber: 1, identity, element: 'text', text: 'First', x: 50, y: 68, width: 30, height: 12 })
+  assert.match(inserted, /<p class="body-prose"[^>]*>First<\/p>/)
+  const receipt = inspectStructureSource(inserted, 1, [0])
+  assert.equal(applyStructureChange(inserted, { action: 'remove', slideNumber: 1, identity, path: receipt.path, tag: receipt.tag, hash: receipt.hash }), deck)
+  const inherited = '---\ndefaults:\n  layout: cover\n---\nCover\n\n---\ntitle: Inherited cover\n---\n'
+  assert.throws(() => applyStructureChange(inherited, { action: 'author', slideNumber: 2, element: 'text', text: 'No', x: 50, y: 68, width: 30, height: 12 }), /default-layout/)
+})
+
+test('uploaded images are source-backed HTML blocks that can be removed', () => {
+  const deck = '---\nlayout: default\n---\n<div class="slide-shell">Existing</div>\n'
+  const identity = '12345678-1234-4234-8234-123456789abd'
+  const image = { action: 'author', slideNumber: 1, identity, element: 'image', url: `/uploads/${'a'.repeat(32)}.png`, alt: 'A <photo> & "you"', x: 50, y: 50, width: 28, height: 28 }
+  const inserted = applyStructureChange(deck, image)
+  assert.match(inserted, /<div class="slide-element-image" data-visual-inserted="" data-visual-id="12345678-1234-4234-8234-123456789abd"/)
+  assert.match(inserted, /<img :src="'\/uploads\/[a-f0-9]{32}\.png'" alt="A &lt;photo&gt; &amp; &quot;you&quot;"/)
+  assert.doesNotMatch(inserted, /<img src="\/uploads\//)
+  const receipt = inspectStructureSource(inserted, 1, [1])
+  assert.equal(receipt.tag, 'div')
+  const transform = { slideNumber: 1, target: { kind: 'html', path: [1], tag: 'div' }, textBefore: '', textAfter: '',
+    delta: { x: 12, y: -4 }, dimensions: { before: { x: 1, y: 1 }, after: { x: 1.25, y: 0.9 } }, rotation: { before: 0, after: 15 } }
+  const transformed = applyVisualChanges(inserted, [transform])
+  assert.match(transformed, /data-visual-offset=""/)
+  assert.match(transformed, /data-visual-scale=""/)
+  assert.match(transformed, /rotate: 15deg/)
+  assert.match(transformed, /data-visual-rotate=""/)
+  assert.equal(applyVisualChanges(transformed, [{ ...transform, delta: { x: -12, y: 4 },
+    dimensions: { before: transform.dimensions.after, after: transform.dimensions.before },
+    rotation: { before: 15, after: 0 } }]), inserted)
+  assert.equal(applyStructureChange(inserted, { action: 'remove', slideNumber: 1, identity, path: receipt.path, tag: receipt.tag, hash: receipt.hash }), deck)
+  const target = { action: 'delete', slideNumber: 1, path: receipt.path, tag: receipt.tag, hash: receipt.hash }
+  const token = 'image-deletion'
+  const deletion = { ...inspectDeletionSource(inserted, target), token }
+  const deleted = applyStructureChange(inserted, target)
+  assert.equal(applyStructureChange(deleted, { action: 'restore', slideNumber: 1, token }, undefined, deletion), inserted)
+  assert.throws(() => inspectDeletionSource(inserted, { ...target, hash: '0'.repeat(64) }), { status: 409 })
+  assert.throws(() => applyStructureChange(deck, { ...image, x: Infinity }), /Invalid element placement/)
+})
+
+test('authored elements reject stale deck revisions and return their identity', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'visual-author-test-'))
+  const entry = join(directory, 'slides.md')
+  const source = '---\nlayout: default\n---\n<div>Existing</div>\n'
+  const author = { action: 'author', slideNumber: 1, element: 'text', text: 'New', x: 50, y: 68, width: 30, height: 12 }
+  try {
+    await writeFile(entry, source)
+    await assert.rejects(syncDeckStructureChange(entry, '0'.repeat(64), author), { status: 409 })
+    assert.equal(await readFile(entry, 'utf8'), source)
+    const result = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), author)
+    assert.match(result.identity, /^[a-f0-9-]{36}$/)
+    assert.match(await readFile(entry, 'utf8'), new RegExp(`data-visual-id="${result.identity}"`))
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
 test('text overlays sync by ID in frontmatter without discarding existing overlay edits', () => {
   const deck = `---\nlayout: cover\ntitle: Cover\nslideElements:\n  - id: old-edit\n    type: text\n    text: Existing user edit\n    x: 24\n    y: 31\n    width: 20\n    height: 8\n  - id: textbox-2\n    type: text\n    text: Before\n    x: 50\n    y: 60\n    width: 24\n    height: 10\n    scale: 1\n    rotation: 0\n---\n`;
   const result = applyVisualChanges(deck, [{
@@ -660,7 +741,7 @@ test('revision conflict preserves the disk file', async () => {
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
-import { applyStructureChange, inspectStructureSource } from './visual-structure.ts'
+import { applyStructureChange, inspectDeletionSource, inspectStructureSource } from './visual-structure.ts'
 
 test('visual scale round-trips, checks before values, bounds values and ignores no-ops', () => {
   const change = { slideNumber: 2, target: { kind: 'html', path: [0, 1], tag: 'h1' }, textBefore: 'Agenda for today', textAfter: 'Agenda for today', delta: { x: 0, y: 0 }, scale: { before: 1, after: 1.5 } }

@@ -1,9 +1,12 @@
 import type { VisualChange } from './visual-sync'
+import type { StructureChange } from './visual-structure'
+
+type AuthoredElement = Extract<StructureChange, { action: 'author' }>
 
 export interface HistoryEntry {
   forward: VisualChange[]
   backward: VisualChange[]
-  structure?: { action: 'insert' | 'remove'; slideNumber: number; identity: string; receipt?: unknown; parentPath?: number[]; index?: number }
+  structure?: { action: 'insert' | 'author' | 'remove'; slideNumber: number; identity: string; receipt?: unknown; parentPath?: number[]; index?: number; author?: AuthoredElement }
   deletion?: { slideNumber: number; target: { id: string } | { path: number[]; tag: string; hash: string }; token: string; deleted: boolean }
 }
 

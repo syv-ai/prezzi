@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useNav } from '../composables/useNav'
 import { useDynamicSlideInfo } from '../composables/useSlideInfo'
-import { mutateSlideElements } from '../composables/slideElementMutations'
 import { nextSlideElementPlacement, type SlideElementData } from '../composables/slideElements'
+import { getSlide } from '../logic/slides'
 import { resolveAssetUrl } from '../layoutHelper'
 import IconButton from './IconButton.vue'
 
@@ -21,29 +21,43 @@ function onLockChange() {
 onMounted(() => document.addEventListener('syv-visual-editor-lock-change', onLockChange))
 onBeforeUnmount(() => document.removeEventListener('syv-visual-editor-lock-change', onLockChange))
 
-async function persist(slideNo: number, mutate: (items: any[]) => any[]) {
-  const target = useDynamicSlideInfo(slideNo)
-  await mutateSlideElements(
-    slideNo,
-    () => target.info.value,
-    value => { target.info.value = value },
-    target.update,
-    items => mutate(items as any[]),
-  )
+const currentInfo = useDynamicSlideInfo(currentSlideNo)
+const unsupportedLayout = computed(() => {
+  const frontmatter = currentInfo.info.value?.frontmatter ?? getSlide(currentSlideNo.value)?.meta.slide.frontmatter
+  const defaultLayout = getSlide(1)?.meta.slide.frontmatter.defaults?.layout
+  return (frontmatter?.layout ?? defaultLayout ?? 'default') !== 'default'
+})
+watch(unsupportedLayout, (unsupported) => { if (unsupported) open.value = false })
+function placement(slideNumber: number, width: number, height: number) {
+  const overlays = (currentInfo.info.value?.frontmatter.slideElements as SlideElementData[] | undefined) ?? []
+  const authored = [...document.querySelectorAll<HTMLElement>(`.slidev-page-${slideNumber} .slidev-layout.default > [data-visual-id]`)]
+    .filter(node => node.style.position === 'absolute' && [node.style.left, node.style.top, node.style.width, node.style.height].every(Boolean))
+    .map(node => ({ id: node.dataset.visualId!, type: 'text' as const, x: Number.parseFloat(node.style.left),
+      y: Number.parseFloat(node.style.top), width: Number.parseFloat(node.style.width), height: Number.parseFloat(node.style.height) }))
+  return nextSlideElementPlacement([...overlays, ...authored], width, height)
+}
+async function insertSourceElement(change: { element: 'text' | 'image'; text?: string; url?: string; alt?: string; x: number; y: number; width: number; height: number }, slideNumber = currentSlideNo.value) {
+  if (slideNumber !== currentSlideNo.value) throw new Error('The slide changed before insertion finished')
+  if (locked.value || unsupportedLayout.value) return
+  await new Promise<void>((resolve, reject) => {
+    const event = new CustomEvent('syv-visual-insert-element', {
+      cancelable: true,
+      detail: { slideNumber, ...change, resolve, reject },
+    })
+    if (document.dispatchEvent(event)) reject(new Error('The visual editor is unavailable'))
+  })
 }
 function addText() {
-  if (locked.value) return
-  const slideNo = currentSlideNo.value
-  void persist(slideNo, items => {
-    const width = 30, height = 12
-    const placement = nextSlideElementPlacement(items as SlideElementData[], width, height)
-    return [...items, { id: crypto.randomUUID(), type: 'text', ...placement, width, height, text: 'Text' }]
-  }).catch(showError)
+  if (locked.value || unsupportedLayout.value) return
+  const slideNumber = currentSlideNo.value
+  error.value = ''
+  void insertSourceElement({ element: 'text', ...placement(slideNumber, 30, 12), width: 30, height: 12, text: 'Text' }, slideNumber)
+    .catch(cause => { showError(cause); if (!locked.value && !unsupportedLayout.value) open.value = true })
   open.value = false
 }
 async function addImage(event: Event) {
-  if (locked.value) return
-  const slideNo = currentSlideNo.value
+  if (locked.value || unsupportedLayout.value) return
+  const slideNumber = currentSlideNo.value
   const file = (event.target as HTMLInputElement).files?.[0]
   if (!file) return
   error.value = ''
@@ -54,11 +68,7 @@ async function addImage(event: Event) {
     if (!response.ok) throw new Error(`Image upload failed (${response.status})`)
     const data = await response.json() as { url?: string }
     if (!data.url) throw new Error('Image upload returned no URL')
-    await persist(slideNo, items => {
-      const width = 28, height = 28
-      const placement = nextSlideElementPlacement(items as SlideElementData[], width, height)
-      return [...items, { id: crypto.randomUUID(), type: 'image', ...placement, width, height, url: data.url!, alt: file.name }]
-    })
+    await insertSourceElement({ element: 'image', ...placement(slideNumber, 28, 28), width: 28, height: 28, url: data.url!, alt: file.name }, slideNumber)
     open.value = false
   }
   catch (cause) { showError(cause) }
@@ -66,7 +76,7 @@ async function addImage(event: Event) {
 }
 function showError(cause: unknown) { error.value = cause instanceof Error ? cause.message : String(cause) }
 async function toggleMenu() {
-  if (locked.value) return
+  if (locked.value || unsupportedLayout.value) return
   open.value = !open.value
   if (open.value) {
     await nextTick()
@@ -86,7 +96,7 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', onKeydown); docu
 
 <template>
   <div ref="root" class="relative" data-visual-editor>
-    <IconButton title="Add slide element" :active="open" :disabled="locked" :aria-disabled="locked" aria-haspopup="menu" :aria-expanded="open" @click="toggleMenu">
+    <IconButton :title="unsupportedLayout ? 'Insertion is available on default-layout slides only' : 'Add slide element'" :active="open" :disabled="locked || unsupportedLayout" :aria-disabled="locked || unsupportedLayout" aria-haspopup="menu" :aria-expanded="open" @click="toggleMenu">
       <div class="i-carbon:add" />
     </IconButton>
     <div v-if="open" class="syv-element-menu absolute bottom-full left-0 mb-2 min-w-36 rounded p-1 shadow-xl" role="menu" aria-label="Add slide element">
