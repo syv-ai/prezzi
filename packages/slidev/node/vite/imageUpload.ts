@@ -37,6 +37,8 @@ function validPng(data: Buffer): boolean {
     let bitDepth = 0
     let colorType = 0
     let interlace = 0
+    let paletteSize = 0
+    let seenIdat = false
     const compressed: Buffer[] = []
     let ended = false
     while (offset + 12 <= data.length) {
@@ -59,7 +61,14 @@ function validPng(data: Buffer): boolean {
         interlace = payload[12]
         if (!width || !height || width * height > 100_000_000 || payload[10] || payload[11] || interlace > 1)
           return false
+      } else if (type === 'PLTE') {
+        if (seenIdat || paletteSize || length < 3 || length > 768 || length % 3 !== 0 || colorType === 0 || colorType === 4)
+          return false
+        paletteSize = length / 3
       } else if (type === 'IDAT') {
+        if (colorType === 3 && !paletteSize)
+          return false
+        seenIdat = true
         compressed.push(payload)
       } else if (type === 'IEND') {
         if (length || end !== data.length)
@@ -69,7 +78,7 @@ function validPng(data: Buffer): boolean {
       }
       offset = end
     }
-    if (!ended || !width || !compressed.length || ![0, 2, 3, 4, 6].includes(colorType))
+    if (!ended || !width || !compressed.length || ![0, 2, 3, 4, 6].includes(colorType) || (colorType === 3 && (!paletteSize || paletteSize > 2 ** bitDepth)))
       return false
     const channels = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number>)[colorType]
     const bitsPerPixel = channels * bitDepth

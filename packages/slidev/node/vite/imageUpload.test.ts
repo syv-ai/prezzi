@@ -70,6 +70,33 @@ function adam7Png() {
   return Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAAHe9q7oAAAAFElEQVR4nGP4z8DwnwFOEGDgFAAATjEf4b/pjowAAAAASUVORK5CYII=', 'base64')
 }
 
+function indexedPng(includePalette = true, paletteAfterIdat = false) {
+  const chunk = (type: string, payload: Buffer) => {
+    const result = Buffer.alloc(payload.length + 12)
+    result.writeUInt32BE(payload.length, 0)
+    result.write(type, 4)
+    payload.copy(result, 8)
+    result.writeUInt32BE(crc32(result.subarray(4, 8 + payload.length)), 8 + payload.length)
+    return result
+  }
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(1, 0)
+  ihdr.writeUInt32BE(1, 4)
+  ihdr[8] = 1
+  ihdr[9] = 3
+  const palette = chunk('PLTE', Buffer.from([255, 0, 0]))
+  const idat = chunk('IDAT', deflateSync(Buffer.from([0, 0])))
+  const iend = chunk('IEND', Buffer.alloc(0))
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    ...(includePalette && !paletteAfterIdat ? [palette] : []),
+    idat,
+    ...(includePalette && paletteAfterIdat ? [palette] : []),
+    iend,
+  ])
+}
+
 function multipart(name: string, data: Buffer) {
   return Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"; filename="photo.png"\r\nContent-Type: image/png\r\n\r\n`),
@@ -179,9 +206,12 @@ describe('image upload validation', () => {
     assert.equal(getImageType(oversizedJpeg()), undefined)
   })
 
-  it('recognizes valid normal and Adam7 PNG data', () => {
+  it('recognizes valid normal, Adam7, and indexed PNG data', () => {
     assert.equal(getImageType(minimalPng())?.ext, 'png')
     assert.equal(getImageType(adam7Png())?.ext, 'png')
+    assert.equal(getImageType(indexedPng())?.ext, 'png')
+    assert.equal(getImageType(indexedPng(false)), undefined)
+    assert.equal(getImageType(indexedPng(true, true)), undefined)
   })
 
   it('rejects PNGs with corrupt IHDR or IDAT CRCs', () => {
@@ -211,18 +241,22 @@ describe('image upload validation', () => {
         const invalidResponse = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', invalid) })
         assert.equal(invalidResponse.statusCode, 415)
       }
-      const image = adam7Png()
+      const image = indexedPng()
       const response = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', image) })
       assert.equal(response.statusCode, 200)
       const { url } = JSON.parse(response.body!.toString()) as { url: string }
       assert.match(url, /^\/uploads\/[a-f0-9]{32}\.png$/)
       assert.deepEqual(await fs.readFile(path.join(root, 'public', url.slice(1))), image)
+      const adam7Response = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', adam7Png()) })
+      assert.equal(adam7Response.statusCode, 200)
 
       const rejected = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', Buffer.from('not an image')) })
       assert.equal(rejected.statusCode, 415)
       for (const invalid of [
         corruptChunkCrc(minimalPng(), 'IHDR'),
         corruptChunkCrc(minimalPng(), 'IDAT'),
+        indexedPng(false),
+        indexedPng(true, true),
         oversizedPng(),
       ]) {
         const invalidResponse = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', invalid) })
