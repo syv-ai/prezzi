@@ -113,12 +113,12 @@ describe('uploaded image serving', () => {
       const filename = `${'a'.repeat(32)}.jpg`
       const image = Buffer.from([0xFF, 0xD8, 0xFF, 0xD9])
       await fs.writeFile(path.join(root, 'public', 'uploads', filename), image)
-      const middleware = uploadMiddleware(root)
-      const response = await invoke(middleware.serve, `/uploads/${filename}`)
+      const middleware = uploadMiddleware(root, '/demo/')
+      const response = await invoke(middleware.serve, `/demo/uploads/${filename}`)
       assert.equal(response.statusCode, 200)
       assert.equal(response.headers['Content-Type'], 'image/jpeg')
       assert.deepEqual(response.body, image)
-      const head = await invoke(middleware.serve, `/uploads/${filename}`, 'HEAD')
+      const head = await invoke(middleware.serve, `/demo/uploads/${filename}`, 'HEAD')
       assert.equal(head.statusCode, 200)
       assert.equal(head.body, undefined)
     }
@@ -142,9 +142,9 @@ describe('uploaded image serving', () => {
   })
 })
 
-function uploadMiddleware(userRoot: string) {
+function uploadMiddleware(userRoot: string, base = '/') {
   const handlers: Array<{ path?: string, handler: (req: any, res: any, next: (error?: unknown) => void) => void }> = []
-  const server = { middlewares: { use: (...args: any[]) => {
+  const server = { config: { base }, middlewares: { use: (...args: any[]) => {
     handlers.push(args.length === 1
       ? { handler: args[0] }
       : { path: args[0], handler: args[1] })
@@ -152,7 +152,7 @@ function uploadMiddleware(userRoot: string) {
   const plugin = createImageUploadPlugin({ userRoot } as any)
   plugin.configureServer?.(server as any)
   const serve = handlers.find(entry => !entry.path)?.handler
-  const upload = handlers.find(entry => entry.path === '/__slidev/upload-image')?.handler
+  const upload = handlers.find(entry => entry.path === `${base.replace(/\/$/, '')}/__slidev/upload-image`)?.handler
   if (!serve || !upload)
     throw new Error('Upload middleware was not registered')
   return { serve, upload }

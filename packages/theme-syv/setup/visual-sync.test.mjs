@@ -96,8 +96,7 @@ test('uploaded images are source-backed HTML blocks that can be removed', () => 
   const image = { action: 'author', slideNumber: 1, identity, element: 'image', url: `/uploads/${'a'.repeat(32)}.png`, alt: 'A <photo> & "you"', x: 50, y: 50, width: 28, height: 28 }
   const inserted = applyStructureChange(deck, image)
   assert.match(inserted, /<div class="slide-element-image" data-visual-inserted="" data-visual-id="12345678-1234-4234-8234-123456789abd"/)
-  assert.match(inserted, /<img :src="'\/uploads\/[a-f0-9]{32}\.png'" alt="A &lt;photo&gt; &amp; &quot;you&quot;"/)
-  assert.doesNotMatch(inserted, /<img src="\/uploads\//)
+  assert.match(inserted, /<img src="\/uploads\/[a-f0-9]{32}\.png" alt="A &lt;photo&gt; &amp; &quot;you&quot;"/)
   const receipt = inspectStructureSource(inserted, 1, [0, 0])
   assert.equal(receipt.tag, 'div')
   const transform = { slideNumber: 1, target: { kind: 'html', path: [0, 0], tag: 'div' }, textBefore: '', textAfter: '',

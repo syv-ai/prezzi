@@ -191,13 +191,14 @@ export function getImageType(data: Buffer) {
   return imageTypes.find(candidate => candidate.matches(data))
 }
 
-function serveUploadedImage(userRoot: string, req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void) {
+function serveUploadedImage(userRoot: string, req: IncomingMessage, res: ServerResponse, next: (error?: unknown) => void, base = '') {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     next()
     return
   }
 
-  const match = /^\/uploads\/([a-f0-9]{32})\.(png|jpg)$/.exec((req.url || '').split('?')[0])
+  const pathname = (req.url || '').split('?')[0]
+  const match = new RegExp(`^\\/uploads\\/([a-f0-9]{32})\\.(png|jpg)$`).exec(pathname.slice(base.length))
   if (!match) {
     next()
     return
@@ -259,8 +260,9 @@ export function createImageUploadPlugin({ userRoot }: ResolvedSlidevOptions): Pl
     name: 'slidev:image-upload',
     apply: 'serve',
     configureServer(server: ViteDevServer) {
-      server.middlewares.use((req, res, next) => serveUploadedImage(userRoot, req, res, next))
-      server.middlewares.use('/__slidev/upload-image', (req, res) => {
+      const base = server.config.base.replace(/\/$/, '')
+      server.middlewares.use((req, res, next) => serveUploadedImage(userRoot, req, res, next, base))
+      server.middlewares.use(`${base}/__slidev/upload-image`, (req, res) => {
         if (!isTrustedSameOriginRequest(req)) {
           json(res, 403, { error: 'Cross-origin upload is not allowed' })
           return

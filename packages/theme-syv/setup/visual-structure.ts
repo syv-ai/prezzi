@@ -341,9 +341,7 @@ export function applyStructureChange(source: string, change: StructureChange, re
     const gap = `data-visual-id="${identity}" data-visual-gap-before="${prefix.length}" data-visual-gap-after="0"${sourceWidth}`
     const markup = change.element === 'text'
       ? `<p class="body-prose" ${gap} style="${style};margin:0">${escapeAttr(change.text!)}</p>`
-      // A literal src becomes a Vite module import. Uploaded assets are served
-      // directly, so bind the validated path as a Vue string expression.
-      : `<div class="slide-element-image" data-visual-inserted="" ${gap} style="${style}"><img :src="'${change.url!}'" alt="${escapeAttr(String(change.alt ?? '').slice(0, 500))}" draggable="false" style="width:100%;height:100%;object-fit:contain;pointer-events:none" /></div>`
+      : `<div class="slide-element-image" data-visual-inserted="" ${gap} style="${style}"><img src="${change.url!}" alt="${escapeAttr(String(change.alt ?? '').slice(0, 500))}" draggable="false" style="width:100%;height:100%;object-fit:contain;pointer-events:none" /></div>`
     return patch(source, [{ start: insertAt, end: insertAt, text: prefix + markup + suffix }])
   }
   if (change.action === 'insert') {
