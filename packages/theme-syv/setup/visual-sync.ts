@@ -191,16 +191,50 @@ function editHTML(content: string, changes: VisualChange[]): string {
         }
       }
       if (widthChange) {
+        if ([...style.matchAll(/(?:^|;)\s*width\s*:/gi)].length > 1)
+          throw new VisualSyncError('Multiple inline widths cannot be resized', 409)
         const current = style.match(/(?:^|;)\s*width\s*:\s*([^;]+?)\s*(?=;|$)/i)
-        if (current && !widthMarker) throw new VisualSyncError('Existing width belongs to this slide, not the visual editor')
-        if (current && (!/^-?(?:\d+\.?\d*|\.\d+)px$/i.test(current[1].trim()) || Math.abs(Number.parseFloat(current[1]) - change.width!.before) > 0.01))
+        const sourceAttribute = (name: string) => node.props.find((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === name)
+        const sourceWidthMarker = sourceAttribute('data-visual-width-source')
+        const sourceWidthAdded = sourceAttribute('data-visual-width-source-added')
+        const sourceWidth = String(sourceWidthMarker?.value?.content ?? '')
+        const insertedTextbox = node.tag === 'p'
+          && /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(String(sourceAttribute('data-visual-id')?.value?.content ?? ''))
+          && sourceAttribute('data-visual-gap-before') && sourceAttribute('data-visual-gap-after')
+          && String(sourceAttribute('class')?.value?.content ?? '').split(/\s+/).includes('body-prose')
+          && /(?:^|;)\s*position\s*:\s*absolute\s*(?:;|$)/i.test(style)
+          && ['left', 'top', 'height'].every(name => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*\\d+(?:\\.\\d+)?%\\s*(?:;|$)`, 'i').test(style))
+          && /(?:^|;)\s*transform\s*:\s*translate\(-50%\s*,\s*-50%\)\s*(?:;|$)/i.test(style)
+        if (sourceWidthMarker && !insertedTextbox) throw new VisualSyncError('Textbox width ownership no longer matches', 409)
+        const percentWidth = current && /^\d+(?:\.\d+)?%$/i.test(current[1].trim())
+        const firstPercentResize = !widthMarker && !!percentWidth && insertedTextbox
+          && (!sourceWidthMarker || sourceWidth === current![1].trim())
+        if (current && !widthMarker && !firstPercentResize) throw new VisualSyncError('Existing width belongs to this slide, not the visual editor')
+        if (current && !firstPercentResize && (!/^-?(?:\d+\.?\d*|\.\d+)px$/i.test(current[1].trim()) || Math.abs(Number.parseFloat(current[1]) - change.width!.before) > 0.01))
           throw new VisualSyncError('Width no longer matches', 409)
         if (change.width!.after <= 0 || !Number.isFinite(change.width!.after)) throw new VisualSyncError('Invalid width')
         if (widthMarker && Math.abs(Number(widthMarker.value?.content) - change.width!.after) < 0.01) {
-          style = style.replace(/(^|;)\s*width\s*:\s*[^;]+(;|$)/i, (_: string, before: string, after: string) => before && after ? ';' : '').trim()
+          if (sourceWidthMarker) {
+            if (!/^\d+(?:\.\d+)?%$/.test(sourceWidth)) throw new VisualSyncError('Invalid original textbox width', 409)
+            style = style.replace(/((?:^|;)\s*width\s*:\s*)[^;]+/i, `$1${sourceWidth}`)
+            if (sourceWidthAdded) {
+              for (const marker of [sourceWidthMarker, sourceWidthAdded]) {
+                const start = marker.loc.start.offset
+                patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: marker.loc.end.offset, text: '' })
+              }
+            }
+          }
+          else style = style.replace(/(^|;)\s*width\s*:\s*[^;]+(;|$)/i, (_: string, before: string, after: string) => before && after ? ';' : '').trim()
           const start = widthMarker.loc.start.offset
           patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: widthMarker.loc.end.offset, text: '' })
-        } else if (current) style = style.replace(/((?:^|;)\s*width\s*:\s*)[^;]+/i, `$1${rounded(change.width!.after)}px`)
+        } else if (current) {
+          style = style.replace(/((?:^|;)\s*width\s*:\s*)[^;]+/i, `$1${rounded(change.width!.after)}px`)
+          if (firstPercentResize && !sourceWidthMarker) {
+            patches.push({ start: insertion, end: insertion, text: ` data-visual-width-source="${current[1].trim()}"` })
+            patches.push({ start: insertion, end: insertion, text: ' data-visual-width-source-added=""' })
+          }
+          if (firstPercentResize) patches.push({ start: insertion, end: insertion, text: ` data-visual-width="${rounded(change.width!.before)}"` })
+        }
         else { appendStyle(`width: ${rounded(change.width!.after)}px`); if (!widthMarker) patches.push({ start: insertion, end: insertion, text: ` data-visual-width="${rounded(change.width!.before)}"` }) }
       }
       if (rotating) {

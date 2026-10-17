@@ -337,7 +337,8 @@ export function applyStructureChange(source: string, change: StructureChange, re
     const insertAt = contentStart + localInsertAt
     // Keep the source's original closing tag and trailing whitespace intact.
     const suffix = ''
-    const gap = `data-visual-id="${identity}" data-visual-gap-before="${prefix.length}" data-visual-gap-after="0"`
+    const sourceWidth = change.element === 'text' ? ` data-visual-width-source="${width}%"` : ''
+    const gap = `data-visual-id="${identity}" data-visual-gap-before="${prefix.length}" data-visual-gap-after="0"${sourceWidth}`
     const markup = change.element === 'text'
       ? `<p class="body-prose" ${gap} style="${style};margin:0">${escapeAttr(change.text!)}</p>`
       // A literal src becomes a Vite module import. Uploaded assets are served

@@ -233,8 +233,15 @@ const VisualEditor = defineComponent({
       const page = overlayPage(node)
       return page ? { x: offset.x * page.offsetWidth / 1280, y: offset.y * page.offsetHeight / 720 } : offset
     }
+    const hasAuthoredTextboxWidth = (node: HTMLElement) => node.tagName === 'P'
+      && /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(node.dataset.visualId ?? '')
+      && node.hasAttribute('data-visual-gap-before') && node.hasAttribute('data-visual-gap-after')
+      && node.classList.contains('body-prose') && node.style.position === 'absolute'
+      && [node.style.left, node.style.top, node.style.height].every(value => /^\d+(?:\.\d+)?%$/.test(value))
+      && /^\d+(?:\.\d+)?%$/.test(node.style.width)
+      && /^translate\(-50%,\s*-50%\)$/.test(node.style.transform)
     const canResizeText = (draft: Draft) => !draft.textBox || draft.target.kind === 'cover'
-      || !draft.widthOriginal || draft.node.hasAttribute('data-visual-width')
+      || !draft.widthOriginal || draft.node.hasAttribute('data-visual-width') || hasAuthoredTextboxWidth(draft.node)
     // offsetWidth/Height round CSS's fractional box sizes to integers. A resize
     // anchored against those rounded values drifts on percentage-sized elements.
     const layoutBoxSize = (node: HTMLElement): Position => {
@@ -1136,7 +1143,8 @@ const VisualEditor = defineComponent({
             const marker = node.getAttribute('data-visual-width')
             const removesMarker = change.target.kind === 'html' && marker !== null
               && Math.abs(Number(marker) - change.width.after) < 0.01
-            node.style.width = restoresNaturalWidth || removesMarker ? '' : `${cssTextWidth(node, change.width.after)}px`
+            node.style.width = restoresNaturalWidth ? '' : removesMarker
+              ? (node.getAttribute('data-visual-width-source') ?? '') : `${cssTextWidth(node, change.width.after)}px`
             if (change.target.kind === 'html') {
               if (removesMarker || restoresNaturalWidth) node.removeAttribute('data-visual-width')
               else if (!node.hasAttribute('data-visual-width')) node.dataset.visualWidth = String(before.draft?.widthInitial ?? change.width.before)

@@ -1137,6 +1137,44 @@ test('a second text resize survives an in-flight save and cancellation restores 
   assert.match(editorSource, /active\.draft\.width = active\.startWidth!/)
 })
 
+test('textbox authored percent widths resize to pixels and undo back to their responsive source', () => {
+  const deck = `---\nlayout: default\n---\n<div class="slide-shell"></div>\n`
+  const identity = '12345678-1234-4234-8234-123456789ac2'
+  const authored = applyStructureChange(deck, { action: 'author', slideNumber: 1, identity, element: 'text', text: 'Textbox', x: 50, y: 50, width: 30, height: 12 })
+  assert.match(authored, /data-visual-width-source="30%"[^>]*width:30%/)
+  const target = { kind: 'html', path: [0, 0], tag: 'p' }
+  const resize = { slideNumber: 1, target, textBefore: 'Textbox', textAfter: 'Textbox', delta: { x: 0, y: 0 }, width: { before: 384, after: 420 } }
+  const saved = applyVisualChanges(authored, [resize])
+  assert.match(saved, /data-visual-width="384"/)
+  assert.match(saved, /data-visual-width-source="30%"/)
+  assert.match(saved, /width:420px/)
+  const second = applyVisualChanges(saved, [{ ...resize, width: { before: 420, after: 450 } }])
+  assert.match(second, /width:\s*450px/)
+  assert.throws(() => applyVisualChanges(saved, [{ ...resize, width: { before: 385, after: 420 } }]), { status: 409 })
+  assert.throws(() => applyVisualChanges(authored.replace('data-visual-width-source="30%"', 'data-visual-width-source="29%"'), [resize]), /Existing width belongs/)
+  assert.throws(() => applyVisualChanges(authored.replace('width:30%;', 'width:30%;width:50%;'), [resize]), /Multiple inline widths/)
+  const undone = applyVisualChanges(saved, [{ ...resize, width: { before: 420, after: 384 } }])
+  assert.equal(undone, authored)
+  assert.equal(applyVisualChanges(undone, [resize]), saved)
+
+  const frame = `---\nlayout: default\n---\n<div class="frame-shell"></div>\n`
+  const framed = applyStructureChange(frame, { action: 'author', slideNumber: 1, identity: '12345678-1234-4234-8234-123456789ac3', shell: 'frame-shell', frame: { left: 10, top: 20, width: 80, height: 60 }, element: 'text', text: 'Frame', x: 50, y: 50, width: 20, height: 12 })
+  assert.match(framed, /data-visual-width-source="25%"[^>]*width:25%/)
+  const frameTarget = { kind: 'html', path: [0, 0], tag: 'p' }
+  const frameResize = { ...resize, target: frameTarget, textBefore: 'Frame', textAfter: 'Frame', width: { before: 320, after: 350 } }
+  const frameSaved = applyVisualChanges(framed, [frameResize])
+  assert.match(frameSaved, /data-visual-width-source="25%"[^>]*width:\s*350px/)
+  assert.equal(applyVisualChanges(frameSaved, [{ ...frameResize, width: { before: 350, after: 320 } }]), framed)
+  const legacyFrame = framed.replace(/ data-visual-width-source="25%"/, '')
+  const legacyFrameSaved = applyVisualChanges(legacyFrame, [frameResize])
+  assert.equal(applyVisualChanges(legacyFrameSaved, [{ ...frameResize, width: { before: 350, after: 320 } }]), legacyFrame)
+
+  const legacy = authored.replace(/ data-visual-width-source="30%"/, '')
+  const legacySaved = applyVisualChanges(legacy, [resize])
+  assert.match(legacySaved, /data-visual-width-source="30%"/)
+  assert.equal(applyVisualChanges(legacySaved, [{ ...resize, width: { before: 420, after: 384 } }]), legacy)
+})
+
 test('text width is a source-owned reversible CSS width for HTML and cover fields', () => {
   const source = `---\nlayout: default\n---\n<p>Natural wrap</p>\n`
   const target = { kind: 'html', path: [0], tag: 'p' }
@@ -1150,6 +1188,10 @@ test('text width is a source-owned reversible CSS width for HTML and cover field
   const restored = applyVisualChanges(resized, [{ ...change, width: { before: 240, after: 120 } }])
   assert.equal(restored, source)
   assert.throws(() => applyVisualChanges(source.replace('<p>', '<p style="width: 120px">'), [change]), /Existing width belongs/)
+  const unrelated = `---\nlayout: default\n---\n<p class="body-prose" data-visual-id="12345678-1234-4234-8234-123456789ac4" style="position:absolute;left:50%;top:50%;width:30%;height:12%;transform:translate(-50%,-50%)">User</p>`
+  const unrelatedResize = { ...change, target: { kind: 'html', path: [0], tag: 'p' }, textBefore: 'User', width: { before: 384, after: 420 } }
+  assert.throws(() => applyVisualChanges(unrelated, [unrelatedResize]), /Existing width belongs/)
+  assert.throws(() => applyVisualChanges(unrelated.replace('data-visual-id=', 'data-visual-width-source="30%" data-visual-id='), [unrelatedResize]), /Textbox width ownership no longer matches/)
   const fractional = { ...change, width: { before: 498.578, after: 253.24 } }
   const fractionalSaved = applyVisualChanges(source, [fractional])
   assert.equal(applyVisualChanges(fractionalSaved, [{ ...fractional, width: { before: 253.24, after: 498.578 } }]), source)
