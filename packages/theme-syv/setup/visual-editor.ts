@@ -800,8 +800,23 @@ const VisualEditor = defineComponent({
         draft.delta = { x: Math.round((dragging.delta.x + dx * 1280 / canvas.width) * 100) / 100, y: Math.round((dragging.delta.y + dy * 720 / canvas.height) * 100) / 100 }
       } else if (dragging.mode === 'rotate') {
         const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
+        // Measure each candidate angle from the same pre-gesture position.
+        draft.node.style.translate = `${dragging.x}px ${dragging.y}px`
         draft.rotation = rotationDegrees(dragging.center, slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point, dragging.startRotation)
         draft.node.style.rotate = `${draft.rotation}deg`; draft.node.dataset.visualRotate = String(draft.rotation)
+        // `rotate` transforms the element's own transform (including authored
+        // translate(-50%, -50%)). Keep the pre-gesture rendered bounds center
+        // fixed by measuring the rotated bounds and translating back to it.
+        const rect = draft.node.getBoundingClientRect()
+        const renderedCenter = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+        const correction = { x: dragging.center.x - renderedCenter.x, y: dragging.center.y - renderedCenter.y }
+        const logicalCorrection = draft.target.kind === 'overlay'
+          ? correction
+          : { x: correction.x * (draft.node.closest<HTMLElement>('.slidev-page')?.offsetWidth ?? 1280) / 1280,
+              y: correction.y * (draft.node.closest<HTMLElement>('.slidev-page')?.offsetHeight ?? 720) / 720 }
+        const cssCorrection = overlayOffset(draft.node, logicalCorrection)
+        draft.node.style.translate = `${Math.round((dragging.x + cssCorrection.x) * 100) / 100}px ${Math.round((dragging.y + cssCorrection.y) * 100) / 100}px`
+        draft.delta = { x: Math.round((dragging.delta.x + logicalCorrection.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalCorrection.y) * 100) / 100 }
       } else if (dragging.mode === 'resize-width') {
         const point = resizePoint({ x: event.clientX, y: event.clientY }, canvas, draft.node)
         const start = resizePoint({ x: dragging.startX, y: dragging.startY }, canvas, draft.node)
