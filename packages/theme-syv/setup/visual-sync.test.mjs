@@ -329,6 +329,8 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /\(moveBorder \|\| textDragSurface\) && selected\.value && \(event\.altKey \|\| rotateModifier\)/)
   assert.match(editorSource, /const centerShift = centeredResizeCompensation\(dragging\.width, dragging\.height, nextWidth, nextHeight, dragging\.angle\)/)
   assert.match(editorSource, /resizePoint\(\{ x: dragging\.startX, y: dragging\.startY \}, canvas, draft\.node\)/)
+  assert.match(editorSource, /const centerPoint = resizePoint\(\{ x: rect\.left \+ rect\.width \/ 2, y: rect\.top \+ rect\.height \/ 2 \}, canvas, node\)/)
+  assert.match(editorSource, /const center = resizePoint\(\{ x: rect\.left \+ rect\.width \/ 2, y: rect\.top \+ rect\.height \/ 2 \}, canvas, draft\.node\)/)
   assert.match(editorSource, /const \{ x: width, y: height \} = renderedBoxSize\(node, canvas\)/)
   assert.match(editorSource, /const scaleMode = canTransform && modifiers\.value\.alt && !modifiers\.value\.rotate/)
   assert.match(editorSource, /pointer-events:\$\{scaleMode \? 'auto' : 'none'\}/)

@@ -676,9 +676,9 @@ const VisualEditor = defineComponent({
         if (!canvas) return
         const mode = draft.textBox ? 'resize-width' : 'resize'
         const handleName = handle.dataset.visualHandle ?? 'se'
-        const centerPoint = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
-        // Overlay boxes use slide units; HTML boxes use CSS pixels. resizePoint
-        // maps pointer coordinates into the matching space for image scaling.
+        // Overlay boxes use slide units; HTML boxes use CSS pixels. Keep both
+        // the fixed anchor and pointer coordinates in the box's own space.
+        const centerPoint = resizePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas, node)
         const box = layoutBoxSize(node)
         const width = box.x * draft.dimensions.x
         const height = box.y * draft.dimensions.y
@@ -803,8 +803,8 @@ const VisualEditor = defineComponent({
         draft.rotation = rotationDegrees(dragging.center, slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point, dragging.startRotation)
         draft.node.style.rotate = `${draft.rotation}deg`; draft.node.dataset.visualRotate = String(draft.rotation)
       } else if (dragging.mode === 'resize-width') {
-        const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
-        const start = slidePoint({ x: dragging.startX, y: dragging.startY }, canvas)
+        const point = resizePoint({ x: event.clientX, y: event.clientY }, canvas, draft.node)
+        const start = resizePoint({ x: dragging.startX, y: dragging.startY }, canvas, draft.node)
         const width = Math.min(1280, resizedWidth(start, point, dragging.width, dragging.handle, dragging.angle) / dragging.dimensions.x)
         draft.width = width
         // Reflow can also move a box through its parent's alignment. Measure
@@ -813,7 +813,7 @@ const VisualEditor = defineComponent({
         draft.node.style.width = `${cssTextWidth(draft.node, width)}px`
         const rect = draft.node.getBoundingClientRect()
         const box = layoutBoxSize(draft.node)
-        const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+        const center = resizePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas, draft.node)
         const opposite = ({ nw: 'se', ne: 'sw', e: 'w', se: 'nw', sw: 'ne', w: 'e' } as Record<string, string>)[dragging.handle]
         const fixed = rotatedHandlePoint(center, box.x * dragging.dimensions.x, box.y * dragging.dimensions.y, dragging.angle, opposite)
         // The overlay's percentage-width parent re-centers after source sync;
