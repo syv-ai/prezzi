@@ -4,12 +4,52 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
+import { deflateSync } from 'node:zlib'
 import { createImageUploadPlugin, getImageType, isTrustedSameOriginRequest, readImagePart } from './imageUpload.ts'
 
 const boundary = 'upload-boundary'
 
 function minimalPng() {
-  return Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/nWQAAAAASUVORK5CYII=', 'base64')
+  return Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64')
+}
+
+function crc32(data: Buffer) {
+  let crc = 0xFFFFFFFF
+  for (const byte of data) {
+    crc ^= byte
+    for (let bit = 0; bit < 8; bit++)
+      crc = (crc & 1) ? (crc >>> 1) ^ 0xEDB88320 : crc >>> 1
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0
+}
+
+function oversizedPng() {
+  const png = minimalPng()
+  const ihdr = Buffer.from(png.subarray(8, 33))
+  ihdr.writeUInt32BE(4096, 8)
+  ihdr.writeUInt32BE(4096, 12)
+  ihdr.writeUInt32BE(crc32(ihdr.subarray(4, 21)), 21)
+  const pixels = deflateSync(Buffer.alloc((4096 * 4 + 1) * 4096))
+  const idat = Buffer.alloc(12 + pixels.length)
+  idat.writeUInt32BE(pixels.length, 0)
+  idat.write('IDAT', 4)
+  pixels.copy(idat, 8)
+  idat.writeUInt32BE(crc32(idat.subarray(4, 8 + pixels.length)), 8 + pixels.length)
+  return Buffer.concat([png.subarray(0, 8), ihdr, idat, png.subarray(-12)])
+}
+
+function corruptChunkCrc(png: Buffer, type: string) {
+  const copy = Buffer.from(png)
+  let offset = 8
+  while (offset + 12 <= copy.length) {
+    const length = copy.readUInt32BE(offset)
+    if (copy.toString('ascii', offset + 4, offset + 8) === type) {
+      copy[offset + 8 + length] ^= 0x01
+      return copy
+    }
+    offset += length + 12
+  }
+  throw new Error(`Missing ${type} chunk`)
 }
 
 function adam7Png() {
@@ -118,8 +158,18 @@ describe('image upload validation', () => {
     assert.equal(readImagePart(multipart('other', png), boundary), undefined)
   })
 
-  it('recognizes valid Adam7 PNG data', () => {
+  it('recognizes valid normal and Adam7 PNG data', () => {
+    assert.equal(getImageType(minimalPng())?.ext, 'png')
     assert.equal(getImageType(adam7Png())?.ext, 'png')
+  })
+
+  it('rejects PNGs with corrupt IHDR or IDAT CRCs', () => {
+    assert.equal(getImageType(corruptChunkCrc(minimalPng(), 'IHDR')), undefined)
+    assert.equal(getImageType(corruptChunkCrc(minimalPng(), 'IDAT')), undefined)
+  })
+
+  it('rejects valid-CRC PNG dimensions whose decoded data exceeds 64 MiB', () => {
+    assert.equal(getImageType(oversizedPng()), undefined)
   })
 
   it('stores valid Adam7 uploads and rejects invalid image uploads', async () => {
@@ -141,6 +191,14 @@ describe('image upload validation', () => {
 
       const rejected = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', Buffer.from('not an image')) })
       assert.equal(rejected.statusCode, 415)
+      for (const invalid of [
+        corruptChunkCrc(minimalPng(), 'IHDR'),
+        corruptChunkCrc(minimalPng(), 'IDAT'),
+        oversizedPng(),
+      ]) {
+        const invalidResponse = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', invalid) })
+        assert.equal(invalidResponse.statusCode, 415)
+      }
     }
     finally {
       await fs.rm(root, { recursive: true, force: true })

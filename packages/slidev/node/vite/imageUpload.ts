@@ -11,6 +11,20 @@ const maxImageSize = 10 * 1024 * 1024
 const maxRequestSize = maxImageSize + 64 * 1024
 
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+const maxPngDecodedSize = 64 * 1024 * 1024
+const crc32Table = Uint32Array.from({ length: 256 }, (_, index) => {
+  let crc = index
+  for (let bit = 0; bit < 8; bit++)
+    crc = (crc & 1) ? (crc >>> 1) ^ 0xEDB88320 : crc >>> 1
+  return crc >>> 0
+})
+
+function pngCrc32(data: Buffer): number {
+  let crc = 0xFFFFFFFF
+  for (const byte of data)
+    crc = crc32Table[(crc ^ byte) & 0xFF] ^ (crc >>> 8)
+  return (crc ^ 0xFFFFFFFF) >>> 0
+}
 
 function validPng(data: Buffer): boolean {
   try {
@@ -31,6 +45,9 @@ function validPng(data: Buffer): boolean {
         return false
       const type = data.toString('ascii', offset + 4, offset + 8)
       const payload = data.subarray(offset + 8, offset + 8 + length)
+      const chunkData = data.subarray(offset + 4, offset + 8 + length)
+      if (pngCrc32(chunkData) !== data.readUInt32BE(offset + 8 + length))
+        return false
       if (type === 'IHDR') {
         if (offset !== 8 || length !== 13)
           return false
@@ -68,6 +85,8 @@ function validPng(data: Buffer): boolean {
         : []
     })
     const expectedLength = passRows.reduce((total, pass) => total + pass.rowLength * pass.rowCount, 0)
+    if (expectedLength > maxPngDecodedSize)
+      return false
     const decoded = inflateSync(Buffer.concat(compressed), { maxOutputLength: expectedLength })
     if (decoded.length !== expectedLength)
       return false
