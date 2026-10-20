@@ -59,8 +59,10 @@ engine in global mode, so a deck outside `presentations/` resolves `theme: syv` 
 The plugin ships two skills to a vault's agent: `holi/skills/prezzi` (decks in a vault, the
 Syv conventions, rendering slides to check them, and filing issues here), whose `references`
 links to `.agents/skills/syv-presentations/references`, and `.agents/skills/slidev`. Keep the
-vault skill in step with `syv-presentations` when conventions change. Bump `version` in
-`holi-plugin.json` and tag `v<version>` to release; Holi installs tags, not branches.
+vault skill in step with `syv-presentations` when conventions change. To release, bump `version` in
+`holi-plugin.json`: Holi installs tags, not branches, and merging a bump to `main` tags that
+commit `v<version>` (`.github/workflows/holi-release.yml`, `scripts/holi-release.mjs`). A PR that
+changes what the plugin ships without a bump gets a warning; a version that goes backwards fails.
 
 ## Visual slide verification
 

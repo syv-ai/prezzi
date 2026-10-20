@@ -1,0 +1,24 @@
+# On a PR: a warning when it changes what the Holi plugin ships without bumping
+# `version` in holi-plugin.json (so merging it releases nothing), and a failure
+# when the version goes backwards. See scripts/holi-release.mjs.
+name: Holi version check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/holi-release.test.mjs
+      - run: node scripts/holi-release.mjs check "origin/${{ github.base_ref }}"
