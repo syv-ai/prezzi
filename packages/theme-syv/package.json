@@ -16,6 +16,7 @@
     "@slidev/client": "workspace:*",
     "@slidev/parser": "workspace:*",
     "@slidev/types": "workspace:*",
+    "@syv/prezzi": "workspace:*",
     "@vue/compiler-dom": "^3.5.39",
     "@vueuse/math": "catalog:frontend"
   },

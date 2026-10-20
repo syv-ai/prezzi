@@ -74,6 +74,9 @@ slide skeleton (a title zone, then a centred content pane above the footer):
   The deck's own images go in its `public/` and are referenced as `/file.png`.
 - **Colours and fonts are tokens** (`var(--accent)`, `var(--fg)`, `var(--font-display)`), never
   literals, so a slide renders in both presets.
+- **A component that animates in JS** (`requestAnimationFrame`, timers) shows its end state
+  when `useNav().isPrintMode` is true (import `useNav` from `@slidev/client`), so exports
+  catch it finished. CSS animations and transitions need nothing: exports finish them.
 - **Layouts the theme has**: `default`, `cover`, `end`, `two-cols`, `section`, plus the blocks.
   Anything else falls back to Slidev's default theme with a light background that clashes.
 
@@ -84,6 +87,27 @@ explain it in one tight sentence. No marketing adjectives. Let slides breathe. S
 (`<!-- ... -->` at the end of a slide) are direction, not a script. Use soft hyphens
 (`markeds&shy;størrelse`) in long Danish compounds that would overflow a column. These are
 defaults; follow the person when they ask for something else.
+
+## Exporting and sharing a deck
+
+The person exports from the deck itself: the download button in the deck's nav bar offers
+**HTML** (one file that opens in any browser and keeps click steps, transitions and animated
+components: the way to share a deck as it is presented), **PDF** (a page per slide) and **PDF
+med klik-trin** (a page per click step). Holi then asks where to save it. Point them there.
+
+When they ask you to export instead, run Prezzi's CLI on the deck folder and write the file
+where they want it, outside the deck folder:
+
+```sh
+PREZZI="$(holi community path prezzi)"
+node "$PREZZI/packages/cli/bin/prezzi.mjs" export prezzis/<slug>.deck \
+  --format html --output ~/Downloads/<name>.html
+```
+
+`--format` is `html`, `pdf` or `png`; `--with-clicks` gives pdf/png a page per click step;
+`--without-notes` leaves speaker notes out of the html. `node "$PREZZI/packages/cli/bin/prezzi.mjs"
+--help` lists everything. HTML takes about half a minute and is typically 10–25 MB (images are
+re-encoded to slide size); a PDF keeps images at full size.
 
 ## Checking how slides look
 

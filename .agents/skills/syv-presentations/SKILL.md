@@ -313,7 +313,13 @@ to look that up?") rather than silently going off and reading the web.
   works locally but bypasses the theme contract and won't update when the brand changes.
 - **Base CSS imports are load-bearing.** See "Theme extension" above.
 - **`pnpm install` after scaffolding.** New workspaces aren't picked up until reinstall.
-- **PDFs are gitignored.** Export on demand; don't commit.
+- **Exports are gitignored.** Export on demand with `prezzi export <deck> --format
+  html|pdf|png` (or the deck's nav-bar Export menu in dev); don't commit the output.
+  `html` is the one to share a deck as presented: a single file that keeps animations.
+- **Animations must end in print mode.** Exports capture each slide in its final state;
+  CSS animations and transitions are finished for them, but a component that animates in
+  JS (`requestAnimationFrame`, timers) must show its end state when
+  `useNav().isPrintMode` is true, or the PDF catches it mid-way.
 - **Inline `<script>` in a slide is ignored.** Slidev compiles each slide as a Vue
   template, so a `<script>` block in the markdown triggers a warning about ignored
   side-effect tags and silently does nothing. Symptoms: handlers never fire; sometimes

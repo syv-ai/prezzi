@@ -703,6 +703,9 @@ importers:
       '@slidev/types':
         specifier: workspace:*
         version: link:../types
+      '@syv/prezzi':
+        specifier: workspace:*
+        version: link:../cli
       '@vue/compiler-dom':
         specifier: ^3.5.39
         version: 3.5.42
