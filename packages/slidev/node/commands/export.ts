@@ -248,6 +248,9 @@ export async function exportSlides({
     if (waitUntil)
       await page.waitForLoadState(waitUntil)
     await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light', media: 'screen' })
+    // Capture slides at the end of their entry animations and transitions, not mid-fade:
+    // whatever starts from here on is instant, and what already runs is finished below.
+    await page.addStyleTag({ content: '*, *::before, *::after { animation-duration: 0s !important; animation-delay: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; }' })
     const slide = no === 'print'
       ? page.locator('body')
       : page.locator(`[data-slidev-no="${no}"]`)
@@ -303,6 +306,14 @@ export async function exportSlides({
         await element.evaluate(node => node.style.display = 'none')
       }
     }
+    await page.evaluate(() => {
+      for (const animation of document.getAnimations()) {
+        try {
+          animation.finish()
+        }
+        catch {} // infinite animations cannot finish; the style above already stopped them
+      }
+    })
     // Wait for the given time
     if (wait)
       await page.waitForTimeout(wait)

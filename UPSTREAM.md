@@ -26,3 +26,4 @@ Local edits on top of pristine upstream (keep this list current):
 - packages/client/internals/NavControls.vue — bar items centred, and a `slidev-nav-bar` class the theme styles from its preset tokens
 - packages/client/state/storage.ts — `navPinned` ref
 - packages/client/logic/dark.ts — `themeColorSchema` ref: a theme can drive dark mode (Syv: the night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the preset
+- packages/slidev/node/commands/export.ts — exports capture each slide at the end of its CSS animations and transitions (they are made instant and running ones finished), not mid-fade
