@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { isCancel, log, select, spinner, text } from '@clack/prompts'
 import { createDeck, deckSlug, defaultTitle, randomName, validatePreset, validateSlug } from './create-deck.mjs'
+import { exportHtml, fileSize } from './html-export.mjs'
 import { runAttached, runQuiet } from './processes.mjs'
 
 // A spinner on a terminal; plain log lines when output is piped.
@@ -56,17 +57,33 @@ export async function startDeck(ctx, deck, { onLog } = {}) {
   }
 }
 
+export const EXPORT_FORMATS = ['pdf', 'png', 'html']
+
 export function exportTarget(deck, format) {
-  return path.join(deck.dir, format === 'png' ? 'slides-export' : 'slides-export.pdf')
+  return path.join(deck.dir, format === 'png' ? 'slides-export' : `slides-export.${format}`)
 }
 
-export async function exportDeck(ctx, deck, { format = 'pdf', output } = {}) {
-  if (format !== 'pdf' && format !== 'png')
-    throw new Error(`--format must be "pdf" or "png" (got: ${format})`)
+// pdf and png are rendered by Slidev; clicks only exist as separate pages
+// (withClicks). html is one self-contained file that keeps every animation.
+export async function exportDeck(ctx, deck, { format = 'pdf', output, withClicks = false, withoutNotes = false } = {}) {
+  if (!EXPORT_FORMATS.includes(format))
+    throw new Error(`--format must be one of ${EXPORT_FORMATS.join(', ')} (got: ${format})`)
+  if (withClicks && format === 'html')
+    throw new Error('--with-clicks is for pdf and png; html keeps the clicks as they are')
+  if (withoutNotes && format !== 'html')
+    throw new Error('--without-notes is for html; pdf and png never include notes')
   await prepareDeck(ctx, deck)
   const target = path.resolve(output ?? exportTarget(deck, format))
   log.step(`Exporting ${deck.name} to ${target}`)
-  const code = await runAttached(process.execPath, [ctx.paths.slidevBin, 'export', 'slides.md', '--format', format, '--output', target], { cwd: deck.dir })
+  if (format === 'html') {
+    await exportHtml(ctx, deck, { target, withoutNotes, log })
+    log.success(`Exported ${target} (${fileSize(target)})`)
+    return target
+  }
+  const args = [ctx.paths.slidevBin, 'export', 'slides.md', '--format', format, '--output', target]
+  if (withClicks)
+    args.push('--with-clicks')
+  const code = await runAttached(process.execPath, args, { cwd: deck.dir })
   if (code !== 0)
     throw new Error(`Export failed (${code})`)
   log.success(`Exported ${target}`)

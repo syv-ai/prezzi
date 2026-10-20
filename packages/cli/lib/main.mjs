@@ -6,19 +6,69 @@ import { interactive } from './interactive.mjs'
 import { isAttachedRunning, openInBrowser, ServerRegistry } from './processes.mjs'
 import { findRepoRoot, repoPaths } from './repo.mjs'
 
-const HELP = `prezzi — browse and run the Syv.ai decks
+const HELP = `prezzi — browse, run, export and build the Syv.ai Slidev decks
 
 Usage
-  prezzi                     interactive session: pick decks, start/stop, export
-  prezzi dev <deck>          run one deck until Ctrl+C (--no-open to skip the browser)
-  prezzi new [name]          scaffold presentations/DD-MM-YYYY-<name>
-      --title <t> --subtitle <s> --preset paper|night
-      --yes                  take defaults instead of prompting
-  prezzi export <deck>       --format pdf|png (default pdf), --output <path>
-  prezzi build <deck>        static build into the deck's dist/
+  prezzi                     interactive menu (needs a terminal; prints this help otherwise)
+  prezzi dev <deck>          run the deck's dev server until Ctrl+C
+  prezzi export <deck>       export the deck to a file (see Export)
+  prezzi build <deck>        static site for hosting, into the deck's dist/
+  prezzi new [name]          scaffold presentations/DD-MM-YYYY-<name> (today's date)
+  prezzi help                this help (also -h, --help)
 
-<deck> is a directory name under presentations/ or a unique part of one.
-Dev servers belong to this process: quitting prezzi stops them.`
+<deck>
+  A directory name under presentations/ or a unique part of one, e.g. "northwind"
+  for 08-10-2026-northwind-agentic-coding-workshop. An unknown or ambiguous name
+  fails and lists the decks. Archived decks (archive/) are not accepted.
+
+dev
+  --no-open                  do not open the browser
+  Picks a free port from 3040 up and prints the URL. Runs in the foreground:
+  the server stops when prezzi exits.
+
+export
+  --format pdf|png|html      default pdf
+      pdf    one PDF, one page per slide         -> <deck>/slides-export.pdf
+      png    one image per slide, 2560x1440      -> <deck>/slides-export/1.png, 2.png, ...
+      html   one self-contained .html file       -> <deck>/slides-export.html
+             Opens from disk in any browser (double-click, email it, put it
+             in a shared drive) and keeps click steps, transitions and
+             animated components. Images are scaled to 2560px and
+             re-encoded, so expect roughly 10-25 MB. Fonts come from Google
+             Fonts, so offline it falls back to system fonts.
+  --output <path>            write here instead (a directory for png)
+  --with-clicks              pdf/png: one page per click step instead of per slide
+  --without-notes            html: leave speaker notes out of the file
+  pdf and png are static: animations are lost. Use html to share a deck
+  as it is presented. Exported files are gitignored.
+
+build
+  Hostable single-page app in <deck>/dist/ (history routing, so it must be
+  served by a web server, not opened from disk; use export --format html for that).
+
+new
+  [name]                     words (\"C25 Summit\") or kebab-case; a full DD-MM-YYYY-<name>
+                             sets another date; default: a random adjective-noun
+  --title <t>                default: the name as typed, or a kebab name in title case
+  --subtitle <s>             default: none
+  --preset paper|night       default: paper (light); night is dark/teal
+  --yes, -y                  take defaults instead of prompting
+  Prompts for anything not given when on a terminal, unless --yes. Runs
+  pnpm install afterwards so the deck is a workspace. Next: prezzi dev <name>.
+
+Behaviour
+  Checkout   Inside a prezzi checkout or worktree, its decks and engine are
+             used; elsewhere, the checkout prezzi is linked from.
+  Setup      Before dev/export/build: runs pnpm install if the deck is not
+             linked, and pnpm engine:build if the vendored engine is not built.
+  Output     Progress goes to stdout; Slidev's own output is shown as it runs.
+  Exit code  0 on success, 1 on any error (message on stderr), 130 on Ctrl+C.
+             Unknown flags are errors.
+
+Examples
+  prezzi export northwind --format html
+  prezzi export northwind --format pdf --with-clicks --output ~/Desktop/northwind.pdf
+  prezzi new "C25 Summit" --subtitle "Keynote" --preset night --yes`
 
 const OPTIONS = {
   'title': { type: 'string' },
@@ -27,6 +77,8 @@ const OPTIONS = {
   'yes': { type: 'boolean', short: 'y' },
   'format': { type: 'string' },
   'output': { type: 'string' },
+  'with-clicks': { type: 'boolean' },
+  'without-notes': { type: 'boolean' },
   'no-open': { type: 'boolean' },
   'help': { type: 'boolean', short: 'h' },
 }
@@ -77,7 +129,12 @@ export async function main(argv) {
       return
     }
     case 'export':
-      await exportDeck(ctx, deck(), { format: values.format, output: values.output })
+      await exportDeck(ctx, deck(), {
+        format: values.format,
+        output: values.output,
+        withClicks: values['with-clicks'],
+        withoutNotes: values['without-notes'],
+      })
       return
     case 'build':
       await buildDeck(ctx, deck())

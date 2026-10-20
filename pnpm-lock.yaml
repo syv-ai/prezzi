@@ -319,6 +319,9 @@ importers:
       '@clack/prompts':
         specifier: ^1.8.1
         version: 1.8.1
+      playwright-chromium:
+        specifier: ^1.60.0
+        version: 1.61.1
 
   packages/client:
     dependencies:
