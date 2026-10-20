@@ -109,14 +109,12 @@ without authentication.
 The Slidev runtime is **vendored** (not an npm dependency) under
 `packages/{slidev,client,parser,types}` — `@slidev/cli`, `@slidev/client`,
 `@slidev/parser`, and `@slidev/types` at tag **v52.16.0**. `UPSTREAM.md` records the
-exact tag/commit and the local source edits carried on top of pristine upstream:
-
-- `packages/client/internals/ShikiEditor.vue` mounts `@syv/slidev-blocks`
-  `BlockFieldHints` into the side editor.
-- `packages/slidev/node/virtual/configs.ts` provides reactive/HMR config, so
-  `themeConfig` (for example, `preset: night ↔ paper`) flips live without a full
-  reload. The theme's `setup/main.ts` reads it inside a `watchEffect` to restyle
-  live.
+exact tag/commit and every file we carry an edit in: one entry per file, describing the
+file's whole difference from upstream. A change to an engine file updates that file's entry
+in the same commit (add it, rewrite it, or remove it when the file is back to upstream);
+never add a second entry for a file. For example, `packages/slidev/node/virtual/configs.ts`
+provides reactive/HMR config, so `themeConfig` (`preset: night ↔ paper`) flips live; the
+theme's `setup/main.ts` reads it inside a `watchEffect` to restyle live.
 
 `packages/{slidev,parser,types}` build via tsdown; run **`pnpm engine:build`** after
 editing them. `packages/client` is consumed as source by Vite (no build; restart
