@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runAttached } from './processes.mjs'
+import { slidevBinFor } from './repo.mjs'
 
 // A deck as one .html file that opens from disk with its animations intact.
 //
@@ -67,11 +68,13 @@ export async function exportHtml(ctx, deck, { target, withoutNotes = false, log 
       recursive: true,
       filter: source => !/^(node_modules|dist|\.slidev|slides-export.*)$/.test(path.relative(deck.dir, source)),
     })
-    symlinkSync(path.join(deck.dir, 'node_modules'), path.join(stage, 'node_modules'), 'dir')
+    // A workspace deck resolves the theme through its own node_modules; any other runs on the global engine.
+    if (existsSync(path.join(deck.dir, 'node_modules')))
+      symlinkSync(path.join(deck.dir, 'node_modules'), path.join(stage, 'node_modules'), 'dir')
     writeFileSync(path.join(stage, 'vite.config.mjs'), VITE_CONFIG)
 
     const out = path.join(stage, '.prezzi-dist')
-    const args = [ctx.paths.slidevBin, 'build', 'slides.md', '--base', './', '--router-mode', 'hash', '--out', out]
+    const args = [slidevBinFor(ctx.paths, deck), 'build', 'slides.md', '--base', './', '--router-mode', 'hash', '--out', out]
     if (withoutNotes)
       args.push('--without-notes')
     const code = await runAttached(process.execPath, args, { cwd: stage })

@@ -4,6 +4,7 @@ import { isCancel, log, select, spinner, text } from '@clack/prompts'
 import { createDeck, deckSlug, defaultTitle, randomName, validatePreset, validateSlug } from './create-deck.mjs'
 import { exportHtml, fileSize } from './html-export.mjs'
 import { runAttached, runQuiet } from './processes.mjs'
+import { isInside, slidevBinFor } from './repo.mjs'
 
 // A spinner on a terminal; plain log lines when output is piped.
 function progress() {
@@ -28,7 +29,7 @@ async function setupStep(message, command, args, cwd) {
 // and a new deck needs its workspace link; do these before Slidev would fail on them.
 // Install comes first: the engine build needs the dependencies.
 export async function prepareDeck({ paths }, deck) {
-  if (!existsSync(path.join(deck.dir, 'node_modules', '@slidev', 'cli')))
+  if (isInside(paths.presentations, deck.dir) && !existsSync(path.join(deck.dir, 'node_modules', '@slidev', 'cli')))
     await setupStep('Linking workspaces (pnpm install)', 'pnpm', ['install'], paths.root)
   if (!existsSync(paths.engineDist))
     await setupStep('Building the vendored Slidev engine (pnpm engine:build)', 'pnpm', ['engine:build'], paths.root)
@@ -43,7 +44,7 @@ export async function startDeck(ctx, deck, { onLog } = {}) {
       key: deck.dir,
       label: deck.title,
       cwd: deck.dir,
-      slidevBin: ctx.paths.slidevBin,
+      slidevBin: slidevBinFor(ctx.paths, deck),
       onLog,
     })
     step.stop(`${deck.name} is running at ${server.url}`)
@@ -80,7 +81,7 @@ export async function exportDeck(ctx, deck, { format = 'pdf', output, withClicks
     log.success(`Exported ${target} (${fileSize(target)})`)
     return target
   }
-  const args = [ctx.paths.slidevBin, 'export', 'slides.md', '--format', format, '--output', target]
+  const args = [slidevBinFor(ctx.paths, deck), 'export', 'slides.md', '--format', format, '--output', target]
   if (withClicks)
     args.push('--with-clicks')
   const code = await runAttached(process.execPath, args, { cwd: deck.dir })
@@ -93,7 +94,7 @@ export async function exportDeck(ctx, deck, { format = 'pdf', output, withClicks
 export async function buildDeck(ctx, deck) {
   await prepareDeck(ctx, deck)
   log.step(`Building ${deck.name}`)
-  const code = await runAttached(process.execPath, [ctx.paths.slidevBin, 'build', 'slides.md'], { cwd: deck.dir })
+  const code = await runAttached(process.execPath, [slidevBinFor(ctx.paths, deck), 'build', 'slides.md'], { cwd: deck.dir })
   if (code !== 0)
     throw new Error(`Build failed (${code})`)
   const target = path.join(deck.dir, 'dist')

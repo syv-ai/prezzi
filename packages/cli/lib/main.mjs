@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util'
 import { log } from '@clack/prompts'
 import { buildDeck, exportDeck, newDeck, startDeck } from './actions.mjs'
-import { findDeck, listDecks } from './decks.mjs'
+import { deckAt, findDeck, listDecks } from './decks.mjs'
 import { interactive } from './interactive.mjs'
 import { isAttachedRunning, openInBrowser, ServerRegistry } from './processes.mjs'
 import { findRepoRoot, repoPaths } from './repo.mjs'
@@ -20,6 +20,9 @@ Usage
   A directory name under presentations/ or a unique part of one, e.g. "northwind"
   for 08-10-2026-northwind-agentic-coding-workshop. An unknown or ambiguous name
   fails and lists the decks. Archived decks (archive/) are not accepted.
+  Or a path to any deck folder or its slides.md, such as a Holi vault's
+  prezzis/talk.deck: it runs on this checkout's theme and blocks, and outputs
+  land in that folder unless --output says otherwise.
 
 dev
   --no-open                  do not open the browser
@@ -104,7 +107,7 @@ export async function main(argv) {
   const deck = () => {
     if (!target)
       throw new Error(`Usage: prezzi ${command} <deck>`)
-    return findDeck(listDecks(ctx.paths.presentations), target)
+    return deckAt(target) ?? findDeck(listDecks(ctx.paths.presentations), target)
   }
 
   switch (command) {

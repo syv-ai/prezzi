@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { findDeck, listDecks, parseHeadmatter } from '../lib/decks.mjs'
+import { deckAt, findDeck, listDecks, parseHeadmatter } from '../lib/decks.mjs'
 
 test('headmatter yields title, author, color schema and the nested preset', () => {
   const source = `---
@@ -59,4 +59,22 @@ test('a deck is found by exact name or a unique part of it', () => {
   assert.equal(findDeck(decks, '16-09-2026-team-workshop-2').name, '16-09-2026-team-workshop-2')
   assert.throws(() => findDeck(decks, 'workshop'), /matches several decks/)
   assert.throws(() => findDeck(decks, 'nope'), /No deck matches/)
+})
+
+test('a deck is found by the path to its folder or its slides.md', async () => {
+  const vault = await mkdtemp(path.join(tmpdir(), 'prezzi-vault-'))
+  try {
+    const dir = path.join(vault, 'prezzis', 'talk.deck')
+    await mkdir(dir, { recursive: true })
+    await writeFile(path.join(dir, 'slides.md'), '---\ntitle: Talk\n---\n')
+    await writeFile(path.join(dir, 'notes.md'), '')
+    assert.equal(deckAt('prezzis/talk.deck', vault).dir, dir)
+    assert.equal(deckAt(path.join(dir, 'slides.md')).title, 'Talk')
+    assert.equal(deckAt(path.join(dir, 'notes.md')), null)
+    assert.equal(deckAt('prezzis', vault), null)
+    assert.equal(deckAt('northwind', vault), null)
+  }
+  finally {
+    await rm(vault, { recursive: true })
+  }
 })
