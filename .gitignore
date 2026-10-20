@@ -15,6 +15,7 @@ dist/
 *.pdf
 slides-export/
 slides-export.html
+slides-export.pptx
 
 # Environment
 .env

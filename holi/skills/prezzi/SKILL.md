@@ -92,8 +92,10 @@ defaults; follow the person when they ask for something else.
 
 The person exports from the deck itself: the download button in the deck's nav bar offers
 **HTML** (one file that opens in any browser and keeps click steps, transitions and animated
-components: the way to share a deck as it is presented), **PDF** (a page per slide) and **PDF
-med klik-trin** (a page per click step). Holi then asks where to save it. Point them there.
+components: the way to share a deck as it is presented), **PDF** (a page per slide), **PDF
+med klik-trin** (a page per click step) and **PowerPoint** (each slide as an image, with its
+speaker notes, for whoever needs a .pptx; it cannot be edited as slides). Holi then asks where
+to save it. Point them there.
 
 When they ask you to export instead, run Prezzi's CLI on the deck folder and write the file
 where they want it, outside the deck folder:
@@ -104,8 +106,9 @@ node "$PREZZI/packages/cli/bin/prezzi.mjs" export prezzis/<slug>.deck \
   --format html --output ~/Downloads/<name>.html
 ```
 
-`--format` is `html`, `pdf` or `png`; `--with-clicks` gives pdf/png a page per click step;
-`--without-notes` leaves speaker notes out of the html. `node "$PREZZI/packages/cli/bin/prezzi.mjs"
+`--format` is `html`, `pdf`, `pptx` or `png`; `--with-clicks` gives pdf/png/pptx a page per
+click step; `--range 3-10` exports only those slides (not html); `--without-notes` leaves
+speaker notes out of the html. `node "$PREZZI/packages/cli/bin/prezzi.mjs"
 --help` lists everything. HTML takes about half a minute and is typically 10–25 MB (images are
 re-encoded to slide size); a PDF keeps images at full size.
 

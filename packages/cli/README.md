@@ -27,8 +27,8 @@ prezzi build northwind
 - **`new`** prompts for anything not given by flags (name defaults to a random
   `adjective-noun`, title to the name, preset to `paper`). With `--yes`, or when
   not on a terminal, it takes the defaults. It runs `pnpm install` afterwards.
-- **Export formats.** `pdf` and `png` are static (`--with-clicks` gives a page
-  per click step). `html` is a single self-contained file that opens from disk
+- **Export formats.** `pdf`, `png` and `pptx` (slides as images, with notes) are
+  static (`--with-clicks` gives a page per click step, `--range 3-10` a part). `html` is a single self-contained file that opens from disk
   and keeps click steps, transitions and animated components. It builds a copy
   of the deck with hash routing and no code splitting, then inlines the script,
   styles and every referenced file, with images re-encoded to at most 2560px

@@ -55,7 +55,7 @@ document that opens as the live deck. Holi runs `scripts/holi-setup.sh` once (in
 `bin/holi-slidev.mjs` runs the vendored CLI through `node_modules/@slidev/cli`, which puts the
 engine in global mode, so a deck outside `presentations/` resolves `theme: syv` and
 `@syv/slidev-blocks` from this checkout; it takes Slidev's own arguments (`export`, `build`).
-Decks export from their nav bar's Export menu (HTML, PDF, PDF with click steps): the theme's
+Decks export from their nav bar's Export menu (HTML, PDF, PDF with click steps, PowerPoint): the theme's
 dev server runs `prezzi export` on the deck it serves (`/__syv_export` in
 `packages/theme-syv/setup/vite-plugins.ts`) and answers with the file, which Holi's frame saves
 through its own save dialog. `prezzi export` also takes a path to any deck folder, so the vault

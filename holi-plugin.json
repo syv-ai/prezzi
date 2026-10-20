@@ -21,6 +21,7 @@
   "ignore": [
     "slides-export.pdf",
     "slides-export.html",
+    "slides-export.pptx",
     "slides-export/",
     ".slidev/",
     "dist/",

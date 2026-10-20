@@ -29,6 +29,7 @@ const exports = [
   { format: 'html', label: 'HTML', hint: 'Én fil, beholder animationer' },
   { format: 'pdf', label: 'PDF', hint: 'Én side pr. slide' },
   { format: 'pdf-clicks', label: 'PDF med klik-trin', hint: 'Én side pr. klik' },
+  { format: 'pptx', label: 'PowerPoint', hint: 'Slides som billeder, med noter' },
 ] as const
 const exportMenu = ref(false)
 const exporting = ref<(typeof exports)[number] | null>(null)
@@ -48,7 +49,7 @@ async function exportAs(choice: (typeof exports)[number]) {
       throw new Error(body?.error ?? `Serveren svarede ${response.status}`)
     }
     const disposition = response.headers.get('content-disposition') ?? ''
-    const name = decodeURIComponent(disposition.match(/filename\*=UTF-8''([^;]+)/)?.[1] ?? `slides.${choice.format === 'html' ? 'html' : 'pdf'}`)
+    const name = decodeURIComponent(disposition.match(/filename\*=UTF-8''([^;]+)/)?.[1] ?? `slides.${choice.format === 'pdf-clicks' ? 'pdf' : choice.format}`)
     const url = URL.createObjectURL(await response.blob())
     // A download, not a navigation: Holi's deck frame allows it and asks where to save.
     const link = Object.assign(document.createElement('a'), { href: url, download: name })

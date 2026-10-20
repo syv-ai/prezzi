@@ -58,21 +58,26 @@ export async function startDeck(ctx, deck, { onLog } = {}) {
   }
 }
 
-export const EXPORT_FORMATS = ['pdf', 'png', 'html']
+export const EXPORT_FORMATS = ['pdf', 'png', 'pptx', 'html']
 
 export function exportTarget(deck, format) {
   return path.join(deck.dir, format === 'png' ? 'slides-export' : `slides-export.${format}`)
 }
 
-// pdf and png are rendered by Slidev; clicks only exist as separate pages
-// (withClicks). html is one self-contained file that keeps every animation.
-export async function exportDeck(ctx, deck, { format = 'pdf', output, withClicks = false, withoutNotes = false } = {}) {
+// pdf, png and pptx are rendered by Slidev, a page (or slide image) per
+// slide; clicks only exist as separate pages (withClicks). html is one
+// self-contained file that keeps every animation.
+export async function exportDeck(ctx, deck, { format = 'pdf', output, withClicks = false, withoutNotes = false, range } = {}) {
   if (!EXPORT_FORMATS.includes(format))
     throw new Error(`--format must be one of ${EXPORT_FORMATS.join(', ')} (got: ${format})`)
   if (withClicks && format === 'html')
-    throw new Error('--with-clicks is for pdf and png; html keeps the clicks as they are')
+    throw new Error('--with-clicks is for pdf, png and pptx; html keeps the clicks as they are')
+  if (range !== undefined && format === 'html')
+    throw new Error('--range is for pdf, png and pptx; html always holds the whole deck')
+  if (range !== undefined && !/^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(range))
+    throw new Error(`--range takes slide numbers and ranges, such as 3-10 or 1,4,7-9 (got: ${range})`)
   if (withoutNotes && format !== 'html')
-    throw new Error('--without-notes is for html; pdf and png never include notes')
+    throw new Error('--without-notes is for html; pdf and png never include notes, and pptx always keeps them')
   await prepareDeck(ctx, deck)
   const target = path.resolve(output ?? exportTarget(deck, format))
   log.step(`Exporting ${deck.name} to ${target}`)
@@ -82,8 +87,10 @@ export async function exportDeck(ctx, deck, { format = 'pdf', output, withClicks
     return target
   }
   const args = [slidevBinFor(ctx.paths, deck), 'export', 'slides.md', '--format', format, '--output', target]
-  if (withClicks)
-    args.push('--with-clicks')
+  // Slidev's pptx defaults to a slide per click step; ours follows the flag, as pdf does.
+  args.push(withClicks ? '--with-clicks' : '--no-with-clicks')
+  if (range !== undefined)
+    args.push('--range', range)
   const code = await runAttached(process.execPath, args, { cwd: deck.dir })
   if (code !== 0)
     throw new Error(`Export failed (${code})`)

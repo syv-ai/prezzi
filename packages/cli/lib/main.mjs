@@ -30,9 +30,12 @@ dev
   the server stops when prezzi exits.
 
 export
-  --format pdf|png|html      default pdf
+  --format pdf|png|pptx|html default pdf
       pdf    one PDF, one page per slide         -> <deck>/slides-export.pdf
       png    one image per slide, 2560x1440      -> <deck>/slides-export/1.png, 2.png, ...
+      pptx   PowerPoint, each slide one image,   -> <deck>/slides-export.pptx
+             with its speaker notes. For whoever needs a .pptx: the
+             slides cannot be edited in PowerPoint.
       html   one self-contained .html file       -> <deck>/slides-export.html
              Opens from disk in any browser (double-click, email it, put it
              in a shared drive) and keeps click steps, transitions and
@@ -40,9 +43,10 @@ export
              re-encoded, so expect roughly 10-25 MB. Fonts come from Google
              Fonts, so offline it falls back to system fonts.
   --output <path>            write here instead (a directory for png)
-  --with-clicks              pdf/png: one page per click step instead of per slide
+  --with-clicks              pdf/png/pptx: a page per click step instead of per slide
+  --range <slides>           pdf/png/pptx: only these slides, e.g. 3-10 or 1,4,7-9
   --without-notes            html: leave speaker notes out of the file
-  pdf and png are static: animations are lost. Use html to share a deck
+  pdf, png and pptx are static: animations are lost. Use html to share a deck
   as it is presented. Exported files are gitignored.
 
 build
@@ -71,6 +75,8 @@ Behaviour
 Examples
   prezzi export northwind --format html
   prezzi export northwind --format pdf --with-clicks --output ~/Desktop/northwind.pdf
+  prezzi export northwind --format png --range 3-5 --output /tmp/check
+  prezzi export ~/vault/prezzis/talk.deck --format pptx
   prezzi new "C25 Summit" --subtitle "Keynote" --preset night --yes`
 
 const OPTIONS = {
@@ -81,6 +87,7 @@ const OPTIONS = {
   'format': { type: 'string' },
   'output': { type: 'string' },
   'with-clicks': { type: 'boolean' },
+  'range': { type: 'string' },
   'without-notes': { type: 'boolean' },
   'no-open': { type: 'boolean' },
   'help': { type: 'boolean', short: 'h' },
@@ -137,6 +144,7 @@ export async function main(argv) {
         output: values.output,
         withClicks: values['with-clicks'],
         withoutNotes: values['without-notes'],
+        range: values.range,
       })
       return
     case 'build':

@@ -58,10 +58,11 @@ const EXPORTS: Record<string, { args: string[]; extension: string; type: string 
   'html': { args: ['--format', 'html'], extension: 'html', type: 'text/html; charset=utf-8' },
   'pdf': { args: ['--format', 'pdf'], extension: 'pdf', type: 'application/pdf' },
   'pdf-clicks': { args: ['--format', 'pdf', '--with-clicks'], extension: 'pdf', type: 'application/pdf' },
+  'pptx': { args: ['--format', 'pptx'], extension: 'pptx', type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
 }
 
 /**
- * GET /__syv_export?format=html|pdf|pdf-clicks exports the deck this server
+ * GET /__syv_export?format=html|pdf|pdf-clicks|pptx exports the deck this server
  * serves with `prezzi export` and answers with the file as a download; the
  * nav bar's export menu calls it. Exports run one at a time, into a temporary
  * folder, so nothing is written beside the deck (a Holi vault would sync it).

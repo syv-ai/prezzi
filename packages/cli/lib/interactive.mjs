@@ -83,6 +83,7 @@ const EXPORTS = {
   'html': { format: 'html' },
   'pdf': { format: 'pdf' },
   'pdf-clicks': { format: 'pdf', withClicks: true },
+  'pptx': { format: 'pptx' },
   'png': { format: 'png' },
 }
 
@@ -102,6 +103,7 @@ async function deckMenu(ctx, deck) {
         { value: 'html', label: 'Export HTML', hint: 'one file to share, keeps animations' },
         { value: 'pdf', label: 'Export PDF' },
         { value: 'pdf-clicks', label: 'Export PDF with click steps', hint: 'a page per click' },
+        { value: 'pptx', label: 'Export PowerPoint', hint: 'slides as images, with notes' },
         { value: 'png', label: 'Export PNGs', hint: 'one per slide' },
         { value: 'build', label: 'Build', hint: 'static site in dist/' },
         { value: 'back', label: 'Back' },
