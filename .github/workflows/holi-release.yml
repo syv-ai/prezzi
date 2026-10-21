@@ -1,0 +1,33 @@
+# Releases the Holi plugin: Holi installs tags, and a merge to main that bumps
+# `version` in holi-plugin.json tags that commit v<version>. A merge without a
+# bump does nothing. See scripts/holi-release.mjs.
+name: Holi release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: holi-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/holi-release.test.mjs
+      - name: Tag v<version> unless it exists
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node scripts/holi-release.mjs tag
