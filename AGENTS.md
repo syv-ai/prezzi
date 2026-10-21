@@ -66,9 +66,7 @@ changes what the plugin ships without a bump gets a warning; a version that goes
 
 Both workflows run on the org's self-hosted Hetzner runners (label `hetzner`, managed in
 Coolify) while GitHub-hosted minutes are unavailable. Setting the org or repo Actions variable
-`RUNNER=ubuntu-latest` moves them back without a code change. `.mcp.json` connects agents to
-Coolify's MCP server; export `COOLIFY_URL` (the instance root, no trailing `/mcp`) and
-`COOLIFY_TOKEN` (a team API token with `read`) before starting the agent.
+`RUNNER=ubuntu-latest` moves them back without a code change.
 
 ## Visual slide verification
 
