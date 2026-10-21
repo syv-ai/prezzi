@@ -16,14 +16,36 @@ To sync a newer upstream: fetch the new tag, and three-way merge the four
 package dirs against this base. Our packages (packages/theme-syv, packages/blocks)
 have distinct names and are never touched by an upstream sync.
 
-Local edits on top of pristine upstream (keep this list current):
-- packages/client/internals/ShikiEditor.vue — mounts @syv/slidev-blocks BlockFieldHints
-- packages/client/internals/SideEditor.vue — schema-driven widget form (@syv/slidev-blocks BlockForm) for block slides, with a widgets/code toggle and a frontmatter-patch save
-- packages/slidev/node/vite/loaders.ts — flag frontmatter-patch saves for HMR (hmrSlidesIndexes) so the canvas $frontmatter repaints live; without it a frontmatter-only patch leaves the slide's virtual module stale
-- packages/slidev/node/virtual/configs.ts — reactive/HMR config virtual module
-- packages/slidev/node/vite/importGuard.ts — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow
-- packages/client/pages/play.vue — nav dock centred at the bottom; the nav slides up from the bottom edge (hover strip, focus) instead of fading, and stays up while `navPinned` is set (the theme's editor controls pin it for unsaved work and messages)
-- packages/client/internals/NavControls.vue — bar items centred, and a `slidev-nav-bar` class the theme styles from its preset tokens
-- packages/client/state/storage.ts — `navPinned` ref
-- packages/client/logic/dark.ts — `themeColorSchema` ref: a theme can drive dark mode (Syv: the night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the preset
-- packages/slidev/node/commands/export.ts — exports capture each slide at the end of its CSS animations and transitions (they are made instant and running ones finished), not mid-fade
+## Local edits
+
+Every file in the four engine packages that differs from upstream, and how, one entry per file.
+An entry describes the file's whole difference from upstream as it stands, not the change that
+last touched it: this list is what an upstream sync merges against.
+
+- **Add** an entry, in the same change, when you first edit an engine file or add one.
+- **Rewrite** the existing entry when you change a file that already has one, so it covers
+  everything the file now differs by. Never add a second entry for a file, and never append a
+  round of changes to an entry.
+- **Remove** the entry when the file is back to upstream.
+- To check the list, diff the four packages against a checkout of the tag above; the files that
+  differ and the entries here should match one to one.
+
+### packages/client
+
+- `internals/NavControls.vue` — bar items centred, and a `slidev-nav-bar` class the theme styles from its preset tokens
+- `internals/ShikiEditor.vue` — mounts @syv/slidev-blocks BlockFieldHints
+- `internals/SideEditor.vue` — schema-driven widget form (@syv/slidev-blocks BlockForm) for block slides, with a widgets/code toggle and a frontmatter-patch save
+- `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (Syv: the night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the preset
+- `pages/play.vue` — nav dock centred at the bottom; the nav slides up from the bottom edge (hover strip, focus) instead of fading, and stays up while `navPinned` is set (the theme's editor controls pin it for unsaved work and messages)
+- `state/storage.ts` — `navPinned` ref
+
+### packages/slidev
+
+- `node/commands/export.ts` — exports capture each slide at the end of its CSS animations and transitions (they are made instant and running ones finished), not mid-fade
+- `node/virtual/configs.ts` — reactive/HMR config virtual module
+- `node/vite/importGuard.ts` — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow
+- `node/vite/loaders.ts` — flag frontmatter-patch saves for HMR (hmrSlidesIndexes) so the canvas $frontmatter repaints live; without it a frontmatter-only patch leaves the slide's virtual module stale
+
+### packages/parser, packages/types
+
+None.
