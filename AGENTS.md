@@ -64,6 +64,12 @@ vault skill in step with `syv-presentations` when conventions change. To release
 commit `v<version>` (`.github/workflows/holi-release.yml`, `scripts/holi-release.mjs`). A PR that
 changes what the plugin ships without a bump gets a warning; a version that goes backwards fails.
 
+Both workflows run on the org's self-hosted Hetzner runners (label `hetzner`, managed in
+Coolify) while GitHub-hosted minutes are unavailable. Setting the org or repo Actions variable
+`RUNNER=ubuntu-latest` moves them back without a code change. `.mcp.json` connects agents to
+Coolify's MCP server; export `COOLIFY_URL` (the instance root, no trailing `/mcp`) and
+`COOLIFY_TOKEN` (a team API token with `read`) before starting the agent.
+
 ## Visual slide verification
 
 When browser interaction is unavailable, render each slide to PNG with the already
