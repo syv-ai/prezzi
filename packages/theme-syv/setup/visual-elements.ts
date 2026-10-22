@@ -1,0 +1,86 @@
+/**
+ * The kinds of element the editor's + menu adds to a slide, one entry per kind.
+ * Each is written to slides.md as plain HTML marked `data-visual-inserted="<kind>"`,
+ * which is how the editor and the source writer recognise it afterwards, copies
+ * included. The menu, the editor and the dev server all read this table, so a new
+ * kind is a change here.
+ */
+export interface ElementInput { text?: string; url?: string; alt?: string }
+
+interface ElementKind {
+  /** The + menu's label. */
+  label: string
+  /** Initial size, in percent of the slide. */
+  size: { width: number; height: number }
+  /** File types the person picks first; the file is uploaded and passed as `url`. */
+  accept?: string
+  /** Edited as text in place, so it resizes by width only. */
+  textBox: boolean
+  /** What a new one starts with, before the person edits it. */
+  initial: ElementInput
+  /** Why `input` can't build this kind, or '' when it can. */
+  invalid: (input: ElementInput) => string
+  /** The element's markup; `attributes` and `style` place and identify it. */
+  markup: (input: ElementInput, attributes: string, style: string) => string
+}
+
+const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+/** Where uploads land: public/uploads/<random>.<png|jpg>, served as /uploads/…. */
+export const uploadedImageUrl = /^\/uploads\/[a-f0-9]{32}\.(?:png|jpg)$/
+
+export const elementKinds = {
+  text: {
+    label: 'Tekstfelt',
+    size: { width: 30, height: 12 },
+    textBox: true,
+    initial: { text: 'Tekst' },
+    invalid: input => typeof input.text === 'string' ? '' : 'Invalid textbox text',
+    markup: (input, attributes, style) => `<p class="body-prose" ${attributes} style="${style};margin:0">${escape(input.text!)}</p>`,
+  },
+  image: {
+    label: 'Billede fra fil',
+    size: { width: 28, height: 28 },
+    accept: 'image/png,image/jpeg',
+    textBox: false,
+    initial: {},
+    invalid: input => typeof input.url === 'string' && uploadedImageUrl.test(input.url) ? '' : 'Invalid uploaded image URL',
+    markup: (input, attributes, style) => `<div class="slide-element-image" ${attributes} style="${style}"><img src="${input.url!}" alt="${escape(String(input.alt ?? '').slice(0, 500))}" draggable="false" style="width:100%;height:100%;object-fit:contain;pointer-events:none" /></div>`,
+  },
+} satisfies Record<string, ElementKind>
+
+export type ElementKindName = keyof typeof elementKinds
+
+/** The kind a `data-visual-inserted` value names, if it names one. */
+export function insertedKind(marker: string | null | undefined): ElementKindName | undefined {
+  return marker && Object.hasOwn(elementKinds, marker) ? marker as ElementKindName : undefined
+}
+
+export interface Placed { x: number; y: number; width: number; height: number }
+
+/**
+ * Where a new element of `width` × `height` goes (centre, in percent of the slide):
+ * the first free slot below the title area, else the least-overlapped one.
+ */
+export function freePlacement(placed: Placed[], width: number, height: number): { x: number; y: number } {
+  // Stay below the default title/subtitle area, then scan the main slide space
+  // in a stable grid so repeated insertions occupy separate free regions.
+  const candidates = [
+    { x: 50, y: 68 }, { x: 80, y: 68 }, { x: 20, y: 68 },
+    { x: 35, y: 88 }, { x: 65, y: 88 }, { x: 20, y: 88 }, { x: 80, y: 88 },
+    { x: 35, y: 48 }, { x: 65, y: 48 }, { x: 20, y: 48 }, { x: 80, y: 48 },
+    ...Array.from({ length: 9 }, (_, x) => (x + 1) * 10).flatMap(x =>
+      Array.from({ length: 10 }, (_, y) => ({ x, y: 45 + y * 5 }))),
+  ]
+  const overlaps = (point: { x: number; y: number }) => placed.some(item =>
+    Math.abs(item.x - point.x) * 2 < item.width + width
+    && Math.abs(item.y - point.y) * 2 < item.height + height)
+  const free = candidates.find(point => !overlaps(point))
+  if (free) return free
+  const score = (point: { x: number; y: number }) => placed.reduce((total, item) => {
+    const dx = Math.max(0, (item.width + width) / 2 - Math.abs(item.x - point.x))
+    const dy = Math.max(0, (item.height + height) / 2 - Math.abs(item.y - point.y))
+    return total + dx * dy
+  }, 0)
+  return candidates.reduce((best, point) => score(point) < score(best) ? point : best)
+}

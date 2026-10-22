@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { elementKinds, freePlacement, insertedKind } from './visual-elements.ts'
+
+test('a new element starts below the title area and clear of the others', () => {
+  assert.ok(freePlacement([{ x: 50, y: 25, width: 70, height: 20 }], 30, 12).y > 35)
+  const placed = []
+  for (let index = 0; index < 4; index++) placed.push({ ...freePlacement(placed, 30, 12), width: 30, height: 12 })
+  for (const [i, a] of placed.entries())
+    for (const b of placed.slice(i + 1))
+      assert.equal(Math.abs(a.x - b.x) * 2 < 60 && Math.abs(a.y - b.y) * 2 < 24, false)
+})
+
+test('each kind marks its markup with its name, and only kinds in the table are recognised', () => {
+  for (const [name, kind] of Object.entries(elementKinds)) {
+    assert.equal(insertedKind(name), name)
+    const input = { ...kind.initial, url: `/uploads/${'a'.repeat(32)}.png` }
+    assert.equal(kind.invalid(input), '')
+    assert.match(kind.markup(input, `data-visual-inserted="${name}"`, 'left:1%'), new RegExp(`^<[a-z]+ [^>]*data-visual-inserted="${name}"`))
+  }
+  for (const marker of ['', 'video', 'constructor', 'toString', undefined, null]) assert.equal(insertedKind(marker), undefined)
+})
+
+test('text is escaped and images must be uploads', () => {
+  assert.match(elementKinds.text.markup({ text: '<b>&' }, '', ''), />&lt;b&gt;&amp;<\/p>$/)
+  for (const url of ['javascript:alert(1)', '/uploads/x.png', `/uploads/${'a'.repeat(32)}.svg`, `/uploads/${'a'.repeat(32)}.png"`])
+    assert.notEqual(elementKinds.image.invalid({ url }), '')
+})

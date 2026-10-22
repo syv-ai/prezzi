@@ -3,7 +3,7 @@ import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { load } from '@slidev/parser/fs'
 import { applyVisualChanges, revision, type SlideResolver, type VisualChange, VisualSyncError } from './visual-sync.ts'
-import { applyStructureChange, inspectStructureSource, type ElementPath, type RenderedHint, type StructureChange } from './visual-structure.ts'
+import { applyStructureChange, inspectDeletionSource, inspectStructureSource, type DeletionReceipt, type ElementPath, type RenderedHint, type StructureChange } from './visual-structure.ts'
 
 // The editor addresses slides by their number in the visible deck. Slidev's
 // loader builds that deck: it drops `hide`/`disabled` slides and follows `src:`
@@ -73,15 +73,34 @@ export function syncDeckVisualChanges(entry: string, expectedRevision: string, c
   })
 }
 
-export async function syncDeckStructureChange(entry: string, expectedRevision: string, change: StructureChange, roots: string[] = []): Promise<{ revision: string; identity?: string }> {
-  const operation = change.action === 'insert' && !change.identity ? { ...change, identity: randomUUID() } : change
+// Tokens refer only to source-derived snippets held by this dev server. The client
+// cannot supply markup to restore; an old or replayed token fails closed.
+const deleted = new Map<string, { entry: string; filepath: string; receipt: DeletionReceipt }>()
+
+export async function syncDeckStructureChange(entry: string, expectedRevision: string, change: StructureChange, roots: string[] = []): Promise<{ revision: string; identity?: string; deletionToken?: string }> {
+  const operation = (change.action === 'insert' || change.action === 'author') && !change.identity
+    ? { ...change, identity: randomUUID() } : change
+  let saved: { entry: string; filepath: string; receipt: DeletionReceipt } | undefined
   const nextRevision = await commitDeck(entry, roots, expectedRevision, (deck) => {
     const { filepath } = locate(deck, operation.slideNumber)
     if (operation.action === 'insert' && locate(deck, operation.source.slideNumber).filepath !== filepath)
       throw new VisualSyncError('Copying between slides in different files is not supported yet')
-    return { [filepath]: applyStructureChange(deck.files[filepath], operation, resolverFor(deck, filepath)) }
+    const record = operation.action === 'restore' ? deleted.get(operation.token) : undefined
+    if (operation.action === 'restore' && (!record || record.entry !== entry || record.filepath !== filepath))
+      throw new VisualSyncError('Deletion receipt is missing or belongs to another deck', 409)
+    if (operation.action === 'delete') {
+      const source = deck.files[filepath]
+      const resolve = resolverFor(deck, filepath)
+      const token = randomUUID()
+      saved = { entry, filepath, receipt: { ...inspectDeletionSource(source, operation, resolve), token } }
+    }
+    return { [filepath]: applyStructureChange(deck.files[filepath], operation, resolverFor(deck, filepath), record?.receipt) }
   })
-  return { revision: nextRevision, ...(operation.action === 'insert' ? { identity: operation.identity } : {}) }
+  if (saved) deleted.set(saved.receipt.token, saved)
+  if (operation.action === 'restore') deleted.delete(operation.token)
+  return { revision: nextRevision,
+    ...(operation.action === 'insert' || operation.action === 'author' ? { identity: operation.identity } : {}),
+    ...(saved ? { deletionToken: saved.receipt.token } : {}) }
 }
 
 export async function inspectDeckStructure(entry: string, slideNumber: number, path: ElementPath, hint?: RenderedHint, roots: string[] = []) {
