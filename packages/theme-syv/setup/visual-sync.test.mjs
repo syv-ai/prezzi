@@ -6,8 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseSync } from '@slidev/parser'
 import { applyVisualChanges, revision, syncVisualChanges } from './visual-sync.ts'
-import { revisionForVisualChanges } from './visual-sync-revision.ts'
-import { rebaseOverlayPosition, rebaseVisualPosition } from './visual-position.ts'
+import { rebaseVisualPosition } from './visual-position.ts'
 import { createVisualHistory } from './visual-history.ts'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text.ts'
 import { readFile as readEditorFile } from 'node:fs/promises'
@@ -27,8 +26,7 @@ test('new source elements use editable HTML and undo to the original source', ()
   const identity = '12345678-1234-4234-8234-123456789abc'
   const text = { action: 'author', slideNumber: 1, identity, element: 'text', text: '<b>Text</b> & more', x: 50, y: 50, width: 30, height: 12 }
   const inserted = applyStructureChange(deck, text)
-  assert.match(inserted, /<div class="slide-shell"><p>Body<\/p>\n<p class="body-prose" data-visual-id="12345678-1234-4234-8234-123456789abc"[^>]*>&lt;b&gt;Text&lt;\/b&gt; &amp; more<\/p><\/div>/)
-  assert.doesNotMatch(inserted, /slideElements:/)
+  assert.match(inserted, /<div class="slide-shell"><p>Body<\/p>\n<p class="body-prose" data-visual-inserted="text" data-visual-id="12345678-1234-4234-8234-123456789abc"[^>]*>&lt;b&gt;Text&lt;\/b&gt; &amp; more<\/p><\/div>/)
   assert.match(inserted, /height:12%;transform:translate\(-50%,-50%\);margin:0/)
   const receipt = inspectStructureSource(inserted, 1, [0, 1])
   assert.equal(receipt.tag, 'p')
@@ -95,7 +93,7 @@ test('uploaded images are source-backed HTML blocks that can be removed', () => 
   const identity = '12345678-1234-4234-8234-123456789abd'
   const image = { action: 'author', slideNumber: 1, identity, element: 'image', url: `/uploads/${'a'.repeat(32)}.png`, alt: 'A <photo> & "you"', x: 50, y: 50, width: 28, height: 28 }
   const inserted = applyStructureChange(deck, image)
-  assert.match(inserted, /<div class="slide-element-image" data-visual-inserted="" data-visual-id="12345678-1234-4234-8234-123456789abd"/)
+  assert.match(inserted, /<div class="slide-element-image" data-visual-inserted="image" data-visual-id="12345678-1234-4234-8234-123456789abd"/)
   assert.match(inserted, /<img src="\/uploads\/[a-f0-9]{32}\.png" alt="A &lt;photo&gt; &amp; &quot;you&quot;"/)
   const receipt = inspectStructureSource(inserted, 1, [0, 0])
   assert.equal(receipt.tag, 'div')
@@ -134,158 +132,15 @@ test('authored elements reject stale deck revisions and return their identity', 
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
-test('text overlays sync by ID in frontmatter without discarding existing overlay edits', () => {
-  const deck = `---\nlayout: cover\ntitle: Cover\nslideElements:\n  - id: old-edit\n    type: text\n    text: Existing user edit\n    x: 24\n    y: 31\n    width: 20\n    height: 8\n  - id: textbox-2\n    type: text\n    text: Before\n    x: 50\n    y: 60\n    width: 24\n    height: 10\n    scale: 1\n    rotation: 0\n---\n`;
-  const result = applyVisualChanges(deck, [{
-    slideNumber: 1, target: { kind: 'overlay', id: 'textbox-2' }, textBefore: 'Before', textAfter: 'After',
-    delta: { x: 12.8, y: -7.2 }, scale: { before: 1, after: 1.5 }, rotation: { before: 0, after: 30 },
-  }]);
-  const slide = parseSync(result, 'scratch/slides.md').slides[0];
-  assert.deepEqual(slide.frontmatter.slideElements[0], { id: 'old-edit', type: 'text', text: 'Existing user edit', x: 24, y: 31, width: 20, height: 8 });
-  assert.equal(slide.frontmatter.slideElements[1].text, 'After');
-  assert.equal(slide.frontmatter.slideElements[1].x, 50);
-  assert.equal(slide.frontmatter.slideElements[1].y, 60);
-  assert.deepEqual(slide.frontmatter.slideElements[1].offset, { x: 12.8, y: -7.2 });
-  assert.equal(slide.frontmatter.slideElements[1].scale, 1.5);
-  assert.equal(slide.frontmatter.slideElements[1].rotation, 30);
-  assert.throws(() => applyVisualChanges(deck, [{
-    slideNumber: 1, target: { kind: 'overlay', id: 'missing' }, textBefore: 'Before', textAfter: 'Lost', delta: { x: 0, y: 0 },
-  }]), { status: 409 });
-});
-
-test('image overlays share the visual editor target and persist independent anchored dimensions with undo and redo', async () => {
-  const source = `---\nlayout: cover\nslideElements:\n  - id: image-1\n    type: image\n    url: /photo.png\n    alt: Original alt\n    x: 50\n    y: 60\n    width: 30\n    height: 20\n    scale: 1.5\n    offset: { x: 12, y: -8 }\n    rotation: 0\n---\n`
-  const change = { slideNumber: 1, target: { kind: 'overlay', id: 'image-1' }, textBefore: '', textAfter: '', delta: { x: 20, y: -10 }, dimensions: { before: { x: 1.5, y: 1.5 }, after: { x: 1.8, y: 1.2 } }, rotation: { before: 0, after: 25 } }
-  const moved = applyVisualChanges(source, [change])
-  const image = parseSync(moved, 'slides.md').slides[0].frontmatter.slideElements[0]
-  assert.deepEqual(image.dimensions, { x: 1.8, y: 1.2 })
-  assert.equal(image.scale, undefined)
-  assert.deepEqual(image.offset, { x: 32, y: -18 })
-  assert.equal(image.rotation, 25)
-  assert.equal(image.url, '/photo.png')
-  assert.equal(image.alt, 'Original alt')
-  const history = createVisualHistory()
-  history.record([change])
-  const undone = applyVisualChanges(moved, history.undo[0].backward)
-  assert.equal(parseSync(undone, 'slides.md').slides[0].frontmatter.slideElements[0].scale, 1.5)
-  history.step('undo')
-  const redone = applyVisualChanges(undone, history.redo[0].forward)
-  assert.deepEqual(parseSync(redone, 'slides.md').slides[0].frontmatter.slideElements[0].dimensions, { x: 1.8, y: 1.2 })
-  assert.throws(() => applyVisualChanges(source, [{ ...change, target: { kind: 'overlay', id: 'stale' } }]), { status: 409 })
-  assert.throws(() => applyVisualChanges(source, [{ ...change, textAfter: 'corrupt URL' }]), /Image content cannot be edited as text/)
-  const overlays = await readFile(new URL('../../client/internals/SlideElements.vue', import.meta.url), 'utf8')
-  assert.match(overlays, /:data-visual-id="item\.id"/)
-  assert.match(overlays, /data-visual-element-type="item\.type"/)
-  assert.doesNotMatch(overlays, /data-scale-handle|beginMove|contenteditable/)
-  assert.match(editorSource, /target\.kind === 'overlay' && node\.dataset\.visualElementType !== 'image'/)
-})
-
-test('inserted text width resizes in slide pixels and preserves other frontmatter elements', () => {
-  const source = `---\nlayout: cover\nslideElements:\n  - id: text-1\n    type: text\n    text: Text\n    x: 50\n    y: 68\n    width: 30\n    height: 12\n  - id: image-1\n    type: image\n    url: /image.png\n    x: 20\n    y: 68\n    width: 28\n    height: 28\n---\n`
-  const change = { slideNumber: 1, target: { kind: 'overlay', id: 'text-1' }, textBefore: 'Text', textAfter: 'Text', delta: { x: 15, y: 0 }, width: { before: 384, after: 420 } }
-  const moved = applyVisualChanges(source, [change])
-  const items = parseSync(moved, 'slides.md').slides[0].frontmatter.slideElements
-  assert.equal(items[0].width, 420 / 12.8)
-  assert.deepEqual(items[0].offset, { x: 15, y: 0 })
-  assert.deepEqual(items[1], { id: 'image-1', type: 'image', url: '/image.png', x: 20, y: 68, width: 28, height: 28 })
-  const second = { ...change, delta: { x: 0, y: 0 }, width: { before: 420, after: 480 } }
-  assert.equal(parseSync(applyVisualChanges(moved, [second]), 'slides.md').slides[0].frontmatter.slideElements[0].width, 480 / 12.8)
-  const history = createVisualHistory()
-  history.record([change])
-  const undone = applyVisualChanges(moved, history.undo[0].backward)
-  assert.equal(parseSync(undone, 'slides.md').slides[0].frontmatter.slideElements[0].width, 30)
-  assert.throws(() => applyVisualChanges(source, [second]), { status: 409 })
-})
-
-test('text overlay moves add slide-pixel offsets without changing authored position and reverse cleanly', async () => {
-  const source = `---\nlayout: cover\ntitle: Cover\nslideElements:\n  - id: text-1\n    type: text\n    text: Before\n    x: 40\n    y: 60\n    offset:\n      x: 8\n      y: -3\n  - id: image-1\n    type: image\n    url: /image.png\n    x: 20\n    y: 30\n---\n`;
-  const change = { slideNumber: 1, target: { kind: 'overlay', id: 'text-1' }, textBefore: 'Before', textAfter: 'After', delta: { x: 100, y: -25 }, scale: { before: 1, after: 1.5 } };
-  const moved = applyVisualChanges(source, [change]);
-  const text = parseSync(moved, 'slides.md').slides[0].frontmatter.slideElements[0];
-  assert.equal(text.x, 40);
-  assert.equal(text.y, 60);
-  assert.deepEqual(text.offset, { x: 108, y: -28 });
-  assert.equal(parseSync(moved, 'slides.md').slides[0].frontmatter.slideElements[1].x, 20);
-  const history = createVisualHistory();
-  history.record([change]);
-  const undone = applyVisualChanges(moved, history.undo[0].backward);
-  const restored = parseSync(undone, 'slides.md').slides[0].frontmatter.slideElements[0];
-  assert.equal(restored.x, 40);
-  assert.equal(restored.y, 60);
-  assert.deepEqual(restored.offset, { x: 8, y: -3 });
-  history.step('undo');
-  const redone = applyVisualChanges(undone, history.redo[0].forward);
-  assert.deepEqual(parseSync(redone, 'slides.md').slides[0].frontmatter.slideElements[0].offset, { x: 108, y: -28 });
-  const overlays = await readFile(new URL('../../client/internals/SlideElements.vue', import.meta.url), 'utf8');
-  assert.match(overlays, /calc\(\$\{item\.x\}% \+ \$\{\(item\.offset\?\.x \?\? 0\) \/ 12\.8\}%\)/);
-});
-
-test('overlay sync refreshes client-mutated deck revision while text guards still reject concurrent edits', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'visual-overlay-revision-'))
-  const filepath = join(directory, 'slides.md')
-  const original = `---\nlayout: cover\ntitle: Cover\nslideElements:\n  - id: textbox-2\n    type: text\n    text: Before\n    x: 50\n    y: 60\n---\n`
-  const change = { slideNumber: 1, target: { kind: 'overlay', id: 'textbox-2' }, textBefore: 'Before', textAfter: 'After', delta: { x: 0, y: 0 } }
-  try {
-    await writeFile(filepath, original)
-    const staleRevision = revision(original)
-    // Model Slidev's client updating frontmatter after the editor's initial load.
-    const clientUpdated = original.replace('title: Cover', 'title: Cover\nbackground: runtime-change')
-    await writeFile(filepath, clientUpdated)
-    let refreshCount = 0
-    const refreshedRevision = await revisionForVisualChanges([change], staleRevision, async () => {
-      refreshCount++
-      return revision(await readFile(filepath, 'utf8'))
-    })
-    assert.equal(refreshCount, 1)
-    await syncVisualChanges(filepath, refreshedRevision, [change])
-    const saved = await readFile(filepath, 'utf8')
-    assert.match(saved, /background: runtime-change/)
-    assert.equal(parseSync(saved, filepath).slides[0].frontmatter.slideElements[0].text, 'After')
-
-    // A genuinely concurrent text edit is not accepted merely because revision refreshed.
-    const concurrent = saved.replace('text: After', 'text: Someone else')
-    await writeFile(filepath, concurrent)
-    const latestRevision = await revisionForVisualChanges([change], refreshedRevision, async () => revision(await readFile(filepath, 'utf8')))
-    await assert.rejects(syncVisualChanges(filepath, latestRevision, [{ ...change, textBefore: 'After', textAfter: 'Lost' }]), { status: 409 })
-  } finally { await rm(directory, { recursive: true, force: true }) }
-})
-
-test('overlay text and transform changes share native undo/redo history', () => {
-  const history = createVisualHistory();
-  const change = { slideNumber: 1, target: { kind: 'overlay', id: 'textbox-2' }, textBefore: 'Before', textAfter: 'After', delta: { x: 12.8, y: 0 }, scale: { before: 1, after: 1.5 } };
-  history.record([change]);
-  assert.deepEqual(history.undo[0].backward[0], { ...change, textBefore: 'After', textAfter: 'Before', delta: { x: -12.8, y: -0 }, scale: { before: 1.5, after: 1 } });
-  history.step('undo');
-  assert.equal(history.redo.length, 1);
-  assert.equal(history.redo[0].forward[0].target.id, 'textbox-2');
-});
-
-test('overlay text is routed into shared visual-editor selection before UI exclusion', async () => {
-  assert.match(editorSource, /const overlayId = node\.dataset\.visualId/);
-  assert.match(editorSource, /const overlayText = raw\.closest<HTMLElement>\('\[data-visual-id\]'\)/);
-  assert.match(editorSource, /target\.kind === 'overlay' \|\|/);
-  assert.match(editorSource, /target\.kind === 'overlay' \? `overlay:\$\{target\.id\}`/);
-  const overlays = await readEditorFile(new URL('../../client/internals/SlideElements.vue', import.meta.url), 'utf8');
-  assert.match(overlays, /class="slide-element-position" :style="positionStyle\(item\)"/);
-  assert.match(overlays, /class="slide-element slide-element-image" :data-visual-id="item\.id"/);
-  assert.match(overlays, /class="slide-element slide-element-text body-prose"/);
-  assert.match(overlays, /v-editable-text="item\.text"/);
-  assert.match(overlays, /document\.activeElement !== element/);
-  assert.match(overlays, /scale: `\$\{dimensions\.x\} \$\{dimensions\.y\}`/);
-  assert.match(overlays, /rotate: `\$\{item\.rotation \?\? 0\}deg`/);
-  assert.match(overlays, /data-visual-element-type="item\.type"/);
-  assert.match(overlays, /data-visual-source-offset-x="item\.offset\?\.x \?\? 0"/);
-  assert.doesNotMatch(overlays, /data-scale-handle|beginMove|\.selected\[/);
-});
-
 test('text selection requires a second click to enter editing and add-menu colors follow the preset chrome', async () => {
   const editor = await readEditorFile(new URL('./visual-editor.ts', import.meta.url), 'utf8')
   const controls = await readEditorFile(new URL('../custom-nav-controls.vue', import.meta.url), 'utf8')
-  const menu = await readEditorFile(new URL('../../client/internals/SlideElementMenu.vue', import.meta.url), 'utf8')
-  assert.match(editor, /if \(selected\.value === node\) \{[\s\S]*?startTextEditing\(draft, lastPointer\)/)
+  // The second click replaces the first click's shortcut lock instead of stacking another.
+  assert.match(editor, /if \(selected\.value === node\) \{[\s\S]*?unlockShortcuts\?\.\(\)\s*unlockShortcuts = lockShortcuts\(\)\s*startTextEditing\(draft, lastPointer\)/)
   assert.match(editor, /if \(!node\.isContentEditable\) \{ choose\(node\); return \}/)
   assert.match(editor, /Selection is the first click; text editing begins only on a subsequent click/)
-  assert.match(menu, /class="syv-element-menu/)
+  assert.match(controls, /class="syv-element-menu /)
+  assert.match(controls, /v-for="kind in kinds"/)
   assert.match(controls, /\.syv-element-menu \{[\s\S]*?background: var\(--chrome-surface\);[\s\S]*?color: var\(--chrome-fg\)/)
   assert.match(controls, /\.syv-element-menu-item:hover[\s\S]*?background: var\(--surface-strong\)/)
 })
@@ -564,7 +419,7 @@ test('visual editor inserts multiline text as caret-safe line breaks and restore
 })
 
 test('routine autosave does not pin the navigation bar', () => {
-  assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value\)/)
+  assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value \|\| menuOpen\.value\)/)
   assert.doesNotMatch(controlsSource, /editorUi\.save !== 'saved'/)
 })
 
@@ -624,7 +479,7 @@ test('visual editor lock toggle disables edits without discarding selected draft
 
 test('selected element deletion requires focus on the canvas or selected element', () => {
   assert.match(editorSource, /const onKeyDown = \(event: KeyboardEvent\) => \{[\s\S]*?\['Backspace', 'Delete'\][\s\S]*?if \(!\(target instanceof Node\) \|\| \(target !== document\.body && !selected\.value\.contains\(target\)\)\) return[\s\S]*?void deleteSelected\(\)/)
-  assert.match(editorSource, /if \(target instanceof Element && target\.closest\('input,textarea,\[contenteditable\],\.slide-element:not\(\[data-visual-id\]\)'\)\) return/)
+  assert.match(editorSource, /if \(target instanceof Element && target\.closest\('input,textarea,\[contenteditable\]'\)\) return/)
 })
 
 test('contenteditable typing locks Slidev shortcuts until pointer leaves the selection', () => {
@@ -722,21 +577,6 @@ test('HMR rebind does not double an in-flight drag', () => {
   assert.deepEqual(rebaseVisualPosition({ x: 48, y: 22 }, baseline, { x: 68, y: 22 }, saving), { x: 68, y: 22 })
   assert.deepEqual(rebaseVisualPosition(baseline, baseline, saving, saving), saving)
   assert.deepEqual(rebaseVisualPosition(saving, saving, { x: 0, y: 0 }), saving)
-})
-
-test('overlay rebind keeps pending movement exactly once across an in-flight save and HMR', () => {
-  const before = { x: 12, y: -8 }, saving = { x: 48, y: 22 }, saved = { x: 60, y: 14 }
-  const viewport = { x: 0.75, y: 0.75 }, empty = { x: 0, y: 0 }
-  // Unrelated HMR arrives before the write; the old offset still needs previewing.
-  assert.deepEqual(rebaseOverlayPosition(empty, before, before, saving, viewport), { x: 36, y: 16.5 })
-  // The source write arrives before its HTTP response; it already includes the drag.
-  assert.deepEqual(rebaseOverlayPosition(empty, before, saved, saving, viewport), empty)
-  assert.deepEqual(rebaseOverlayPosition(empty, before, saved, { x: 68, y: 22 }, viewport), { x: 15, y: 0 })
-  // Replacing the node a second time must not put the saved drag back.
-  assert.deepEqual(rebaseOverlayPosition(empty, before, saved, saving, viewport), empty)
-  // After acknowledgement, a delayed stale render must keep the saved position.
-  assert.deepEqual(rebaseOverlayPosition(empty, saved, before, empty, viewport), { x: 36, y: 16.5 })
-  assert.deepEqual(rebaseOverlayPosition(empty, saved, saved, empty, viewport), empty)
 })
 
 test('draft text survives HMR replacement before and after a save response', () => {
@@ -942,7 +782,7 @@ test('centered source rotation saves its position correction and reverses repeat
   const rotationBranch = editorSource.split("} else if (dragging.mode === 'rotate') {")[1]?.split("} else if (dragging.mode === 'resize-width') {")[0]
   assert.ok(rotationBranch, 'rotation keeps one shared gesture path')
   assert.match(rotationBranch, /draft\.node\.style\.translate = `\$\{dragging\.x\}px \$\{dragging\.y\}px`[\s\S]*?draft\.node\.getBoundingClientRect\(\)/)
-  assert.match(rotationBranch, /logicalCorrection = draft\.target\.kind === 'overlay'[\s\S]*?overlayOffset\(draft\.node, logicalCorrection\)/)
+  assert.match(rotationBranch, /logicalCorrection = \{ x: correction\.x \* \(page\?\.offsetWidth \?\? 1280\) \/ 1280/)
   assert.match(rotationBranch, /draft\.delta = \{ x: Math\.round\(\(dragging\.delta\.x \+ logicalCorrection\.x\)/)
 })
 
@@ -1153,6 +993,37 @@ test('a second text resize survives an in-flight save and cancellation restores 
   assert.match(editorSource, /active\.draft\.width = active\.startWidth!/)
 })
 
+test('a copied textbox keeps its kind, lands beside the original and resizes like it', () => {
+  const deck = `---\nlayout: default\n---\n<div class="slide-shell"></div>\n`
+  const authored = applyStructureChange(deck, { action: 'author', slideNumber: 1, identity: '12345678-1234-4234-8234-123456789ac4', element: 'text', text: 'Textbox', x: 50, y: 50, width: 30, height: 12 })
+  const receipt = inspectStructureSource(authored, 1, [0, 0])
+  const copied = applyStructureChange(authored, { action: 'insert', slideNumber: 1, source: receipt, parentPath: [0], index: 1, identity: '12345678-1234-4234-8234-123456789ac5' })
+  const copy = copied.match(/<p [^>]*data-visual-id="12345678-1234-4234-8234-123456789ac5"[^>]*>/)?.[0]
+  assert.ok(copy, 'the copy has its own identity')
+  assert.match(copy, /data-visual-inserted="text"/)
+  assert.match(copy, /left:53%;top:53%/)
+  const resize = { slideNumber: 1, target: { kind: 'html', path: [0, 1], tag: 'p' }, textBefore: 'Textbox', textAfter: 'Textbox', delta: { x: 0, y: 0 }, width: { before: 384, after: 420 } }
+  assert.match(applyVisualChanges(copied, [resize]), /data-visual-id="12345678-1234-4234-8234-123456789ac5"[^>]*width:420px/)
+})
+
+test('slide 1 without a layout renders as a cover, so it takes no new elements', () => {
+  const deck = `---\ntitle: Deck\n---\n<div class="slide-shell"></div>\n\n---\n\n<div class="slide-shell"></div>\n`
+  const text = { action: 'author', slideNumber: 1, element: 'text', text: 'New', x: 50, y: 68, width: 30, height: 12 }
+  assert.throws(() => applyStructureChange(deck, text), /default-layout/)
+  assert.match(applyStructureChange(deck, { ...text, slideNumber: 2 }), /data-visual-inserted="text"/)
+  assert.throws(() => applyStructureChange(deck, { ...text, slideNumber: 2, element: 'video' }), /Unknown element kind/)
+})
+
+test('structural writes go out against the revision of the editor\'s own last write', () => {
+  // Reloading the revision before an insert or delete would let older undo steps
+  // skip the conflict check after slides.md changed elsewhere.
+  assert.deepEqual(editorSource.match(/.*await loadRevision\(\).*/g).map(line => line.trim()), [
+    'if (!sourceRevision) await loadRevision()',
+    'if (!sourceRevision) await loadRevision()',
+  ])
+  assert.doesNotMatch(editorSource, /sourceRevision = checked\.revision/)
+})
+
 test('textbox authored percent widths resize to pixels and undo back to their responsive source', () => {
   const deck = `---\nlayout: default\n---\n<div class="slide-shell"></div>\n`
   const identity = '12345678-1234-4234-8234-123456789ac2'
@@ -1272,23 +1143,5 @@ test('source-backed text and image deletion round-trip through server receipts',
     assert.match(await readFile(entry, 'utf8'), /<div class="frame-content">\n    <img src="\/photo.png" \/>/)
     await syncDeckStructureChange(entry, gone.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken })
     assert.equal(await readFile(entry, 'utf8'), indented)
-  } finally { await rm(directory, { recursive: true, force: true }) }
-})
-
-test('inserted text and image delete and restore in place on cover slides', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'visual-delete-overlays-'))
-  const entry = join(directory, 'slides.md')
-  const original = '---\nlayout: cover\ntitle: Keep\nslideElements:\n  - id: one\n    type: text\n    text: First\n    x: 50\n  - id: photo\n    type: image\n    url: /photo.png\n    x: 20\n  - id: two\n    type: text\n    text: Last\n    x: 70\n---\n'
-  try {
-    await writeFile(entry, original)
-    for (const id of ['one', 'photo', 'two']) {
-      const before = parseSync(await readFile(entry, 'utf8'), entry).slides[0].frontmatter.slideElements
-      const gone = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), { action: 'delete', slideNumber: 1, id })
-      assert.deepEqual(parseSync(await readFile(entry, 'utf8'), entry).slides[0].frontmatter.slideElements.map(item => item.id), before.filter(item => item.id !== id).map(item => item.id))
-      const back = await syncDeckStructureChange(entry, gone.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken })
-      assert.deepEqual(parseSync(await readFile(entry, 'utf8'), entry).slides[0].frontmatter.slideElements, before)
-      await assert.rejects(syncDeckStructureChange(entry, back.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken }), { status: 409 })
-    }
-    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), { action: 'delete', slideNumber: 1, id: 'missing' }), { status: 409 })
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

@@ -1,18 +1,18 @@
 import { lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
 import { createApp, defineComponent, h, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import type { Position } from './visual-position'
-import { rebaseOverlayPosition, rebaseVisualPosition } from './visual-position'
+import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
-import type { StructureChange } from './visual-structure'
-import { revisionForVisualChanges } from './visual-sync-revision'
+import type { AuthorChange } from './visual-structure'
+import { elementKinds, freePlacement, insertedKind, type ElementKindName, type Placed } from './visual-elements'
 import type { VisualChange } from './visual-sync'
 import { classifyOwner, lockedMessage, renderOwnerFile } from './visual-source'
 import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, centeredResizeCompensation, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 
 declare const __DEV__: boolean
-type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number } | { kind: 'overlay'; id: string }
+type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
 interface Draft {
   node: HTMLElement
   slideNumber: number
@@ -40,7 +40,6 @@ interface Draft {
   rotation: number
   sourceKind?: string
   sourcePath?: number[]
-  sourceOffsetBefore?: Position
 }
 
 const rotationCursor = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M25 11a10 10 0 1 0 1 9' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M21 5l6 6-8 1' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, crosshair`
@@ -140,9 +139,6 @@ const VisualEditor = defineComponent({
       return r.width > 0 && r.height > 0 && getComputedStyle(page).display !== 'none'
     })
     const currentTranslate = (node: HTMLElement): Position => visualTranslate(node.style.translate)
-    const overlaySourceOffset = (node: HTMLElement): Position => ({
-      x: Number(node.dataset.visualSourceOffsetX ?? 0), y: Number(node.dataset.visualSourceOffsetY ?? 0),
-    })
     const elementPath = (node: HTMLElement, layout: HTMLElement): number[] | null => {
       const path: number[] = []
       for (let current: HTMLElement | null = node; current && current !== layout; current = current.parentElement) {
@@ -152,8 +148,6 @@ const VisualEditor = defineComponent({
       return layout.contains(node) ? path : null
     }
     const identify = (node: HTMLElement): Target | null => {
-      const overlayId = node.dataset.visualId
-      if (overlayId && node.closest('.slide-element')) return { kind: 'overlay', id: overlayId }
       const layout = node.closest<HTMLElement>('.slidev-layout')
       if (!layout) return null
       if (layout.classList.contains('cover-classic') || layout.classList.contains('cover')) {
@@ -211,7 +205,7 @@ const VisualEditor = defineComponent({
         node.insertBefore(textFragment(text), node.firstChild)
       } else node.replaceChildren(textFragment(text))
     }
-    const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.kind === 'overlay' ? `overlay:${target.id}` : target.path.join('.')}`
+    const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.path.join('.')}`
     const hasChange = (draft: Draft) => (draft.textEditable && draftTextIsDirty(draft.textState)) || draft.delta.x !== 0 || draft.delta.y !== 0 || draft.scale !== draft.scaleBefore || draft.dimensions.x !== draft.dimensionsBefore.x || draft.dimensions.y !== draft.dimensionsBefore.y || draft.width !== draft.widthBefore || draft.rotation !== draft.rotationBefore
     const renderedDimensions = (node: HTMLElement): Position => {
       const values = node.style.scale.trim().split(/\s+/).map(Number)
@@ -220,28 +214,13 @@ const VisualEditor = defineComponent({
     const renderedScale = (node: HTMLElement) => renderedDimensions(node).x
     // Computed widths are quantized to CSS subpixels (e.g. 602.67 -> 602.656).
     // Once saved, use the authored editor value for optimistic source checks.
-    const savedTextWidth = (node: HTMLElement, target: Target) => target.kind !== 'overlay'
-      && (target.kind === 'cover' || node.hasAttribute('data-visual-width'))
+    const savedTextWidth = (node: HTMLElement, target: Target) => (target.kind === 'cover' || node.hasAttribute('data-visual-width'))
       && /^\d+(?:\.\d+)?px$/.test(node.style.width)
       ? Number.parseFloat(node.style.width) : layoutBoxSize(node).x
-    // Overlay percentages are relative to Slidev's DOM canvas (often 980px),
-    // while the shared editor and the source writer use a 1280×720 slide.
-    const overlayPage = (node: HTMLElement) => node.matches('.slide-element[data-visual-id]')
-      ? node.closest<HTMLElement>('.slidev-page') : null
-    const cssTextWidth = (node: HTMLElement, width: number) => width * (overlayPage(node)?.offsetWidth ?? 1280) / 1280
-    const overlayOffset = (node: HTMLElement, offset: Position): Position => {
-      const page = overlayPage(node)
-      return page ? { x: offset.x * page.offsetWidth / 1280, y: offset.y * page.offsetHeight / 720 } : offset
-    }
-    const hasAuthoredTextboxWidth = (node: HTMLElement) => node.tagName === 'P'
-      && /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(node.dataset.visualId ?? '')
-      && node.hasAttribute('data-visual-gap-before') && node.hasAttribute('data-visual-gap-after')
-      && node.classList.contains('body-prose') && node.style.position === 'absolute'
-      && [node.style.left, node.style.top, node.style.height].every(value => /^\d+(?:\.\d+)?%$/.test(value))
-      && /^\d+(?:\.\d+)?%$/.test(node.style.width)
-      && /^translate\(-50%,\s*-50%\)$/.test(node.style.transform)
+    // A textbox from the + menu has a percentage width the editor may replace.
+    const insertedTextBox = (node: HTMLElement) => elementKinds[insertedKind(node.dataset.visualInserted) ?? 'image'].textBox
     const canResizeText = (draft: Draft) => !draft.textBox || draft.target.kind === 'cover'
-      || !draft.widthOriginal || draft.node.hasAttribute('data-visual-width') || hasAuthoredTextboxWidth(draft.node)
+      || !draft.widthOriginal || draft.node.hasAttribute('data-visual-width') || insertedTextBox(draft.node)
     // offsetWidth/Height round CSS's fractional box sizes to integers. A resize
     // anchored against those rounded values drifts on percentage-sized elements.
     const layoutBoxSize = (node: HTMLElement): Position => {
@@ -252,31 +231,29 @@ const VisualEditor = defineComponent({
           ? parsed + (style.boxSizing === 'border-box' ? 0 : sides.reduce((sum, side) => sum + (Number.parseFloat(side) || 0), 0))
           : fallback
       }
-      const page = overlayPage(node)
       return {
-        x: dimension(style.width, node.offsetWidth, [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]) * (page?.offsetWidth ? 1280 / page.offsetWidth : 1),
-        y: dimension(style.height, node.offsetHeight, [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]) * (page?.offsetHeight ? 720 / page.offsetHeight : 1),
+        x: dimension(style.width, node.offsetWidth, [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]),
+        y: dimension(style.height, node.offsetHeight, [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]),
       }
     }
     const resizePoint = (point: Position, canvas: DOMRect, node: HTMLElement): Position => {
       const slidePosition = slidePoint(point, canvas)
-      if (overlayPage(node)) return slidePosition
       const page = node.closest<HTMLElement>('.slidev-page')
       return page ? { x: slidePosition.x * page.offsetWidth / 1280, y: slidePosition.y * page.offsetHeight / 720 } : slidePosition
     }
     const renderedBoxSize = (node: HTMLElement, canvas: DOMRect): Position => {
       const box = layoutBoxSize(node)
       const page = node.closest<HTMLElement>('.slidev-page')
-      // Overlay boxes use slide units; HTML boxes use the page's CSS pixels.
-      const baseWidth = overlayPage(node) ? 1280 : page?.offsetWidth || 1280
-      const baseHeight = overlayPage(node) ? 720 : page?.offsetHeight || 720
+      // Boxes are measured in the page's CSS pixels.
+      const baseWidth = page?.offsetWidth || 1280
+      const baseHeight = page?.offsetHeight || 720
       const dimensions = renderedDimensions(node)
       return { x: box.x * dimensions.x * canvas.width / baseWidth, y: box.y * dimensions.y * canvas.height / baseHeight }
     }
     const renderedRotation = (node: HTMLElement) => { const value = node.dataset.visualRotate || node.style.rotate || '0'; return Number.parseFloat(value) || 0 }
     const applyModifierToSelection = (draft?: Draft) => {
       if (!selected.value) return
-      const canTransform = draft?.target.kind === 'cover' || draft?.target.kind === 'overlay' || draft?.sourceKind === 'html'
+      const canTransform = draft?.target.kind === 'cover' || draft?.sourceKind === 'html'
       selected.value.dataset.visualRotateMode = String(modifiers.value.rotate && !!canTransform)
       selected.value.dataset.visualScaleMode = String(modifiers.value.alt && !modifiers.value.rotate && !!canTransform)
     }
@@ -360,7 +337,6 @@ const VisualEditor = defineComponent({
         const classes = { title: '.cover-classic-title,.syv-cover-title', chip: '.cover-classic-chip', subtitle: '.cover-classic-sub,.syv-cover-subtitle' }
         return page.querySelector<HTMLElement>(classes[target.field])
       }
-      if (target.kind === 'overlay') return [...page.querySelectorAll<HTMLElement>('[data-visual-id]')].find(node => node.dataset.visualId === target.id) ?? null
       let node: Element | null = page.querySelector('.slidev-layout.default')
       for (const index of target.path) node = node?.children[index] ?? null
       return node?.tagName.toLowerCase() === target.tag ? node as HTMLElement : null
@@ -381,14 +357,9 @@ const VisualEditor = defineComponent({
           const pendingDimensions = { ...draft.dimensions }
           const baseline = { x: currentSourceTranslate(draft), y: currentSourceTranslate(draft, 'y') }
           const saving = inFlightMoves.get(draft)
-          const position = draft.target.kind === 'overlay'
-            ? rebaseOverlayPosition(rendered, draft.sourceOffsetBefore ?? { x: 0, y: 0 }, overlaySourceOffset(node), draft.delta, {
-                x: (overlayPage(node)?.offsetWidth ?? 1280) / 1280,
-                y: (overlayPage(node)?.offsetHeight ?? 720) / 720,
-              })
-            : rebaseVisualPosition(rendered, baseline, draft.delta, saving)
+          const position = rebaseVisualPosition(rendered, baseline, draft.delta, saving)
           draft.node = node
-          if (draft.width !== draft.widthBefore) node.style.width = `${cssTextWidth(node, draft.width)}px`
+          if (draft.width !== draft.widthBefore) node.style.width = `${draft.width}px`
           if (wasSelected) clearHover()
           draft.styleBefore = node.getAttribute('style')
           draft.scaleBefore = renderedScaleBefore
@@ -431,8 +402,6 @@ const VisualEditor = defineComponent({
     }
     const resolveEditableTarget = (raw: Element): HTMLElement | null => {
       const page = slide()
-      const overlayText = raw.closest<HTMLElement>('[data-visual-id]')
-      if (overlayText && overlayText.closest('.slide-element')) return overlayText
       const insertedImage = raw.closest<HTMLElement>('.slidev-layout.default [data-visual-inserted]')
       if (insertedImage && page?.contains(insertedImage)) return insertedImage
       if (raw.closest('[data-visual-editor]')) return null
@@ -504,6 +473,8 @@ const VisualEditor = defineComponent({
       if (selected.value === node) {
         const draft = drafts.get(draftKey(slideNumber(), target))
         if (draft?.textEditable && !draft.node.isContentEditable && !refused(draft)) {
+          // The first click already holds a lock; replace it, or the old one leaks.
+          unlockShortcuts?.()
           unlockShortcuts = lockShortcuts()
           startTextEditing(draft, lastPointer)
         }
@@ -519,10 +490,10 @@ const VisualEditor = defineComponent({
       const key = draftKey(no, target)
       let draft = drafts.get(key)
       if (!draft) {
-        const textCandidate = (target.kind === 'overlay' && node.dataset.visualElementType !== 'image') || (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
+        const textCandidate = (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
         // Frontmatter-backed cover fields are always saved; HTML text waits for its source check below.
-        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: (target.kind === 'overlay' && node.dataset.visualElementType !== 'image') || (target.kind === 'cover' && textCandidate), textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node), ...(target.kind === 'overlay' && { sourceKind: 'overlay', sourceOffsetBefore: overlaySourceOffset(node) }) }
-        draft.textBox = target.kind === 'cover' || (target.kind === 'overlay' && node.dataset.visualElementType !== 'image') || (textCandidate && !!readText(node, target).trim())
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: target.kind === 'cover' && textCandidate, textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
+        draft.textBox = target.kind === 'cover' || (textCandidate && !!readText(node, target).trim())
         drafts.set(key, draft)
         const owner = target.kind === 'html' ? classifyOwner(renderOwnerFile(node)) : undefined
         if (owner?.kind === 'component') draft.sourceKind = 'component'
@@ -683,8 +654,7 @@ const VisualEditor = defineComponent({
         if (!canvas) return
         const mode = draft.textBox ? 'resize-width' : 'resize'
         const handleName = handle.dataset.visualHandle ?? 'se'
-        // Overlay boxes use slide units; HTML boxes use CSS pixels. Keep both
-        // the fixed anchor and pointer coordinates in the box's own space.
+        // Keep both the fixed anchor and pointer coordinates in the box's CSS pixels.
         const centerPoint = resizePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas, node)
         const box = layoutBoxSize(node)
         const width = box.x * draft.dimensions.x
@@ -801,8 +771,7 @@ const VisualEditor = defineComponent({
       if (!canvas?.width || !canvas.height) return
       const draft = dragging.draft
       if (dragging.mode === 'move') {
-        const offset = overlayOffset(draft.node, { x: dx * 1280 / canvas.width, y: dy * 720 / canvas.height })
-        const x = offset.x, y = offset.y
+        const x = dx * 1280 / canvas.width, y = dy * 720 / canvas.height
         draft.node.style.translate = `${Math.round((dragging.x + x) * 100) / 100}px ${Math.round((dragging.y + y) * 100) / 100}px`
         draft.delta = { x: Math.round((dragging.delta.x + dx * 1280 / canvas.width) * 100) / 100, y: Math.round((dragging.delta.y + dy * 720 / canvas.height) * 100) / 100 }
       } else if (dragging.mode === 'rotate') {
@@ -817,12 +786,9 @@ const VisualEditor = defineComponent({
         const rect = draft.node.getBoundingClientRect()
         const renderedCenter = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
         const correction = { x: dragging.center.x - renderedCenter.x, y: dragging.center.y - renderedCenter.y }
-        const logicalCorrection = draft.target.kind === 'overlay'
-          ? correction
-          : { x: correction.x * (draft.node.closest<HTMLElement>('.slidev-page')?.offsetWidth ?? 1280) / 1280,
-              y: correction.y * (draft.node.closest<HTMLElement>('.slidev-page')?.offsetHeight ?? 720) / 720 }
-        const cssCorrection = overlayOffset(draft.node, logicalCorrection)
-        draft.node.style.translate = `${Math.round((dragging.x + cssCorrection.x) * 100) / 100}px ${Math.round((dragging.y + cssCorrection.y) * 100) / 100}px`
+        const page = draft.node.closest<HTMLElement>('.slidev-page')
+        const logicalCorrection = { x: correction.x * (page?.offsetWidth ?? 1280) / 1280, y: correction.y * (page?.offsetHeight ?? 720) / 720 }
+        draft.node.style.translate = `${Math.round((dragging.x + logicalCorrection.x) * 100) / 100}px ${Math.round((dragging.y + logicalCorrection.y) * 100) / 100}px`
         draft.delta = { x: Math.round((dragging.delta.x + logicalCorrection.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalCorrection.y) * 100) / 100 }
       } else if (dragging.mode === 'resize-width') {
         const point = resizePoint({ x: event.clientX, y: event.clientY }, canvas, draft.node)
@@ -832,18 +798,14 @@ const VisualEditor = defineComponent({
         // Reflow can also move a box through its parent's alignment. Measure
         // the actual opposite handle after layout, not just the width delta.
         draft.node.style.translate = `${dragging.x}px ${dragging.y}px`
-        draft.node.style.width = `${cssTextWidth(draft.node, width)}px`
+        draft.node.style.width = `${width}px`
         const rect = draft.node.getBoundingClientRect()
         const box = layoutBoxSize(draft.node)
         const center = resizePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas, draft.node)
         const opposite = ({ nw: 'se', ne: 'sw', e: 'w', se: 'nw', sw: 'ne', w: 'e' } as Record<string, string>)[dragging.handle]
         const fixed = rotatedHandlePoint(center, box.x * dragging.dimensions.x, box.y * dragging.dimensions.y, dragging.angle, opposite)
-        // The overlay's percentage-width parent re-centers after source sync;
-        // compensate for that future half-width shift as well as the live box.
-        const sourceReflow = draft.target.kind === 'overlay' ? (width - dragging.width / dragging.dimensions.x) / 2 : 0
-        const logicalOffset = { x: Math.round((dragging.center.x - fixed.x + sourceReflow) * 100) / 100, y: Math.round((dragging.center.y - fixed.y) * 100) / 100 }
-        const offset = overlayOffset(draft.node, logicalOffset)
-        draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
+        const logicalOffset = { x: Math.round((dragging.center.x - fixed.x) * 100) / 100, y: Math.round((dragging.center.y - fixed.y) * 100) / 100 }
+        draft.node.style.translate = `${Math.round((dragging.x + logicalOffset.x) * 100) / 100}px ${Math.round((dragging.y + logicalOffset.y) * 100) / 100}px`
         draft.delta = { x: Math.round((dragging.delta.x + logicalOffset.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalOffset.y) * 100) / 100 }
       } else {
         const point = resizePoint({ x: event.clientX, y: event.clientY }, canvas, draft.node)
@@ -864,8 +826,7 @@ const VisualEditor = defineComponent({
           logicalOffset.x += centerShift.x
           logicalOffset.y += centerShift.y
         }
-        const offset = overlayOffset(draft.node, logicalOffset)
-        draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
+        draft.node.style.translate = `${Math.round((dragging.x + logicalOffset.x) * 100) / 100}px ${Math.round((dragging.y + logicalOffset.y) * 100) / 100}px`
         draft.delta = { x: Math.round((dragging.delta.x + logicalOffset.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalOffset.y) * 100) / 100 }
       }
       updateDirty()
@@ -952,10 +913,6 @@ const VisualEditor = defineComponent({
       if (!failed.value) status.value = 'Gemmer…'
       syncPromise = (async () => {
         try {
-          sourceRevision = await revisionForVisualChanges(changes, sourceRevision, async () => {
-            await loadRevision()
-            return sourceRevision
-          })
           if (!sourceRevision) await loadRevision()
           const response = await fetch('/__pi_visual_edit/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, changes }) })
           const result = await response.json()
@@ -978,10 +935,6 @@ const VisualEditor = defineComponent({
             draft.dimensionsBefore = dimensions
             draft.widthBefore = width
             draft.rotationBefore = rotation
-            if (draft.target.kind === 'overlay') draft.sourceOffsetBefore = {
-              x: (draft.sourceOffsetBefore?.x ?? 0) + delta.x,
-              y: (draft.sourceOffsetBefore?.y ?? 0) + delta.y,
-            }
             draft.delta = { x: draft.delta.x - delta.x, y: draft.delta.y - delta.y }
           }
           rebindDrafts()
@@ -1045,7 +998,6 @@ const VisualEditor = defineComponent({
       if (entry.deletion) {
         syncing.value = true
         try {
-          await loadRevision()
           const op = entry.deletion
           if (op.deleted) {
             await postStructure({ action: 'restore', slideNumber: op.slideNumber, token: op.token })
@@ -1103,10 +1055,6 @@ const VisualEditor = defineComponent({
       })
       syncing.value = true
       try {
-        sourceRevision = await revisionForVisualChanges(changes, sourceRevision, async () => {
-          await loadRevision()
-          return sourceRevision
-        })
         const response = await fetch('/__pi_visual_edit/sync', {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ revision: sourceRevision, changes }),
@@ -1144,7 +1092,7 @@ const VisualEditor = defineComponent({
             const removesMarker = change.target.kind === 'html' && marker !== null
               && Math.abs(Number(marker) - change.width.after) < 0.01
             node.style.width = restoresNaturalWidth ? '' : removesMarker
-              ? (node.getAttribute('data-visual-width-source') ?? '') : `${cssTextWidth(node, change.width.after)}px`
+              ? (node.getAttribute('data-visual-width-source') ?? '') : `${change.width.after}px`
             if (change.target.kind === 'html') {
               if (removesMarker || restoresNaturalWidth) node.removeAttribute('data-visual-width')
               else if (!node.hasAttribute('data-visual-width')) node.dataset.visualWidth = String(before.draft?.widthInitial ?? change.width.before)
@@ -1220,17 +1168,13 @@ const VisualEditor = defineComponent({
       structuring = true
       try {
         if (!(await flushDrafts()) || locked.value || slideNo !== slideNumber()) return
-        await loadRevision()
-        let deletion: { id: string } | { path: number[]; tag: string; hash: string }
-        if (target.kind === 'overlay') deletion = { id: target.id }
-        else {
-          const path = selectedHtmlPath()
-          if (!path || !node) return
-          const checked = await receiptFor(slideNo, path, node)
-          if (checked.receipt.kind !== 'html') { status.value = 'Dette element er ikke skrevet som HTML på sliden.'; return }
-          sourceRevision = checked.revision
-          deletion = { path: checked.receipt.path, tag: checked.receipt.tag, hash: checked.receipt.hash }
-        }
+        const path = selectedHtmlPath()
+        if (!path || !node) return
+        // The receipt names the element on disk; the delete still goes out against
+        // the editor's own revision, so a slides.md changed elsewhere is refused.
+        const checked = await receiptFor(slideNo, path, node)
+        if (checked.receipt.kind !== 'html') { status.value = 'Dette element er ikke skrevet som HTML på sliden.'; return }
+        const deletion = { path: checked.receipt.path, tag: checked.receipt.tag, hash: checked.receipt.hash }
         syncing.value = true
         const result = await postStructure({ action: 'delete', slideNumber: slideNo, ...deletion })
         if (!result.deletionToken) throw new Error('Deletion receipt is unavailable')
@@ -1248,36 +1192,66 @@ const VisualEditor = defineComponent({
         await new Promise(resolve => setTimeout(resolve, 100))
       }
     }
-    type InsertElementDetail = Omit<Extract<StructureChange, { action: 'author' }>, 'action' | 'identity'> & {
-      resolve: () => void
-      reject: (error: Error) => void
+    // Where a new element goes on the shown slide, in percent of the slide: clear of
+    // the elements already added, and inside the slide's frame when it has one.
+    const placementFor = (kind: ElementKindName) => {
+      const page = slide()
+      const layout = page?.querySelector<HTMLElement>('.slidev-layout.default')
+      if (!page || !layout) throw new Error('Elementer kan kun tilføjes på slides skrevet som HTML.')
+      const bounds = page.getBoundingClientRect()
+      const percent = (rect: DOMRect): Placed => ({
+        x: (rect.left + rect.width / 2 - bounds.left) / bounds.width * 100, y: (rect.top + rect.height / 2 - bounds.top) / bounds.height * 100,
+        width: rect.width / bounds.width * 100, height: rect.height / bounds.height * 100,
+      })
+      const shells = [...layout.children].filter((node): node is HTMLElement => node instanceof HTMLElement
+        && (node.classList.contains('slide-shell') || node.classList.contains('frame-shell')))
+      const shell = shells.length === 1 ? shells[0] : undefined
+      const shellName = shell?.classList.contains('frame-shell') ? 'frame-shell' as const : shell ? 'slide-shell' as const : null
+      const { width, height } = elementKinds[kind].size
+      const point = freePlacement([...layout.querySelectorAll<HTMLElement>('[data-visual-inserted]')].map(node => percent(node.getBoundingClientRect())), width, height)
+      const frame = shellName === 'frame-shell' ? percent(shell!.getBoundingClientRect()) : undefined
+      return { ...point, width, height, shell: shellName,
+        ...(frame ? { frame: { left: frame.x - frame.width / 2, top: frame.y - frame.height / 2, width: frame.width, height: frame.height } } : {}) }
     }
-    const onInsertElement = (event: Event) => {
-      const request = event as CustomEvent<InsertElementDetail>
-      if (!request.detail) return
-      event.preventDefault()
-      const { resolve, reject, ...placement } = request.detail
-      void (async () => {
-        if (locked.value || structuring || failed.value || composing || dragging || syncing.value && !syncPromise)
-          throw new Error('The visual editor is busy or locked')
-        if (placement.slideNumber !== slideNumber() || !slide()?.querySelector('.slidev-layout.default'))
-          throw new Error('Elements can only be added to editable HTML slides')
-        structuring = true
-        try {
-          if (!(await flushDrafts()) || locked.value || placement.slideNumber !== slideNumber())
-            throw new Error('The visual editor is busy or locked')
-          await loadRevision()
-          syncing.value = true
-          const identity = crypto.randomUUID()
-          const author = { action: 'author' as const, ...placement, identity }
-          await postStructure(author)
-          history.recordStructure({ action: 'author', slideNumber: placement.slideNumber, identity, author })
-          historyVersion.value++
-          clearSelection()
-          await waitForIdentity(identity, placement.slideNumber)
-          status.value = 'Elementet er indsat. Fortryd for at fjerne det.'
-        } finally { syncing.value = false; structuring = false }
-      })().then(resolve, reject)
+    const upload = async (file: File) => {
+      const form = new FormData()
+      form.append('image', file)
+      const response = await fetch('/__syv_upload', { method: 'POST', body: form })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || typeof result.url !== 'string')
+        throw new Error(response.status === 413 ? 'Billedet er for stort (højst 10 MB).' : response.status === 415 ? 'Billedet skal være PNG eller JPEG.' : 'Billedet kunne ikke uploades.')
+      return result.url as string
+    }
+    /** Adds a `kind` element to the shown slide; a kind that takes a file gets `file` uploaded first. */
+    const insertElement = async (kind: ElementKindName, file?: File) => {
+      if (locked.value || structuring || failed.value || composing || dragging || (syncing.value && !syncPromise))
+        throw new Error('Editoren er optaget; prøv igen om et øjeblik.')
+      const slideNo = slideNumber()
+      structuring = true
+      let url: string | undefined
+      try {
+        if (!(await flushDrafts()) || locked.value || slideNo !== slideNumber())
+          throw new Error('Editoren er optaget; prøv igen om et øjeblik.')
+        // Placed before anything is uploaded, so a slide that can't take it leaves no file behind.
+        const placement = placementFor(kind)
+        if ('accept' in elementKinds[kind] && !file) throw new Error('Vælg en fil.')
+        syncing.value = true
+        if (file) url = await upload(file)
+        const identity = crypto.randomUUID()
+        const author: AuthorChange = { action: 'author', slideNumber: slideNo, element: kind, ...placement, identity,
+          ...elementKinds[kind].initial, ...(file ? { url, alt: file.name } : {}) }
+        await postStructure(author)
+        url = undefined
+        history.recordStructure({ action: 'author', slideNumber: slideNo, identity, author })
+        historyVersion.value++
+        clearSelection()
+        await waitForIdentity(identity, slideNo)
+        status.value = 'Elementet er indsat. Fortryd for at fjerne det.'
+      } finally {
+        // An upload whose element never reached the slide is removed again.
+        if (url) void fetch(`/__syv_upload${url.slice('/uploads'.length)}`, { method: 'DELETE' }).catch(() => {})
+        syncing.value = false; structuring = false
+      }
     }
     const flushDrafts = async () => {
       if (dragging || composing || failed.value || (syncing.value && !syncPromise)) return false
@@ -1407,7 +1381,7 @@ const VisualEditor = defineComponent({
       if (['Backspace', 'Delete'].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !composing && selected.value && !selected.value.isContentEditable) {
         const target = event.target
         if (!(target instanceof Node) || (target !== document.body && !selected.value.contains(target))) return
-        if (target instanceof Element && target.closest('input,textarea,[contenteditable],.slide-element:not([data-visual-id])')) return
+        if (target instanceof Element && target.closest('input,textarea,[contenteditable]')) return
         if (identify(selected.value)?.kind === 'cover') return
         event.preventDefault(); event.stopPropagation()
         void deleteSelected()
@@ -1418,11 +1392,6 @@ const VisualEditor = defineComponent({
       const selection = window.getSelection()
       const textRange = !!selection && !selection.isCollapsed && !!selection.toString()
       if (key === 'c' && textRange) { clipboardReceipt = undefined; clipboardToken = undefined; clipboardVersion.value++; return }
-      if ((key === 'd' || key === 'c' && !textRange) && selected.value && identify(selected.value)?.kind === 'overlay') {
-        event.preventDefault(); event.stopPropagation()
-        status.value = 'Tekstfelter kan ikke kopieres eller duplikeres som komponenter.'
-        return
-      }
       if (key === 'c' && selected.value && identify(selected.value) && !textRange) {
         event.stopPropagation()
         if (copyComponent()) {
@@ -1531,7 +1500,6 @@ const VisualEditor = defineComponent({
     document.addEventListener('compositionend', onCompositionEnd, true)
     document.addEventListener('focusout', onBlur, true)
     document.addEventListener('keydown', onKeyDown, true)
-    document.addEventListener('syv-visual-insert-element', onInsertElement)
     document.addEventListener('selectionchange', onSelectionChange)
     window.addEventListener('resize', updateHandleGeometry)
     window.addEventListener('scroll', updateHandleGeometry, true)
@@ -1565,7 +1533,6 @@ const VisualEditor = defineComponent({
       document.removeEventListener('compositionend', onCompositionEnd, true)
       document.removeEventListener('focusout', onBlur, true)
       document.removeEventListener('keydown', onKeyDown, true)
-      document.removeEventListener('syv-visual-insert-element', onInsertElement)
       document.removeEventListener('selectionchange', onSelectionChange)
       window.removeEventListener('resize', updateHandleGeometry)
       window.removeEventListener('scroll', updateHandleGeometry, true)
@@ -1577,12 +1544,14 @@ const VisualEditor = defineComponent({
     editorUi.undo = () => void runHistory('undo')
     editorUi.redo = () => void runHistory('redo')
     editorUi.discard = discard
+    editorUi.insert = insertElement
     watchEffect(() => {
       // Unsaved typing is undoable after its serialized save completes. A new edit
       // invalidates redo, so never offer redo while a draft is waiting to save.
       void historyVersion.value
       editorUi.canUndo = !locked.value && !failed.value && (dirty.value > 0 || history.undo.length > 0)
       editorUi.canRedo = !locked.value && !syncing.value && !failed.value && !dirty.value && history.redo.length > 0
+      editorUi.canInsert = !locked.value && !failed.value
       editorUi.save = failed.value ? 'failed' : syncing.value ? 'saving' : dirty.value ? 'unsaved' : 'saved'
       editorUi.failure = failed.value ? status.value : ''
       editorUi.notice = !failed.value && selected.value ? notice.value : ''
@@ -1593,7 +1562,7 @@ const VisualEditor = defineComponent({
       void clipboardVersion.value
       void geometryVersion.value
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
-      const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.target.kind === 'overlay' || selectionDraft?.sourceKind === 'html'
+      const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
       const rotateMode = canTransform && modifiers.value.rotate
       return [

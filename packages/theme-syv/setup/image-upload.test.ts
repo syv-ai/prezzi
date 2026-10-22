@@ -5,7 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { deflateSync } from 'node:zlib'
-import { createImageUploadPlugin, getImageType, isTrustedSameOriginRequest, readImagePart } from './imageUpload.ts'
+import jpegJs from 'jpeg-js'
+import { createImageUploadPlugin, getImageType, isTrustedSameOriginRequest, readImagePart } from './image-upload.ts'
 
 const boundary = 'upload-boundary'
 
@@ -107,7 +108,7 @@ function multipart(name: string, data: Buffer) {
 
 describe('uploaded image serving', () => {
   it('serves newly written JPEG uploads immediately with the right MIME type', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'slidev-upload-'))
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'syv-upload-'))
     try {
       await fs.mkdir(path.join(root, 'public', 'uploads'), { recursive: true })
       const filename = `${'a'.repeat(32)}.jpg`
@@ -128,7 +129,7 @@ describe('uploaded image serving', () => {
   })
 
   it('does not serve non-generated or traversal paths', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'slidev-upload-'))
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'syv-upload-'))
     try {
       await fs.mkdir(path.join(root, 'public', 'uploads'), { recursive: true })
       const middleware = uploadMiddleware(root)
@@ -152,7 +153,7 @@ function uploadMiddleware(userRoot: string, base = '/') {
   const plugin = createImageUploadPlugin({ userRoot } as any)
   plugin.configureServer?.(server as any)
   const serve = handlers.find(entry => !entry.path)?.handler
-  const upload = handlers.find(entry => entry.path === `${base.replace(/\/$/, '')}/__slidev/upload-image`)?.handler
+  const upload = handlers.find(entry => entry.path === `${base.replace(/\/$/, '')}/__syv_upload`)?.handler
   if (!serve || !upload)
     throw new Error('Upload middleware was not registered')
   return { serve, upload }
@@ -224,7 +225,7 @@ describe('image upload validation', () => {
   })
 
   it('stores valid JPEG and Adam7 uploads and rejects invalid images', async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'slidev-upload-'))
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'syv-upload-'))
     const middleware = uploadMiddleware(root)
     const headers = {
       origin: 'http://slides.example:3030',
@@ -233,24 +234,24 @@ describe('image upload validation', () => {
       'content-type': `multipart/form-data; boundary=${boundary}`,
     }
     try {
-      const jpegResponse = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', minimalJpeg()) })
+      const jpegResponse = await invoke(middleware.upload, '/', 'POST', { headers, body: multipart('image', minimalJpeg()) })
       assert.equal(jpegResponse.statusCode, 200)
       const { url: jpegUrl } = JSON.parse(jpegResponse.body!.toString()) as { url: string }
       assert.deepEqual(await fs.readFile(path.join(root, 'public', jpegUrl.slice(1))), minimalJpeg())
       for (const invalid of [Buffer.from([0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, 0, 1, 0, 1, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 0xFF, 0xDA, 0, 2, 0xFF, 0xD9]), oversizedJpeg()]) {
-        const invalidResponse = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', invalid) })
+        const invalidResponse = await invoke(middleware.upload, '/', 'POST', { headers, body: multipart('image', invalid) })
         assert.equal(invalidResponse.statusCode, 415)
       }
       const image = indexedPng()
-      const response = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', image) })
+      const response = await invoke(middleware.upload, '/', 'POST', { headers, body: multipart('image', image) })
       assert.equal(response.statusCode, 200)
       const { url } = JSON.parse(response.body!.toString()) as { url: string }
       assert.match(url, /^\/uploads\/[a-f0-9]{32}\.png$/)
       assert.deepEqual(await fs.readFile(path.join(root, 'public', url.slice(1))), image)
-      const adam7Response = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', adam7Png()) })
+      const adam7Response = await invoke(middleware.upload, '/', 'POST', { headers, body: multipart('image', adam7Png()) })
       assert.equal(adam7Response.statusCode, 200)
 
-      const rejected = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', Buffer.from('not an image')) })
+      const rejected = await invoke(middleware.upload, '/', 'POST', { headers, body: multipart('image', Buffer.from('not an image')) })
       assert.equal(rejected.statusCode, 415)
       for (const invalid of [
         corruptChunkCrc(minimalPng(), 'IHDR'),
@@ -259,7 +260,7 @@ describe('image upload validation', () => {
         indexedPng(true, true),
         oversizedPng(),
       ]) {
-        const invalidResponse = await invoke(middleware.upload, '/__slidev/upload-image', 'POST', { headers, body: multipart('image', invalid) })
+        const invalidResponse = await invoke(middleware.upload, '/', 'POST', { headers, body: multipart('image', invalid) })
         assert.equal(invalidResponse.statusCode, 415)
       }
     }
@@ -282,4 +283,123 @@ describe('image upload validation', () => {
     assert.equal(isTrustedSameOriginRequest(request({ origin: 'http://slides.example', host: 'slides.example', 'sec-fetch-site': 'cross-site' })), false)
     assert.equal(isTrustedSameOriginRequest(request({ host: 'localhost:3030' })), false)
   })
+})
+
+function pngChunk(type: string, payload: Buffer) {
+  const result = Buffer.alloc(payload.length + 12)
+  result.writeUInt32BE(payload.length, 0)
+  result.write(type, 4)
+  payload.copy(result, 8)
+  result.writeUInt32BE(crc32(result.subarray(4, 8 + payload.length)), 8 + payload.length)
+  return result
+}
+
+// A 1×1 PNG from its parts: the raw scanline (filter byte first), and an optional palette and padding.
+function png({ bitDepth = 8, colorType = 6, row = Buffer.from([0, 255, 0, 0, 255]), palette, padding = 0 }: { bitDepth?: number, colorType?: number, row?: Buffer, palette?: Buffer, padding?: number }) {
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(1, 0)
+  ihdr.writeUInt32BE(1, 4)
+  ihdr[8] = bitDepth
+  ihdr[9] = colorType
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    ...(palette ? [pngChunk('PLTE', palette)] : []),
+    ...(padding ? [pngChunk('tEXt', Buffer.alloc(padding, 0x61))] : []),
+    pngChunk('IDAT', deflateSync(row)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
+function photo(width: number, height: number) {
+  return Buffer.from(jpegJs.encode({ data: Buffer.alloc(width * height * 4, 90), width, height }, 10).data)
+}
+
+const sameOrigin = {
+  origin: 'http://slides.example:3030',
+  host: 'slides.example:3030',
+  'sec-fetch-site': 'same-origin',
+  'content-type': `multipart/form-data; boundary=${boundary}`,
+}
+
+async function withDeck(run: (root: string) => Promise<void>) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'syv-upload-'))
+  try { await run(root) }
+  finally { await fs.rm(root, { recursive: true, force: true }) }
+}
+
+describe('upload limits', () => {
+  it('takes an image of exactly 10 MiB and refuses one byte more', () => withDeck(async (root) => {
+    const middleware = uploadMiddleware(root)
+    const padding = 10 * 1024 * 1024 - png({ padding: 1 }).length + 1
+    const atLimit = png({ padding })
+    assert.equal(atLimit.length, 10 * 1024 * 1024)
+    assert.equal((await invoke(middleware.upload, '/', 'POST', { headers: sameOrigin, body: multipart('image', atLimit) })).statusCode, 200)
+    const over = png({ padding: padding + 1 })
+    assert.equal((await invoke(middleware.upload, '/', 'POST', { headers: sameOrigin, body: multipart('image', over) })).statusCode, 413)
+  }))
+
+  it('decodes photo-sized JPEGs up to 16 MP and refuses larger ones', () => {
+    assert.equal(getImageType(photo(4032, 3024))?.ext, 'jpg')
+    assert.equal(getImageType(photo(4000, 4000))?.ext, 'jpg')
+    assert.equal(getImageType(photo(4001, 4000)), undefined)
+  })
+
+  it('refuses a palette larger than the bit depth allows', () => {
+    const row = Buffer.from([0, 0])
+    assert.equal(getImageType(png({ bitDepth: 1, colorType: 3, row, palette: Buffer.from([255, 0, 0, 0, 255, 0]) }))?.ext, 'png')
+    assert.equal(getImageType(png({ bitDepth: 1, colorType: 3, row, palette: Buffer.from([255, 0, 0, 0, 255, 0, 0, 0, 255]) })), undefined)
+  })
+
+  it('refuses a scanline with an unknown filter type', () => {
+    assert.equal(getImageType(png({ row: Buffer.from([4, 255, 0, 0, 255]) }))?.ext, 'png')
+    assert.equal(getImageType(png({ row: Buffer.from([5, 255, 0, 0, 255]) })), undefined)
+  })
+
+  it('refuses uploads and removals from another origin', () => withDeck(async (root) => {
+    const middleware = uploadMiddleware(root)
+    for (const headers of [
+      { ...sameOrigin, origin: 'http://evil.example' },
+      { ...sameOrigin, 'sec-fetch-site': 'cross-site' },
+      { host: sameOrigin.host, 'content-type': sameOrigin['content-type'] },
+    ]) {
+      assert.equal((await invoke(middleware.upload, '/', 'POST', { headers, body: multipart('image', minimalPng()) })).statusCode, 403)
+      assert.equal((await invoke(middleware.upload, `/${'a'.repeat(32)}.png`, 'DELETE', { headers })).statusCode, 403)
+    }
+    await assert.rejects(fs.readdir(path.join(root, 'public', 'uploads')))
+  }))
+
+  it('writes nothing through a symlinked uploads folder', () => withDeck(async (root) => {
+    const outside = path.join(root, 'outside')
+    await fs.mkdir(outside)
+    await fs.mkdir(path.join(root, 'public'))
+    await fs.symlink(outside, path.join(root, 'public', 'uploads'))
+    const middleware = uploadMiddleware(root)
+    assert.equal((await invoke(middleware.upload, '/', 'POST', { headers: sameOrigin, body: multipart('image', minimalPng()) })).statusCode, 500)
+    assert.deepEqual(await fs.readdir(outside), [])
+  }))
+
+  it('does not follow a symlinked upload or serve files outside the uploads', () => withDeck(async (root) => {
+    const uploads = path.join(root, 'public', 'uploads')
+    await fs.mkdir(uploads, { recursive: true })
+    await fs.writeFile(path.join(root, 'secret.jpg'), 'secret')
+    await fs.writeFile(path.join(root, 'public', 'secret.jpg'), 'secret')
+    await fs.writeFile(path.join(uploads, 'photo.jpg'), 'not generated')
+    const linked = `${'b'.repeat(32)}.jpg`
+    await fs.symlink(path.join(root, 'secret.jpg'), path.join(uploads, linked))
+    const middleware = uploadMiddleware(root)
+    for (const url of [`/uploads/${linked}`, '/uploads/../secret.jpg', '/uploads/../../secret.jpg', '/uploads/%2e%2e/secret.jpg', '/uploads/photo.jpg'])
+      assert.equal((await invoke(middleware.serve, url)).nextCalled, true, url)
+  }))
+
+  it('removes only uploads this server wrote', () => withDeck(async (root) => {
+    const middleware = uploadMiddleware(root)
+    const uploaded = await invoke(middleware.upload, '/', 'POST', { headers: sameOrigin, body: multipart('image', minimalPng()) })
+    const { url } = JSON.parse(uploaded.body!.toString()) as { url: string }
+    const other = `${'c'.repeat(32)}.png`
+    await fs.writeFile(path.join(root, 'public', 'uploads', other), minimalPng())
+    assert.equal((await invoke(middleware.upload, `/${other}`, 'DELETE', { headers: sameOrigin })).statusCode, 404)
+    assert.equal((await invoke(middleware.upload, url.slice('/uploads'.length), 'DELETE', { headers: sameOrigin })).statusCode, 200)
+    assert.deepEqual(await fs.readdir(path.join(root, 'public', 'uploads')), [other])
+  }))
 })

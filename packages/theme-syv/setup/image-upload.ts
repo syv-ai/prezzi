@@ -1,3 +1,10 @@
+/**
+ * Images added with the editor's + menu. POST /__syv_upload takes a PNG or JPEG
+ * (checked by decoding it, not by its name or MIME type) and writes it to the deck's
+ * public/uploads/<random>.<ext>; /uploads/<file> serves it at once, without waiting
+ * for Vite to notice the new public file. DELETE /__syv_upload/<file> removes an
+ * upload this server wrote whose element never reached the slide.
+ */
 import type { ResolvedSlidevOptions } from '@slidev/types'
 import type { Plugin, ViteDevServer } from 'vite'
 import { randomBytes } from 'node:crypto'
@@ -118,7 +125,8 @@ function validJpeg(data: Buffer): boolean {
   if (data.length < 20 || data[0] !== 0xFF || data[1] !== 0xD8 || data[data.length - 2] !== 0xFF || data[data.length - 1] !== 0xD9)
     return false
   try {
-    const decoded = jpeg.decode(data, { useTArray: true, tolerantDecoding: false, maxResolutionInMP: 16, maxMemoryUsageInMB: 64 })
+    // jpeg-js counts its working buffers too: a 16 MP image needs about 290 MB.
+    const decoded = jpeg.decode(data, { useTArray: true, tolerantDecoding: false, maxResolutionInMP: 16, maxMemoryUsageInMB: 512 })
     return decoded.width > 0 && decoded.height > 0 && decoded.data.length === decoded.width * decoded.height * 4
   } catch {
     return false
@@ -256,18 +264,32 @@ function serveUploadedImage(userRoot: string, req: IncomingMessage, res: ServerR
 }
 
 export function createImageUploadPlugin({ userRoot }: ResolvedSlidevOptions): Plugin {
+  // Files this server wrote, the only ones DELETE may remove.
+  const written = new Set<string>()
   return {
-    name: 'slidev:image-upload',
+    name: 'syv-image-upload',
     apply: 'serve',
     configureServer(server: ViteDevServer) {
       const base = server.config.base.replace(/\/$/, '')
       server.middlewares.use((req, res, next) => serveUploadedImage(userRoot, req, res, next, base))
-      server.middlewares.use(`${base}/__slidev/upload-image`, (req, res) => {
+      server.middlewares.use(`${base}/__syv_upload`, (req, res) => {
         if (!isTrustedSameOriginRequest(req)) {
           json(res, 403, { error: 'Cross-origin upload is not allowed' })
           return
         }
-        if (req.method !== 'POST') {
+        if (req.method === 'DELETE') {
+          const filename = /^\/([a-f0-9]{32}\.(?:png|jpg))$/.exec(req.url ?? '')?.[1]
+          if (!filename || !written.has(filename)) {
+            json(res, 404, { error: 'Not an upload from this session' })
+            return
+          }
+          fs.unlink(path.join(path.resolve(userRoot, 'public', 'uploads'), filename)).then(() => {
+            written.delete(filename)
+            json(res, 200, {})
+          }, () => json(res, 500, { error: 'Could not remove image' }))
+          return
+        }
+        if (req.method !== 'POST' || (req.url ?? '/') !== '/') {
           json(res, 405, { error: 'Method not allowed' })
           return
         }
@@ -303,6 +325,7 @@ export function createImageUploadPlugin({ userRoot }: ResolvedSlidevOptions): Pl
             if (!publicInfo.isDirectory() || publicInfo.isSymbolicLink() || !info.isDirectory() || info.isSymbolicLink())
               throw new Error('Unsafe upload directory')
             await fs.writeFile(path.join(uploadDir, filename), image, { flag: 'wx' })
+            written.add(filename)
           }).then(() => {
             json(res, 200, { url: `/uploads/${filename}` })
           })

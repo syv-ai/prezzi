@@ -210,5 +210,3 @@ allowBuilds:
   simple-git-hooks: true
   typeit: true
   unrs-resolver: true
-catalog:
-  jpeg-js: 0.4.4

@@ -3,7 +3,7 @@ import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { load } from '@slidev/parser/fs'
 import { applyVisualChanges, revision, type SlideResolver, type VisualChange, VisualSyncError } from './visual-sync.ts'
-import { applyStructureChange, inspectDeletionSource, inspectOverlayDeletion, inspectStructureSource, type DeletionReceipt, type ElementPath, type RenderedHint, type StructureChange } from './visual-structure.ts'
+import { applyStructureChange, inspectDeletionSource, inspectStructureSource, type DeletionReceipt, type ElementPath, type RenderedHint, type StructureChange } from './visual-structure.ts'
 
 // The editor addresses slides by their number in the visible deck. Slidev's
 // loader builds that deck: it drops `hide`/`disabled` slides and follows `src:`
@@ -92,8 +92,7 @@ export async function syncDeckStructureChange(entry: string, expectedRevision: s
       const source = deck.files[filepath]
       const resolve = resolverFor(deck, filepath)
       const token = randomUUID()
-      const receipt = 'id' in operation ? inspectOverlayDeletion(source, operation, resolve) : inspectDeletionSource(source, operation, resolve)
-      saved = { entry, filepath, receipt: { ...receipt, token } as DeletionReceipt }
+      saved = { entry, filepath, receipt: { ...inspectDeletionSource(source, operation, resolve), token } }
     }
     return { [filepath]: applyStructureChange(deck.files[filepath], operation, resolverFor(deck, filepath), record?.receipt) }
   })

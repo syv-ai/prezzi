@@ -4,10 +4,11 @@ import { dirname, join } from 'node:path'
 import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
 import { parseSync } from '@slidev/parser'
 import { applyStructureChange, type StructureChange } from './visual-structure.ts'
+import { insertedKind } from './visual-elements.ts'
 
 export interface VisualChange {
   slideNumber: number
-  target: { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number } | { kind: 'overlay'; id: string }
+  target: { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
   textBefore: string
   textAfter: string
   /** Movement in unscaled slide pixels, not a change caused by text reflow. */
@@ -55,9 +56,6 @@ function assertChange(change: VisualChange) {
   else if (change.target.kind === 'html') {
     if (!Array.isArray(change.target.path) || !change.target.path.length || change.target.path.length > 20 || change.target.path.some(n => !Number.isInteger(n) || n < 0 || n > 100) || !/^[a-z][a-z0-9-]*$/.test(change.target.tag) || (change.target.textNode !== undefined && (!Number.isInteger(change.target.textNode) || change.target.textNode < 0 || change.target.textNode > 20)))
       throw new VisualSyncError('Invalid HTML path')
-  }
-  else if (change.target.kind === 'overlay') {
-    if (typeof change.target.id !== 'string' || !/^[\w-]{1,128}$/.test(change.target.id)) throw new VisualSyncError('Invalid overlay ID')
   }
   else throw new VisualSyncError('Unsupported target')
 }
@@ -198,10 +196,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
         const sourceWidthMarker = sourceAttribute('data-visual-width-source')
         const sourceWidthAdded = sourceAttribute('data-visual-width-source-added')
         const sourceWidth = String(sourceWidthMarker?.value?.content ?? '')
-        const insertedTextbox = node.tag === 'p'
-          && /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(String(sourceAttribute('data-visual-id')?.value?.content ?? ''))
-          && sourceAttribute('data-visual-gap-before') && sourceAttribute('data-visual-gap-after')
-          && String(sourceAttribute('class')?.value?.content ?? '').split(/\s+/).includes('body-prose')
+        const insertedTextbox = insertedKind(String(sourceAttribute('data-visual-inserted')?.value?.content ?? '')) === 'text'
           && /(?:^|;)\s*position\s*:\s*absolute\s*(?:;|$)/i.test(style)
           && ['left', 'top', 'height'].every(name => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*\\d+(?:\\.\\d+)?%\\s*(?:;|$)`, 'i').test(style))
           && /(?:^|;)\s*transform\s*:\s*translate\(-50%\s*,\s*-50%\)\s*(?:;|$)/i.test(style)
@@ -376,66 +371,6 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
       if (start < 0) throw new VisualSyncError('Slide content not found')
       const next = editHTML(slide.content, group)
       changedRaw = slide.raw.slice(0, start) + next + slide.raw.slice(start + slide.content.length)
-    }
-    else if (group.every(change => change.target.kind === 'overlay')) {
-      if (!slide.frontmatterDoc) throw new VisualSyncError('Overlay has no frontmatter')
-      const items = (slide.frontmatter.slideElements ?? []) as Array<Record<string, any>>
-      const doc = slide.frontmatterDoc.clone()
-      const updated = items.map(item => ({ ...item }))
-      const ids = new Set<string>()
-      for (const change of group) {
-        const target = change.target as Extract<VisualChange['target'], { kind: 'overlay' }>
-        if (ids.has(target.id)) throw new VisualSyncError('Duplicate overlay target')
-        ids.add(target.id)
-        const item = updated.find(candidate => candidate.id === target.id && (candidate.type === 'text' || candidate.type === 'image'))
-        if (!item) throw new VisualSyncError('Overlay no longer exists', 409)
-        if (item.type === 'text') {
-          if (String(item.text ?? '') !== change.textBefore) throw new VisualSyncError('Overlay text changed', 409)
-          item.text = change.textAfter
-        } else if (change.textAfter !== change.textBefore) {
-          throw new VisualSyncError('Image content cannot be edited as text')
-        }
-        if (change.delta.x || change.delta.y) {
-          const offset = item.offset ?? { x: 0, y: 0 }
-          item.offset = {
-            x: rounded(Number(offset.x) + change.delta.x),
-            y: rounded(Number(offset.y) + change.delta.y),
-          }
-        }
-        if (change.width) {
-          const current = Number(item.width) * 12.8 // Frontmatter width is a percentage of the 1280px canvas.
-          if (!Number.isFinite(current) || Math.abs(current - change.width.before) > 0.05)
-            throw new VisualSyncError('Overlay width no longer matches', 409)
-          item.width = change.width.after / 12.8
-        }
-        if (change.scale) {
-          if (Math.abs(Number(item.scale ?? 1) - change.scale.before) > 0.001) throw new VisualSyncError('Overlay scale no longer matches', 409)
-          item.scale = change.scale.after
-        }
-        if (change.dimensions) {
-          const current = item.dimensions ?? { x: Number(item.scale ?? 1), y: Number(item.scale ?? 1) }
-          const { before, after } = change.dimensions
-          if (Math.abs(Number(current.x) - before.x) > 0.001 || Math.abs(Number(current.y) - before.y) > 0.001)
-            throw new VisualSyncError('Overlay dimensions no longer match', 409)
-          if (after.x === after.y) {
-            delete item.dimensions
-            if (after.x === 1) delete item.scale
-            else item.scale = rounded(after.x)
-          } else {
-            item.dimensions = { x: rounded(after.x), y: rounded(after.y) }
-            // Independent dimensions supersede the historical uniform scale field.
-            delete item.scale
-          }
-        }
-        if (change.rotation) {
-          if (Math.abs(Number(item.rotation ?? 0) - change.rotation.before) > 0.001) throw new VisualSyncError('Overlay rotation no longer matches', 409)
-          item.rotation = change.rotation.after
-        }
-      }
-      doc.set('slideElements', updated)
-      const frontmatter = slide.raw.match(/^---[^\n]*\n[\s\S]*?\n---/)
-      if (!frontmatter) throw new VisualSyncError('Overlay frontmatter not found')
-      changedRaw = `---\n${doc.toString().trimEnd()}\n---${slide.raw.slice(frontmatter[0].length)}`
     }
     else throw new VisualSyncError('This layout or element is not yet supported')
     patches.push({ start: offsets[slide.start], end: Math.min(source.length, offsets[slide.end] - 1), text: changedRaw })

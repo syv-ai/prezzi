@@ -78,7 +78,6 @@
     "htmlparser2": "catalog:prod",
     "is-installed-globally": "catalog:prod",
     "jiti": "catalog:prod",
-    "jpeg-js": "catalog:",
     "katex": "catalog:frontend",
     "local-pkg": "catalog:prod",
     "lz-string": "catalog:frontend",

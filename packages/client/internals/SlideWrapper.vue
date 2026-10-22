@@ -7,7 +7,6 @@ import { SlideBottom, SlideTop } from '#slidev/global-layers'
 import { injectionClicksContext, injectionCurrentPage, injectionFrontmatter, injectionRenderContext, injectionRoute, injectionSlideZoom } from '../constants'
 import { configs } from '../env'
 import { getSlideClass } from '../utils'
-import SlideElements from './SlideElements.vue'
 
 const props = defineProps({
   clicksContext: {
@@ -48,7 +47,6 @@ const style = computed<CSSProperties>(() => ({
   >
     <SlideBottom />
     <component :is="props.route.component" />
-    <SlideElements />
     <SlideTop />
   </div>
 </template>
