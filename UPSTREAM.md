@@ -41,6 +41,7 @@ last touched it: this list is what an upstream sync merges against.
 
 ### packages/slidev
 
+- `node/cli.ts` — `server.restart()` runs the dev command's own restart (re-resolving the deck's options), not Vite's, so the theme's restart button restarts Slidev fully
 - `node/commands/export.ts` — exports capture each slide at the end of its CSS animations and transitions (they are made instant and running ones finished), not mid-fade
 - `node/virtual/configs.ts` — reactive/HMR config virtual module
 - `node/vite/importGuard.ts` — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow

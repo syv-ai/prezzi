@@ -163,6 +163,16 @@ function run(action: () => void, event: MouseEvent) {
   ;(event.currentTarget as HTMLButtonElement).blur()
 }
 
+// Starts the deck's dev server afresh, as closing and reopening the deck would;
+// Vite's client reloads the page once the server is back.
+const restarting = ref(false)
+async function restart(event: MouseEvent) {
+  ;(event.currentTarget as HTMLButtonElement).blur()
+  restarting.value = true
+  await fetch('/__pi_visual_edit/restart', { method: 'POST' }).catch(() => {})
+  setTimeout(() => location.reload(), 15_000)
+}
+
 function toggle() {
   const next: Preset = preset.value === 'paper' ? 'night' : 'paper'
   preset.value = next
@@ -214,6 +224,16 @@ function toggle() {
   </Teleport>
   <template v-if="showEditor">
     <VerticalDivider />
+    <button
+      class="slidev-icon-btn"
+      :class="{ disabled: restarting || editorUi.save === 'saving' }"
+      :disabled="restarting || editorUi.save === 'saving'"
+      :title="restarting ? 'Genstarter…' : 'Genstart præsentationen (læser slides.md og opsætningen igen)'"
+      @click="restart"
+    >
+      <span class="sr-only">Genstart præsentationen</span>
+      <div :class="restarting ? 'i-carbon:renew animate-spin' : 'i-carbon:restart'" />
+    </button>
     <button
       class="slidev-icon-btn syv-editor-lock-toggle"
       :aria-pressed="editorLocked"

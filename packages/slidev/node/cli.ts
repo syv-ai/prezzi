@@ -190,6 +190,10 @@ cli.command(
         },
       ))
 
+      // Vite's own restart would keep the options resolved at startup; a plugin
+      // calling server.restart() (the theme's restart button) gets Slidev's.
+      server.restart = async () => restartServer()
+
       await server.listen()
 
       let tunnelUrl = ''

@@ -207,6 +207,13 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
           }
           return
         }
+        // The nav's restart button: the dev server starts afresh (Slidev re-reads the
+        // deck and its setup), and the page reloads once it is back.
+        if (req.method === 'POST' && req.url === '/restart') {
+          res.end('{}')
+          setTimeout(() => void server.restart(), 50)
+          return
+        }
         if (req.method !== 'POST' || !['/sync', '/structure'].includes(req.url ?? '')) return fail(404, 'Unknown visual-edit route')
         try {
           const chunks: Buffer[] = []
