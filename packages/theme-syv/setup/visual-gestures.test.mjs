@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { anchoredResizeDelta, anchoredResizeDimensions, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
+import { anchoredResizeDelta, anchoredResizeDimensions, centeredResizeCompensation, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
 
 test('visual translate parses CSSOM and whitespace-formatted inline source', () => {
   assert.deepEqual(visualTranslate('10px'), { x: 10, y: 0 })
@@ -43,6 +43,29 @@ test('independent resize dimensions affect only the dragged local axes and prese
       assert.ok(Math.abs(before.y - after.y) < 0.02, `${angle}° ${handle} y anchor`)
       if (handle === 'e' || handle === 'w') assert.equal(nextHeight, height)
       if (handle === 'n' || handle === 's') assert.equal(nextWidth, width)
+    }
+  }
+})
+
+test('centered percentage transforms preserve the opposite edge for east, west, and corners', () => {
+  assert.deepEqual(centeredResizeCompensation(100, 60, 140, 60), { x: 20, y: 0 })
+  const opposite = { e: 'w', w: 'e', ne: 'sw', sw: 'ne' }
+  for (const angle of [0, 30, 90]) {
+    for (const [handle, fixed] of Object.entries(opposite)) {
+      const center = { x: 200, y: 150 }, width = 100, height = 60
+      const nextWidth = 140, nextHeight = handle.length === 2 ? 90 : height
+      // CSS transform: translate(-50%, -50%) is applied inside rotate/scale.
+      const oldTranslation = rotateDelta({ x: -width / 2, y: -height / 2 }, angle)
+      const newTranslation = rotateDelta({ x: -nextWidth / 2, y: -nextHeight / 2 }, angle)
+      const anchorBefore = rotatedHandlePoint({ x: center.x + oldTranslation.x, y: center.y + oldTranslation.y }, width, height, angle, fixed)
+      const anchorShift = anchoredResizeDimensions(width, height, nextWidth, nextHeight, handle, angle)
+      const compensation = centeredResizeCompensation(width, height, nextWidth, nextHeight, angle)
+      const centerAfter = {
+        x: center.x + anchorShift.x + compensation.x + newTranslation.x,
+        y: center.y + anchorShift.y + compensation.y + newTranslation.y,
+      }
+      const anchorAfter = rotatedHandlePoint(centerAfter, nextWidth, nextHeight, angle, fixed)
+      assert.ok(Math.hypot(anchorAfter.x - anchorBefore.x, anchorAfter.y - anchorBefore.y) < 0.02, `${angle}° ${handle}`)
     }
   }
 })

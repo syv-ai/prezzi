@@ -21,13 +21,137 @@ const heading = (after = 'New agenda', delta = { x: 0, y: 0 }, before = 'Agenda 
   slideNumber: 2, target: { kind: 'html', path: [0, 1], tag: 'h1' }, textBefore: before, textAfter: after, delta,
 })
 
+test('new source elements use editable HTML and undo to the original source', () => {
+  const deck = `---\nlayout: default\n---\n<div class="slide-shell"><p>Body</p></div>\n`
+  const identity = '12345678-1234-4234-8234-123456789abc'
+  const text = { action: 'author', slideNumber: 1, identity, element: 'text', text: '<b>Text</b> & more', x: 50, y: 50, width: 30, height: 12 }
+  const inserted = applyStructureChange(deck, text)
+  assert.match(inserted, /<div class="slide-shell"><p>Body<\/p>\n<p class="body-prose" data-visual-inserted="text" data-visual-id="12345678-1234-4234-8234-123456789abc"[^>]*>&lt;b&gt;Text&lt;\/b&gt; &amp; more<\/p><\/div>/)
+  assert.match(inserted, /height:12%;transform:translate\(-50%,-50%\);margin:0/)
+  const receipt = inspectStructureSource(inserted, 1, [0, 1])
+  assert.equal(receipt.tag, 'p')
+  const changed = applyVisualChanges(inserted, [{ slideNumber: 1, target: { kind: 'html', path: [0, 1], tag: 'p' }, textBefore: '<b>Text</b> & more', textAfter: 'Edited', delta: { x: 12, y: -5 } }])
+  assert.match(changed, /Edited<\/p>/)
+  const current = inspectStructureSource(inserted, 1, [0, 1])
+  assert.equal(applyStructureChange(inserted, { action: 'remove', slideNumber: 1, identity, path: current.path, tag: current.tag, hash: current.hash }), deck)
+  const target = { action: 'delete', slideNumber: 1, path: current.path, tag: current.tag, hash: current.hash }
+  const token = 'text-deletion'
+  const deletion = { ...inspectDeletionSource(inserted, target), token }
+  assert.equal(applyStructureChange(inserted, target), deck)
+  assert.equal(applyStructureChange(deck, { action: 'restore', slideNumber: 1, token }, undefined, deletion), inserted)
+  assert.equal(applyStructureChange(deck, text), inserted)
+  assert.throws(() => applyStructureChange(inserted, text), { status: 409 })
+  assert.throws(() => applyStructureChange(deck, { ...text, identity: 'invalid' }), /Invalid element identity/)
+  assert.throws(() => applyStructureChange(deck, { action: 'author', slideNumber: 1, element: 'image', url: 'javascript:alert(1)', x: 50, y: 50, width: 20, height: 20 }), /Invalid uploaded image URL/)
+  assert.throws(() => applyStructureChange(deck.replace('layout: default', 'layout: cover'), text), /default-layout/)
+})
+
+test('first authored element works on a blank default slide', () => {
+  const deck = '---\nlayout: default\n---\n'
+  const identity = '12345678-1234-4234-8234-123456789abe'
+  const inserted = applyStructureChange(deck, { action: 'author', slideNumber: 1, identity, element: 'text', text: 'First', x: 50, y: 68, width: 30, height: 12 })
+  assert.match(inserted, /<p class="body-prose"[^>]*>First<\/p>/)
+  const receipt = inspectStructureSource(inserted, 1, [0])
+  assert.equal(applyStructureChange(inserted, { action: 'remove', slideNumber: 1, identity, path: receipt.path, tag: receipt.tag, hash: receipt.hash }), deck)
+  const inherited = '---\ndefaults:\n  layout: cover\n---\nCover\n\n---\ntitle: Inherited cover\n---\n'
+  assert.throws(() => applyStructureChange(inherited, { action: 'author', slideNumber: 2, element: 'text', text: 'No', x: 50, y: 68, width: 30, height: 12 }), /default-layout/)
+})
+
+test('frame-shell insertion maps slide percentages into its positioned containing block', () => {
+  const deck = '---\nlayout: default\n---\n<div class="frame-shell">\n  <p>Body</p>\n</div>  \n'
+  const identity = '12345678-1234-4234-8234-123456789abf'
+  const change = { action: 'author', slideNumber: 1, identity, shell: 'frame-shell', frame: { left: 10, top: 20, width: 80, height: 60 }, element: 'text', text: 'Placed', x: 50, y: 50, width: 20, height: 12 }
+  const inserted = applyStructureChange(deck, change)
+  assert.match(inserted, /<p>Body<\/p>\n<p class="body-prose"[^>]*left:50%;top:50%;width:25%;height:20%[^>]*>Placed<\/p>\n<\/div>/)
+  const receipt = inspectStructureSource(inserted, 1, [0, 1])
+  const edited = applyVisualChanges(inserted, [{ slideNumber: 1, target: { kind: 'html', path: receipt.path, tag: receipt.tag }, textBefore: 'Placed', textAfter: 'Edited', delta: { x: 1, y: 1 } }])
+  assert.match(edited, /Edited<\/p>/)
+  const deletion = { action: 'delete', slideNumber: 1, path: receipt.path, tag: receipt.tag, hash: receipt.hash }
+  const trusted = { ...inspectDeletionSource(inserted, deletion), token: 'frame-delete' }
+  assert.equal(applyStructureChange(inserted, deletion), deck)
+  assert.equal(applyStructureChange(deck, { action: 'restore', slideNumber: 1, token: 'frame-delete' }, undefined, trusted), inserted)
+  assert.throws(() => applyStructureChange(deck, { ...change, shell: 'slide-shell' }), { status: 409 })
+  const repeated = applyStructureChange(inserted, { ...change, identity: '12345678-1234-4234-8234-123456789ac0', x: 40 })
+  assert.equal((repeated.match(/data-visual-id=/g) ?? []).length, 2)
+  assert.match(repeated, /<\/p>\n<p class="body-prose"/)
+  const first = inspectStructureSource(repeated, 1, [0, 1])
+  const second = inspectStructureSource(repeated, 1, [0, 2])
+  const remove = (text, receipt, identity) => applyStructureChange(text, { action: 'remove', slideNumber: 1, identity, path: receipt.path, tag: receipt.tag, hash: receipt.hash })
+  assert.equal(remove(remove(repeated, first, identity), inspectStructureSource(remove(repeated, first, identity), 1, [0, 1]), '12345678-1234-4234-8234-123456789ac0'), deck)
+  assert.equal(remove(remove(repeated, second, '12345678-1234-4234-8234-123456789ac0'), inspectStructureSource(remove(repeated, second, '12345678-1234-4234-8234-123456789ac0'), 1, [0, 1]), identity), deck)
+})
+
+test('ambiguous shells fall back to root insertion and preserve blank-slide behavior', () => {
+  const deck = '---\nlayout: default\n---\n<div class="slide-shell">A</div>\n<div class="frame-shell">B</div>  '
+  const inserted = applyStructureChange(deck, { action: 'author', slideNumber: 1, identity: '12345678-1234-4234-8234-123456789ac1', element: 'text', text: 'Root', x: 50, y: 50, width: 20, height: 10 })
+  assert.ok(inserted.indexOf('<p class="body-prose"') > inserted.indexOf('</div>'))
+  assert.match(inserted, /<div class="slide-shell">A<\/div>\n<div class="frame-shell">B<\/div>/)
+})
+
+test('uploaded images are source-backed HTML blocks that can be removed', () => {
+  const deck = '---\nlayout: default\n---\n<div class="slide-shell">Existing</div>\n'
+  const identity = '12345678-1234-4234-8234-123456789abd'
+  const image = { action: 'author', slideNumber: 1, identity, element: 'image', url: `/uploads/${'a'.repeat(32)}.png`, alt: 'A <photo> & "you"', x: 50, y: 50, width: 28, height: 28 }
+  const inserted = applyStructureChange(deck, image)
+  assert.match(inserted, /<div class="slide-element-image" data-visual-inserted="image" data-visual-id="12345678-1234-4234-8234-123456789abd"/)
+  assert.match(inserted, /<img src="\/uploads\/[a-f0-9]{32}\.png" alt="A &lt;photo&gt; &amp; &quot;you&quot;"/)
+  const receipt = inspectStructureSource(inserted, 1, [0, 0])
+  assert.equal(receipt.tag, 'div')
+  const transform = { slideNumber: 1, target: { kind: 'html', path: [0, 0], tag: 'div' }, textBefore: '', textAfter: '',
+    delta: { x: 12, y: -4 }, dimensions: { before: { x: 1, y: 1 }, after: { x: 1.25, y: 0.9 } }, rotation: { before: 0, after: 15 } }
+  const transformed = applyVisualChanges(inserted, [transform])
+  assert.match(transformed, /data-visual-offset=""/)
+  assert.match(transformed, /data-visual-scale=""/)
+  assert.match(transformed, /rotate: 15deg/)
+  assert.match(transformed, /data-visual-rotate=""/)
+  assert.equal(applyVisualChanges(transformed, [{ ...transform, delta: { x: -12, y: 4 },
+    dimensions: { before: transform.dimensions.after, after: transform.dimensions.before },
+    rotation: { before: 15, after: 0 } }]), inserted)
+  assert.equal(applyStructureChange(inserted, { action: 'remove', slideNumber: 1, identity, path: receipt.path, tag: receipt.tag, hash: receipt.hash }), deck)
+  const target = { action: 'delete', slideNumber: 1, path: receipt.path, tag: receipt.tag, hash: receipt.hash }
+  const token = 'image-deletion'
+  const deletion = { ...inspectDeletionSource(inserted, target), token }
+  const deleted = applyStructureChange(inserted, target)
+  assert.equal(applyStructureChange(deleted, { action: 'restore', slideNumber: 1, token }, undefined, deletion), inserted)
+  assert.throws(() => inspectDeletionSource(inserted, { ...target, hash: '0'.repeat(64) }), { status: 409 })
+  assert.throws(() => applyStructureChange(deck, { ...image, x: Infinity }), /Invalid element placement/)
+})
+
+test('authored elements reject stale deck revisions and return their identity', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'visual-author-test-'))
+  const entry = join(directory, 'slides.md')
+  const source = '---\nlayout: default\n---\n<div>Existing</div>\n'
+  const author = { action: 'author', slideNumber: 1, element: 'text', text: 'New', x: 50, y: 68, width: 30, height: 12 }
+  try {
+    await writeFile(entry, source)
+    await assert.rejects(syncDeckStructureChange(entry, '0'.repeat(64), author), { status: 409 })
+    assert.equal(await readFile(entry, 'utf8'), source)
+    const result = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), author)
+    assert.match(result.identity, /^[a-f0-9-]{36}$/)
+    assert.match(await readFile(entry, 'utf8'), new RegExp(`data-visual-id="${result.identity}"`))
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test('text selection requires a second click to enter editing and add-menu colors follow the preset chrome', async () => {
+  const editor = await readEditorFile(new URL('./visual-editor.ts', import.meta.url), 'utf8')
+  const controls = await readEditorFile(new URL('../custom-nav-controls.vue', import.meta.url), 'utf8')
+  // The second click replaces the first click's shortcut lock instead of stacking another.
+  assert.match(editor, /if \(selected\.value === node\) \{[\s\S]*?unlockShortcuts\?\.\(\)\s*unlockShortcuts = lockShortcuts\(\)\s*startTextEditing\(draft, lastPointer\)/)
+  assert.match(editor, /if \(!node\.isContentEditable\) \{ choose\(node\); return \}/)
+  assert.match(editor, /Selection is the first click; text editing begins only on a subsequent click/)
+  assert.match(controls, /class="syv-element-menu /)
+  assert.match(controls, /v-for="kind in kinds"/)
+  assert.match(controls, /\.syv-element-menu \{[\s\S]*?background: var\(--chrome-surface\);[\s\S]*?color: var\(--chrome-fg\)/)
+  assert.match(controls, /\.syv-element-menu-item:hover[\s\S]*?background: var\(--surface-strong\)/)
+})
+
 test('selected editable text drags move the box without selecting text or deselecting', async () => {
   const editor = await readEditorFile(new URL('./visual-editor.ts', import.meta.url), 'utf8')
   assert.match(editor, /wasSelected && draft\.textEditable && event\.shiftKey\) return/)
   assert.match(editor, /document\.documentElement\.style\.userSelect = 'none'/)
   assert.match(editor, /if \(!dragging && selected\.value\?\.isConnected\) captureCaret\(\)/)
   assert.match(editor, /if \(suppressDragClick\) \{[\s\S]*?event\.preventDefault\(\); event\.stopPropagation\(\)/)
-  assert.match(editor, /if \(didMove && movedDraft\.textEditable\)[\s\S]*?restoreCaret\(movedDraft\.node\)/)
+  assert.match(editor, /if \(didMove && movedDraft\.textEditable && movedDraft\.node\.isContentEditable\)[\s\S]*?restoreCaret\(movedDraft\.node\)/)
   assert.match(editor, /Shift-træk markerer tekst/)
   assert.equal((editor.match(/if \(dragging\?\.draft === draft\) \{ dragging = undefined; restoreUserSelect\(\) \}/g) ?? []).length, 2)
   assert.match(editor, /const onPointerCancel[\s\S]*?restoreUserSelect\(\)/)
@@ -52,7 +176,7 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /caretOnRelease: true/)
   assert.match(editorSource, /if \(surface\) surface\.style\.pointerEvents = 'none'/)
   assert.match(editorSource, /if \(surface\) surface\.style\.pointerEvents = priorPointerEvents \?\? ''/)
-  assert.match(editorSource, /!modifiers\.value\.alt && !modifiers\.value\.rotate && !modifiers\.value\.shift/)
+  assert.match(editorSource, /const active = !modifiers\.value\.shift/)
   assert.match(editorSource, /const onDoubleClick = \(event: MouseEvent\) => \{[\s\S]*?onDragSurface/)
   assert.match(editorSource, /event\.detail >= 3[\s\S]*?range\.selectNodeContents\(node\)/)
   assert.doesNotMatch(editorSource, /node\.isContentEditable && !event\.altKey/)
@@ -79,7 +203,7 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /document\.addEventListener\('dblclick', onDoubleClick, true\)/)
   assert.match(editorSource, /document\.removeEventListener\('mousedown', onMouseDown, true\)/)
   assert.match(editorSource, /document\.removeEventListener\('dblclick', onDoubleClick, true\)/)
-  assert.match(editorSource, /else if \(caretOnRelease && movedDraft\.textEditable\) \{\s*placeCaretAtPoint\(movedDraft\.node, event\.clientX, event\.clientY\)/)
+  assert.match(editorSource, /else if \(caretOnRelease && movedDraft\.textEditable && movedDraft\.node\.isContentEditable\) \{\s*placeCaretAtPoint\(movedDraft\.node, event\.clientX, event\.clientY\)/)
   assert.match(editorSource, /const placeCaretAtPoint = \(node: HTMLElement, x: number, y: number\)/)
   assert.match(editorSource, /if \(suppressDragClick\) \{/)
   assert.match(editorSource, /const onPointerCancel[\s\S]*?if \(dirty\.value\) scheduleSync\(0\)/)
@@ -87,12 +211,30 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /if \(didMove && dirty\.value\)/)
   assert.match(editorSource, /const onDragStart/)
   assert.match(editorSource, /handle && selected\.value && event\.altKey && !rotateModifier/)
-  assert.match(editorSource, /wasSelected && rotateModifier \? 'rotate' : 'move'/)
+  assert.match(editorSource, /wasSelected && \(rotateModifier \|\| event\.altKey\) \? 'rotate' : 'move'/)
+  assert.match(editorSource, /\(moveBorder \|\| textDragSurface\) && selected\.value && \(event\.altKey \|\| rotateModifier\)/)
+  assert.match(editorSource, /const centerShift = centeredResizeCompensation\(dragging\.width, dragging\.height, nextWidth, nextHeight, dragging\.angle\)/)
+  assert.match(editorSource, /resizePoint\(\{ x: dragging\.startX, y: dragging\.startY \}, canvas, draft\.node\)/)
+  assert.match(editorSource, /const centerPoint = resizePoint\(\{ x: rect\.left \+ rect\.width \/ 2, y: rect\.top \+ rect\.height \/ 2 \}, canvas, node\)/)
+  assert.match(editorSource, /const center = resizePoint\(\{ x: rect\.left \+ rect\.width \/ 2, y: rect\.top \+ rect\.height \/ 2 \}, canvas, draft\.node\)/)
+  assert.match(editorSource, /const \{ x: width, y: height \} = renderedBoxSize\(node, canvas\)/)
   assert.match(editorSource, /const scaleMode = canTransform && modifiers\.value\.alt && !modifiers\.value\.rotate/)
   assert.match(editorSource, /pointer-events:\$\{scaleMode \? 'auto' : 'none'\}/)
-  assert.match(editorSource, /dragging\?\.mode === 'rotate'.*preventDefault/)
+  assert.match(editorSource, /dragging\?\.mode === 'rotate'[\s\S]*?event\.preventDefault\(\)/)
   assert.match(controlsSource, /<span class="sr-only">Fortryd<\/span>/)
   assert.match(controlsSource, /<span class="sr-only">Gendan<\/span>/)
+})
+
+test('rotation cursor reaches the active drag surfaces without changing released or resize cursors', async () => {
+  const styles = await readFile(new URL('../styles/layout.css', import.meta.url), 'utf8')
+  assert.match(styles, /--visual-rotate-cursor:\s*url\("data:image\/svg\+xml,/)
+  assert.match(styles, /\[data-visual-selected="true"\]\[data-visual-rotate-mode="true"\],[\s\S]*?\[data-visual-text-drag\]\[data-visual-rotate-mode="true"\],[\s\S]*?\[data-visual-move-border\]\[data-visual-rotate-mode="true"\][\s\S]*?cursor:\s*var\(--visual-rotate-cursor\)/)
+  const surfaces = editorSource.match(/const rotateMode = canTransform && modifiers\.value\.rotate[\s\S]*?\/\/ Text boxes resize width only/)?.[0]
+  assert.ok(surfaces, 'rotation mode is limited to transformable selections and drives both surfaces')
+  assert.equal((surfaces.match(/data-visual-rotate-mode/g) ?? []).length, 2)
+  assert.equal((surfaces.match(/rotateMode \? '' : ';cursor:move'/g) ?? []).length, 2)
+  assert.match(surfaces, /pointer-events:\$\{active \? 'auto' : 'none'\}/)
+  assert.match(editorSource, /cursor:\$\{handle\}-resize/)
 })
 
 test('inline text is boxed only while selected or carrying a saved visual transform', async () => {
@@ -277,7 +419,7 @@ test('visual editor inserts multiline text as caret-safe line breaks and restore
 })
 
 test('routine autosave does not pin the navigation bar', () => {
-  assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value\)/)
+  assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value \|\| menuOpen\.value\)/)
   assert.doesNotMatch(controlsSource, /editorUi\.save !== 'saved'/)
 })
 
@@ -333,6 +475,11 @@ test('visual editor lock toggle disables edits without discarding selected draft
   assert.match(editorSource, /const onPointerMove = \(event: PointerEvent\) => \{\s*if \(locked\.value \|\| !dragging/)
   assert.match(editorSource, /!locked\.value && selected\.value \? h\('div'/)
   assert.match(editorSource, /editorUi\.canUndo = !locked\.value && /)
+})
+
+test('selected element deletion requires focus on the canvas or selected element', () => {
+  assert.match(editorSource, /const onKeyDown = \(event: KeyboardEvent\) => \{[\s\S]*?\['Backspace', 'Delete'\][\s\S]*?if \(!\(target instanceof Node\) \|\| \(target !== document\.body && !selected\.value\.contains\(target\)\)\) return[\s\S]*?void deleteSelected\(\)/)
+  assert.match(editorSource, /if \(target instanceof Element && target\.closest\('input,textarea,\[contenteditable\]'\)\) return/)
 })
 
 test('contenteditable typing locks Slidev shortcuts until pointer leaves the selection', () => {
@@ -488,7 +635,7 @@ test('revision conflict preserves the disk file', async () => {
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
-import { applyStructureChange, inspectStructureSource } from './visual-structure.ts'
+import { applyStructureChange, inspectDeletionSource, inspectStructureSource } from './visual-structure.ts'
 
 test('visual scale round-trips, checks before values, bounds values and ignores no-ops', () => {
   const change = { slideNumber: 2, target: { kind: 'html', path: [0, 1], tag: 'h1' }, textBefore: 'Agenda for today', textAfter: 'Agenda for today', delta: { x: 0, y: 0 }, scale: { before: 1, after: 1.5 } }
@@ -613,6 +760,32 @@ test('structure duplicate can be reversibly removed by its stable editor identit
   assert.throws(() => applyStructureChange(cloned, { action: 'remove', slideNumber: 2, identity, path: clonePath, tag: 'h1', hash: '0'.repeat(64) }), { status: 409 })
 })
 
+test('centered source rotation saves its position correction and reverses repeated turns', () => {
+  const deck = '---\nlayout: default\n---\n<div style="position:absolute;left:70%;top:60%;width:25%;height:28%;transform:translate(-50%,-50%)"><img src="picture.png" /></div>\n'
+  const target = { kind: 'html', path: [0], tag: 'div' }
+  const first = { slideNumber: 1, target, textBefore: '', textAfter: '', delta: { x: -125.45, y: 116.02 }, rotation: { before: 0, after: 69.08 } }
+  const saved = applyVisualChanges(deck, [first])
+  assert.match(saved, /data-visual-offset=""/)
+  assert.match(saved, /data-visual-rotate=""/)
+  assert.match(saved, /rotate: 69\.08deg; translate: -125\.45px 116\.02px/)
+
+  const second = { ...first, delta: { x: -43.28, y: -19.35 }, rotation: { before: 69.08, after: 110.43 } }
+  const turnedAgain = applyVisualChanges(saved, [second])
+  assert.match(turnedAgain, /rotate: 110\.43deg; translate: -168\.73px 96\.67px/)
+  const history = createVisualHistory()
+  history.record([first])
+  history.record([second])
+  assert.equal(applyVisualChanges(turnedAgain, history.undo.at(-1).backward), saved)
+  history.step('undo')
+  assert.equal(applyVisualChanges(saved, history.undo.at(-1).backward), deck)
+
+  const rotationBranch = editorSource.split("} else if (dragging.mode === 'rotate') {")[1]?.split("} else if (dragging.mode === 'resize-width') {")[0]
+  assert.ok(rotationBranch, 'rotation keeps one shared gesture path')
+  assert.match(rotationBranch, /draft\.node\.style\.translate = `\$\{dragging\.x\}px \$\{dragging\.y\}px`[\s\S]*?draft\.node\.getBoundingClientRect\(\)/)
+  assert.match(rotationBranch, /logicalCorrection = \{ x: correction\.x \* \(page\?\.offsetWidth \?\? 1280\) \/ 1280/)
+  assert.match(rotationBranch, /draft\.delta = \{ x: Math\.round\(\(dragging\.delta\.x \+ logicalCorrection\.x\)/)
+})
+
 test('rotation round-trips independently on cover and raw HTML', () => {
   const change = { ...cover('Shared presentation'), rotation: { before: 0, after: -27.5 } }
   const rotatedCover = applyVisualChanges(source, [change])
@@ -714,7 +887,7 @@ test('structure receipts after hidden slides read the visible slide', () => {
 
 // Slides pulled in with `src:` live in another file. The editor addresses the
 // visible deck, so edits and receipts must resolve through Slidev's loader.
-import { deckRevision, inspectDeckStructure, loadDeck, syncDeckVisualChanges } from './visual-deck.ts'
+import { deckRevision, inspectDeckStructure, loadDeck, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck.ts'
 
 const withImportedDeck = async (entryMd, partMd, run) => {
   const dir = await mkdtemp(join(tmpdir(), 'visual-deck-'))
@@ -820,6 +993,75 @@ test('a second text resize survives an in-flight save and cancellation restores 
   assert.match(editorSource, /active\.draft\.width = active\.startWidth!/)
 })
 
+test('a copied textbox keeps its kind, lands beside the original and resizes like it', () => {
+  const deck = `---\nlayout: default\n---\n<div class="slide-shell"></div>\n`
+  const authored = applyStructureChange(deck, { action: 'author', slideNumber: 1, identity: '12345678-1234-4234-8234-123456789ac4', element: 'text', text: 'Textbox', x: 50, y: 50, width: 30, height: 12 })
+  const receipt = inspectStructureSource(authored, 1, [0, 0])
+  const copied = applyStructureChange(authored, { action: 'insert', slideNumber: 1, source: receipt, parentPath: [0], index: 1, identity: '12345678-1234-4234-8234-123456789ac5' })
+  const copy = copied.match(/<p [^>]*data-visual-id="12345678-1234-4234-8234-123456789ac5"[^>]*>/)?.[0]
+  assert.ok(copy, 'the copy has its own identity')
+  assert.match(copy, /data-visual-inserted="text"/)
+  assert.match(copy, /left:53%;top:53%/)
+  const resize = { slideNumber: 1, target: { kind: 'html', path: [0, 1], tag: 'p' }, textBefore: 'Textbox', textAfter: 'Textbox', delta: { x: 0, y: 0 }, width: { before: 384, after: 420 } }
+  assert.match(applyVisualChanges(copied, [resize]), /data-visual-id="12345678-1234-4234-8234-123456789ac5"[^>]*width:420px/)
+})
+
+test('slide 1 without a layout renders as a cover, so it takes no new elements', () => {
+  const deck = `---\ntitle: Deck\n---\n<div class="slide-shell"></div>\n\n---\n\n<div class="slide-shell"></div>\n`
+  const text = { action: 'author', slideNumber: 1, element: 'text', text: 'New', x: 50, y: 68, width: 30, height: 12 }
+  assert.throws(() => applyStructureChange(deck, text), /default-layout/)
+  assert.match(applyStructureChange(deck, { ...text, slideNumber: 2 }), /data-visual-inserted="text"/)
+  assert.throws(() => applyStructureChange(deck, { ...text, slideNumber: 2, element: 'video' }), /Unknown element kind/)
+})
+
+test('structural writes go out against the revision of the editor\'s own last write', () => {
+  // Reloading the revision before an insert or delete would let older undo steps
+  // skip the conflict check after slides.md changed elsewhere.
+  assert.deepEqual(editorSource.match(/.*await loadRevision\(\).*/g).map(line => line.trim()), [
+    'if (!sourceRevision) await loadRevision()',
+    'if (!sourceRevision) await loadRevision()',
+  ])
+  assert.doesNotMatch(editorSource, /sourceRevision = checked\.revision/)
+})
+
+test('textbox authored percent widths resize to pixels and undo back to their responsive source', () => {
+  const deck = `---\nlayout: default\n---\n<div class="slide-shell"></div>\n`
+  const identity = '12345678-1234-4234-8234-123456789ac2'
+  const authored = applyStructureChange(deck, { action: 'author', slideNumber: 1, identity, element: 'text', text: 'Textbox', x: 50, y: 50, width: 30, height: 12 })
+  assert.match(authored, /data-visual-width-source="30%"[^>]*width:30%/)
+  const target = { kind: 'html', path: [0, 0], tag: 'p' }
+  const resize = { slideNumber: 1, target, textBefore: 'Textbox', textAfter: 'Textbox', delta: { x: 0, y: 0 }, width: { before: 384, after: 420 } }
+  const saved = applyVisualChanges(authored, [resize])
+  assert.match(saved, /data-visual-width="384"/)
+  assert.match(saved, /data-visual-width-source="30%"/)
+  assert.match(saved, /width:420px/)
+  const second = applyVisualChanges(saved, [{ ...resize, width: { before: 420, after: 450 } }])
+  assert.match(second, /width:\s*450px/)
+  assert.throws(() => applyVisualChanges(saved, [{ ...resize, width: { before: 385, after: 420 } }]), { status: 409 })
+  assert.throws(() => applyVisualChanges(authored.replace('data-visual-width-source="30%"', 'data-visual-width-source="29%"'), [resize]), /Existing width belongs/)
+  assert.throws(() => applyVisualChanges(authored.replace('width:30%;', 'width:30%;width:50%;'), [resize]), /Multiple inline widths/)
+  const undone = applyVisualChanges(saved, [{ ...resize, width: { before: 420, after: 384 } }])
+  assert.equal(undone, authored)
+  assert.equal(applyVisualChanges(undone, [resize]), saved)
+
+  const frame = `---\nlayout: default\n---\n<div class="frame-shell"></div>\n`
+  const framed = applyStructureChange(frame, { action: 'author', slideNumber: 1, identity: '12345678-1234-4234-8234-123456789ac3', shell: 'frame-shell', frame: { left: 10, top: 20, width: 80, height: 60 }, element: 'text', text: 'Frame', x: 50, y: 50, width: 20, height: 12 })
+  assert.match(framed, /data-visual-width-source="25%"[^>]*width:25%/)
+  const frameTarget = { kind: 'html', path: [0, 0], tag: 'p' }
+  const frameResize = { ...resize, target: frameTarget, textBefore: 'Frame', textAfter: 'Frame', width: { before: 320, after: 350 } }
+  const frameSaved = applyVisualChanges(framed, [frameResize])
+  assert.match(frameSaved, /data-visual-width-source="25%"[^>]*width:\s*350px/)
+  assert.equal(applyVisualChanges(frameSaved, [{ ...frameResize, width: { before: 350, after: 320 } }]), framed)
+  const legacyFrame = framed.replace(/ data-visual-width-source="25%"/, '')
+  const legacyFrameSaved = applyVisualChanges(legacyFrame, [frameResize])
+  assert.equal(applyVisualChanges(legacyFrameSaved, [{ ...frameResize, width: { before: 350, after: 320 } }]), legacyFrame)
+
+  const legacy = authored.replace(/ data-visual-width-source="30%"/, '')
+  const legacySaved = applyVisualChanges(legacy, [resize])
+  assert.match(legacySaved, /data-visual-width-source="30%"/)
+  assert.equal(applyVisualChanges(legacySaved, [{ ...resize, width: { before: 420, after: 384 } }]), legacy)
+})
+
 test('text width is a source-owned reversible CSS width for HTML and cover fields', () => {
   const source = `---\nlayout: default\n---\n<p>Natural wrap</p>\n`
   const target = { kind: 'html', path: [0], tag: 'p' }
@@ -833,6 +1075,10 @@ test('text width is a source-owned reversible CSS width for HTML and cover field
   const restored = applyVisualChanges(resized, [{ ...change, width: { before: 240, after: 120 } }])
   assert.equal(restored, source)
   assert.throws(() => applyVisualChanges(source.replace('<p>', '<p style="width: 120px">'), [change]), /Existing width belongs/)
+  const unrelated = `---\nlayout: default\n---\n<p class="body-prose" data-visual-id="12345678-1234-4234-8234-123456789ac4" style="position:absolute;left:50%;top:50%;width:30%;height:12%;transform:translate(-50%,-50%)">User</p>`
+  const unrelatedResize = { ...change, target: { kind: 'html', path: [0], tag: 'p' }, textBefore: 'User', width: { before: 384, after: 420 } }
+  assert.throws(() => applyVisualChanges(unrelated, [unrelatedResize]), /Existing width belongs/)
+  assert.throws(() => applyVisualChanges(unrelated.replace('data-visual-id=', 'data-visual-width-source="30%" data-visual-id='), [unrelatedResize]), /Textbox width ownership no longer matches/)
   const fractional = { ...change, width: { before: 498.578, after: 253.24 } }
   const fractionalSaved = applyVisualChanges(source, [fractional])
   assert.equal(applyVisualChanges(fractionalSaved, [{ ...fractional, width: { before: 253.24, after: 498.578 } }]), source)
@@ -844,4 +1090,58 @@ test('text width is a source-owned reversible CSS width for HTML and cover field
   const coverRestored = applyVisualChanges(coverResized, [{ ...coverChange, textAfter: 'Heading', width: { before: 420, after: 300 } }])
   assert.equal(parseSync(coverRestored, 'slides.md').slides[0].frontmatter.visualWidth, undefined)
   assert.equal(coverRestored, cover)
+})
+
+test('source-backed text and image deletion round-trip through server receipts', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'visual-delete-html-'))
+  const entry = join(directory, 'slides.md')
+  const original = '---\nlayout: default\n---\n<div class="frame"><p>Keep</p><div class="body-prose">Remove me</div><img src="/photo.png" alt="Photo" /></div>\n'
+  try {
+    await writeFile(entry, original)
+    for (const path of [[0, 1], [0, 2]]) {
+      const { receipt } = await inspectDeckStructure(entry, 1, path)
+      const deleted = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+        action: 'delete', slideNumber: 1, path: receipt.path, tag: receipt.tag, hash: receipt.hash,
+      })
+      assert.ok(deleted.deletionToken)
+      await assert.rejects(syncDeckStructureChange(entry, revision(original), { action: 'restore', slideNumber: 1, token: deleted.deletionToken }), { status: 409 })
+      const reduced = await readFile(entry, 'utf8')
+      assert.notEqual(reduced, original)
+      const restored = await syncDeckStructureChange(entry, deleted.revision, { action: 'restore', slideNumber: 1, token: deleted.deletionToken })
+      assert.equal(await readFile(entry, 'utf8'), original)
+      await assert.rejects(syncDeckStructureChange(entry, restored.revision, { action: 'restore', slideNumber: 1, token: deleted.deletionToken }), { status: 409 })
+    }
+    const parent = (await inspectDeckStructure(entry, 1, [0])).receipt
+    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+      action: 'delete', slideNumber: 1, path: [0, 1], tag: 'div', hash: '0'.repeat(64),
+    }), { status: 409 })
+    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+      action: 'delete', slideNumber: 1, path: parent.path, tag: parent.tag, hash: parent.hash,
+    }), /leaf text and image/)
+    assert.equal(await readFile(entry, 'utf8'), original)
+    const empty = '---\nlayout: default\n---\n<div class="frame-content">  </div>\n'
+    await writeFile(entry, empty)
+    const container = (await inspectDeckStructure(entry, 1, [0])).receipt
+    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+      action: 'delete', slideNumber: 1, path: container.path, tag: container.tag, hash: container.hash,
+    }), /leaf text and image/)
+    for (const single of ['---\nlayout: default\n---\n<p>Only</p>', '---\nlayout: default\n---\n<p>Only</p>\n']) {
+      await writeFile(entry, single)
+      const receipt = (await inspectDeckStructure(entry, 1, [0])).receipt
+      const gone = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+        action: 'delete', slideNumber: 1, path: receipt.path, tag: receipt.tag, hash: receipt.hash,
+      })
+      await syncDeckStructureChange(entry, gone.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken })
+      assert.equal(await readFile(entry, 'utf8'), single)
+    }
+    const indented = '---\nlayout: default\n---\n<div class="frame-content">\n    <p>Remove</p>\n    <img src="/photo.png" />\n</div>\n'
+    await writeFile(entry, indented)
+    const first = (await inspectDeckStructure(entry, 1, [0, 0])).receipt
+    const gone = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+      action: 'delete', slideNumber: 1, path: first.path, tag: first.tag, hash: first.hash,
+    })
+    assert.match(await readFile(entry, 'utf8'), /<div class="frame-content">\n    <img src="\/photo.png" \/>/)
+    await syncDeckStructureChange(entry, gone.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken })
+    assert.equal(await readFile(entry, 'utf8'), indented)
+  } finally { await rm(directory, { recursive: true, force: true }) }
 })

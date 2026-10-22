@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import type { ElementKindName } from './visual-elements'
 
 /**
  * The visual editor's state as shown in Slidev's nav bar. The editor runs as its
@@ -14,6 +15,8 @@ export const editorUi = reactive({
   save: 'saved' as SaveState,
   canUndo: false,
   canRedo: false,
+  /** The editor can take a new element now (the slide's layout is checked by the menu). */
+  canInsert: false,
   /** Why the selected text cannot be edited. */
   notice: '',
   /** A save that failed; the draft is kept until the user discards it. */
@@ -21,4 +24,6 @@ export const editorUi = reactive({
   undo: () => {},
   redo: () => {},
   discard: () => {},
+  /** Adds an element from the + menu to the shown slide; rejects with a message to show. */
+  insert: async (_kind: ElementKindName, _file?: File) => {},
 })

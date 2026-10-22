@@ -215,7 +215,9 @@ The `syv-presentations` skill has the full rule with examples.
 The editor has one UI surface: Slidev's nav bar. Its controls (lock, save state, undo,
 redo) and its messages render from the theme's `custom-nav-controls.vue`, reading the
 shared `editorUi` store in `setup/visual-editor-ui.ts`. Add new editor UI there; do not
-add floating panels or buttons of the editor's own. The canvas keeps only what belongs
+add floating panels or buttons of the editor's own. The + menu there adds the element kinds
+listed in `setup/visual-elements.ts` (a textbox, an uploaded image), written to `slides.md` as
+HTML marked `data-visual-inserted="<kind>"`; a new kind is one entry in that table. The canvas keeps only what belongs
 to the selection: outlines and handles.
 
 ## Adding a layout to the theme

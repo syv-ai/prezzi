@@ -4,10 +4,12 @@ import type { Position } from './visual-position'
 import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
+import type { AuthorChange } from './visual-structure'
+import { elementKinds, freePlacement, insertedKind, type ElementKindName, type Placed } from './visual-elements'
 import type { VisualChange } from './visual-sync'
 import { classifyOwner, lockedMessage, renderOwnerFile } from './visual-source'
 import { editorUi } from './visual-editor-ui'
-import { anchoredResizeDimensions, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
+import { anchoredResizeDimensions, centeredResizeCompensation, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 
 declare const __DEV__: boolean
 type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
@@ -86,6 +88,7 @@ const VisualEditor = defineComponent({
     let unlockShortcuts: (() => void) | undefined
     let dragging: { draft: Draft; startX: number; startY: number; x: number; y: number; pointerId: number; moved: boolean; delta: Position; mode: 'move' | 'resize' | 'resize-width' | 'rotate'; startScale: number; dimensions: { x: number; y: number }; startWidth?: number; startInlineWidth?: string; startRotation: number; center: { x: number; y: number }; handle: string; width: number; height: number; angle: number; caretOnRelease?: boolean } | undefined
     let suppressDragClick = false
+    let justSelectedOnPointerDown: HTMLElement | null = null
     let priorUserSelect: string | undefined
     const restoreUserSelect = () => {
       if (priorUserSelect === undefined) return
@@ -214,8 +217,10 @@ const VisualEditor = defineComponent({
     const savedTextWidth = (node: HTMLElement, target: Target) => (target.kind === 'cover' || node.hasAttribute('data-visual-width'))
       && /^\d+(?:\.\d+)?px$/.test(node.style.width)
       ? Number.parseFloat(node.style.width) : layoutBoxSize(node).x
+    // A textbox from the + menu has a percentage width the editor may replace.
+    const insertedTextBox = (node: HTMLElement) => elementKinds[insertedKind(node.dataset.visualInserted) ?? 'image'].textBox
     const canResizeText = (draft: Draft) => !draft.textBox || draft.target.kind === 'cover'
-      || !draft.widthOriginal || draft.node.hasAttribute('data-visual-width')
+      || !draft.widthOriginal || draft.node.hasAttribute('data-visual-width') || insertedTextBox(draft.node)
     // offsetWidth/Height round CSS's fractional box sizes to integers. A resize
     // anchored against those rounded values drifts on percentage-sized elements.
     const layoutBoxSize = (node: HTMLElement): Position => {
@@ -230,6 +235,20 @@ const VisualEditor = defineComponent({
         x: dimension(style.width, node.offsetWidth, [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth]),
         y: dimension(style.height, node.offsetHeight, [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]),
       }
+    }
+    const resizePoint = (point: Position, canvas: DOMRect, node: HTMLElement): Position => {
+      const slidePosition = slidePoint(point, canvas)
+      const page = node.closest<HTMLElement>('.slidev-page')
+      return page ? { x: slidePosition.x * page.offsetWidth / 1280, y: slidePosition.y * page.offsetHeight / 720 } : slidePosition
+    }
+    const renderedBoxSize = (node: HTMLElement, canvas: DOMRect): Position => {
+      const box = layoutBoxSize(node)
+      const page = node.closest<HTMLElement>('.slidev-page')
+      // Boxes are measured in the page's CSS pixels.
+      const baseWidth = page?.offsetWidth || 1280
+      const baseHeight = page?.offsetHeight || 720
+      const dimensions = renderedDimensions(node)
+      return { x: box.x * dimensions.x * canvas.width / baseWidth, y: box.y * dimensions.y * canvas.height / baseHeight }
     }
     const renderedRotation = (node: HTMLElement) => { const value = node.dataset.visualRotate || node.style.rotate || '0'; return Number.parseFloat(value) || 0 }
     const applyModifierToSelection = (draft?: Draft) => {
@@ -383,6 +402,8 @@ const VisualEditor = defineComponent({
     }
     const resolveEditableTarget = (raw: Element): HTMLElement | null => {
       const page = slide()
+      const insertedImage = raw.closest<HTMLElement>('.slidev-layout.default [data-visual-inserted]')
+      if (insertedImage && page?.contains(insertedImage)) return insertedImage
       if (raw.closest('[data-visual-editor]')) return null
       const target = raw.closest<HTMLElement>('.slidev-page *')
       if (!target || !page?.contains(target)) return null
@@ -449,7 +470,16 @@ const VisualEditor = defineComponent({
       if (locked.value) return
       const target = identify(node)
       if (!target) return
-      if (selected.value === node) return
+      if (selected.value === node) {
+        const draft = drafts.get(draftKey(slideNumber(), target))
+        if (draft?.textEditable && !draft.node.isContentEditable && !refused(draft)) {
+          // The first click already holds a lock; replace it, or the old one leaks.
+          unlockShortcuts?.()
+          unlockShortcuts = lockShortcuts()
+          startTextEditing(draft, lastPointer)
+        }
+        return
+      }
       clearHover()
       if (selected.value) {
         selected.value.removeAttribute('data-visual-selected')
@@ -476,7 +506,6 @@ const VisualEditor = defineComponent({
             geometryVersion.value++
             if (receipt.kind === 'html') {
               draft!.textEditable = draft!.textCandidate
-              if (draft!.textEditable && selected.value === draft!.node && !locked.value && !dragging) startTextEditing(draft!, lastPointer)
               if (hasChange(draft!) && !dragging) scheduleSync(0)
             } else {
               if (dragging?.draft === draft) { dragging = undefined; restoreUserSelect() }
@@ -511,24 +540,27 @@ const VisualEditor = defineComponent({
       unlockShortcuts = undefined
       if (refused(draft)) {
         lockAsReadOnly(draft, draft.sourceKind === 'component' ? lockedMessage(classifyOwner(renderOwnerFile(node))) : lockedMessage(draft.sourceKind === 'markdown' ? 'markdown' : 'unknown-source'))
-      } else if (draft.textEditable) {
-        unlockShortcuts = lockShortcuts()
-        startTextEditing(draft)
-      } else if (draft.textCandidate) {
-        // Keys typed while the source check runs must not reach Slidev's navigation.
+      } else if (draft.textEditable || draft.textCandidate) {
+        // Selection is the first click; text editing begins only on a subsequent click.
+        // Keep navigation shortcuts suppressed while an asynchronous source check runs.
         unlockShortcuts = lockShortcuts()
       }
-      status.value = 'Klik og skriv; træk for at flytte. Shift-træk markerer tekst.'
+      status.value = 'Klik igen for at skrive; Delete/Backspace sletter det valgte element. Shift-træk markerer tekst.'
     }
     const onClick = (event: MouseEvent) => {
       if (locked.value) return
       if (suppressDragClick) {
         suppressDragClick = false
+        justSelectedOnPointerDown = null
         event.preventDefault(); event.stopPropagation()
         return
       }
       const target = event.target as Element
-      if (target.closest('[data-visual-text-drag]') && selected.value?.isContentEditable) {
+      const firstClick = justSelectedOnPointerDown && selected.value === justSelectedOnPointerDown
+        && (justSelectedOnPointerDown.contains(target) || !!target.closest('[data-visual-text-drag]'))
+      justSelectedOnPointerDown = null
+      if (firstClick) { event.preventDefault(); event.stopPropagation(); return }
+      if (target.closest('[data-visual-text-drag]') && selected.value) {
         const underSurface = targetAtPoint(event.clientX, event.clientY)
         const nested = underSurface ? resolveEditableTarget(underSurface) : null
         if (nested && nested !== selected.value) {
@@ -537,6 +569,7 @@ const VisualEditor = defineComponent({
         }
         event.preventDefault(); event.stopPropagation()
         const node = selected.value
+        if (!node.isContentEditable) { choose(node); return }
         if (event.detail >= 3 && !event.shiftKey) {
           const selection = window.getSelection()
           const range = document.createRange()
@@ -619,11 +652,10 @@ const VisualEditor = defineComponent({
         const rect = node.getBoundingClientRect()
         const canvas = slide()?.getBoundingClientRect()
         if (!canvas) return
-        const mode = event.ctrlKey || event.metaKey ? 'rotate' : draft.textBox ? 'resize-width' : 'resize'
+        const mode = draft.textBox ? 'resize-width' : 'resize'
         const handleName = handle.dataset.visualHandle ?? 'se'
-        const centerPoint = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
-        // Layout box dimensions are already in slide units; only pointer
-        // coordinates need conversion from viewport to slide space.
+        // Keep both the fixed anchor and pointer coordinates in the box's CSS pixels.
+        const centerPoint = resizePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas, node)
         const box = layoutBoxSize(node)
         const width = box.x * draft.dimensions.x
         const height = box.y * draft.dimensions.y
@@ -644,6 +676,20 @@ const VisualEditor = defineComponent({
         const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
         const initial = currentTranslate(node)
         dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode: 'move', startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation, caretOnRelease: false }
+        event.preventDefault(); event.stopPropagation()
+        return
+      }
+      if ((moveBorder || textDragSurface) && selected.value && (event.altKey || rotateModifier)) {
+        const node = selected.value
+        const draft = [...drafts.values()].find(item => item.node === node)
+        if (!draft || refused(draft)) return
+        const rect = node.getBoundingClientRect()
+        const canvas = slide()?.getBoundingClientRect()
+        if (!canvas) return
+        const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+        const initial = currentTranslate(node)
+        dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode: 'rotate', startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation }
+        if (textDragSurface) try { textDragSurface.setPointerCapture(event.pointerId) } catch {}
         event.preventDefault(); event.stopPropagation()
         return
       }
@@ -672,6 +718,7 @@ const VisualEditor = defineComponent({
       const insideSelected = selected.value?.contains(node)
       const wasSelected = selected.value === node
       choose(node)
+      if (!wasSelected) justSelectedOnPointerDown = node
       const target = identify(node)
       if (!target) return
       const draft = drafts.get(draftKey(slideNumber(), target))
@@ -684,7 +731,7 @@ const VisualEditor = defineComponent({
       const canvas = slide()?.getBoundingClientRect()
       if (!canvas) return
       const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
-      const mode = wasSelected && rotateModifier ? 'rotate' : 'move'
+      const mode = wasSelected && (rotateModifier || event.altKey) ? 'rotate' : 'move'
       const caretOnRelease = wasSelected && draft.textEditable && mode === 'move' && !event.shiftKey
       dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode, startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation, caretOnRelease }
       if (mode === 'rotate' || event.altKey) { event.preventDefault(); event.stopPropagation() }
@@ -726,14 +773,26 @@ const VisualEditor = defineComponent({
       if (dragging.mode === 'move') {
         const x = dx * 1280 / canvas.width, y = dy * 720 / canvas.height
         draft.node.style.translate = `${Math.round((dragging.x + x) * 100) / 100}px ${Math.round((dragging.y + y) * 100) / 100}px`
-        draft.delta = { x: Math.round((dragging.x + x - currentSourceTranslate(draft)) * 100) / 100, y: Math.round((dragging.y + y - currentSourceTranslate(draft, 'y')) * 100) / 100 }
+        draft.delta = { x: Math.round((dragging.delta.x + dx * 1280 / canvas.width) * 100) / 100, y: Math.round((dragging.delta.y + dy * 720 / canvas.height) * 100) / 100 }
       } else if (dragging.mode === 'rotate') {
         const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
+        // Measure each candidate angle from the same pre-gesture position.
+        draft.node.style.translate = `${dragging.x}px ${dragging.y}px`
         draft.rotation = rotationDegrees(dragging.center, slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point, dragging.startRotation)
         draft.node.style.rotate = `${draft.rotation}deg`; draft.node.dataset.visualRotate = String(draft.rotation)
+        // `rotate` transforms the element's own transform (including authored
+        // translate(-50%, -50%)). Keep the pre-gesture rendered bounds center
+        // fixed by measuring the rotated bounds and translating back to it.
+        const rect = draft.node.getBoundingClientRect()
+        const renderedCenter = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+        const correction = { x: dragging.center.x - renderedCenter.x, y: dragging.center.y - renderedCenter.y }
+        const page = draft.node.closest<HTMLElement>('.slidev-page')
+        const logicalCorrection = { x: correction.x * (page?.offsetWidth ?? 1280) / 1280, y: correction.y * (page?.offsetHeight ?? 720) / 720 }
+        draft.node.style.translate = `${Math.round((dragging.x + logicalCorrection.x) * 100) / 100}px ${Math.round((dragging.y + logicalCorrection.y) * 100) / 100}px`
+        draft.delta = { x: Math.round((dragging.delta.x + logicalCorrection.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalCorrection.y) * 100) / 100 }
       } else if (dragging.mode === 'resize-width') {
-        const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
-        const start = slidePoint({ x: dragging.startX, y: dragging.startY }, canvas)
+        const point = resizePoint({ x: event.clientX, y: event.clientY }, canvas, draft.node)
+        const start = resizePoint({ x: dragging.startX, y: dragging.startY }, canvas, draft.node)
         const width = Math.min(1280, resizedWidth(start, point, dragging.width, dragging.handle, dragging.angle) / dragging.dimensions.x)
         draft.width = width
         // Reflow can also move a box through its parent's alignment. Measure
@@ -742,24 +801,33 @@ const VisualEditor = defineComponent({
         draft.node.style.width = `${width}px`
         const rect = draft.node.getBoundingClientRect()
         const box = layoutBoxSize(draft.node)
-        const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
+        const center = resizePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas, draft.node)
         const opposite = ({ nw: 'se', ne: 'sw', e: 'w', se: 'nw', sw: 'ne', w: 'e' } as Record<string, string>)[dragging.handle]
         const fixed = rotatedHandlePoint(center, box.x * dragging.dimensions.x, box.y * dragging.dimensions.y, dragging.angle, opposite)
-        const offset = { x: Math.round((dragging.center.x - fixed.x) * 100) / 100, y: Math.round((dragging.center.y - fixed.y) * 100) / 100 }
-        draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
-        draft.delta = { x: Math.round((dragging.delta.x + offset.x) * 100) / 100, y: Math.round((dragging.delta.y + offset.y) * 100) / 100 }
+        const logicalOffset = { x: Math.round((dragging.center.x - fixed.x) * 100) / 100, y: Math.round((dragging.center.y - fixed.y) * 100) / 100 }
+        draft.node.style.translate = `${Math.round((dragging.x + logicalOffset.x) * 100) / 100}px ${Math.round((dragging.y + logicalOffset.y) * 100) / 100}px`
+        draft.delta = { x: Math.round((dragging.delta.x + logicalOffset.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalOffset.y) * 100) / 100 }
       } else {
-        const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
+        const point = resizePoint({ x: event.clientX, y: event.clientY }, canvas, draft.node)
         const nextDimensions = resizedDimensions(
-          slidePoint({ x: dragging.startX, y: dragging.startY }, canvas), point,
+          resizePoint({ x: dragging.startX, y: dragging.startY }, canvas, draft.node), point,
           dragging.width, dragging.height, dragging.dimensions, dragging.handle, dragging.angle,
         )
         draft.dimensions = nextDimensions
         draft.scale = nextDimensions.x
         draft.node.style.scale = `${nextDimensions.x} ${nextDimensions.y}`
-        const offset = anchoredResizeDimensions(dragging.width, dragging.height, dragging.width * nextDimensions.x / dragging.dimensions.x, dragging.height * nextDimensions.y / dragging.dimensions.y, dragging.handle, dragging.angle)
-        draft.node.style.translate = `${Math.round((dragging.x + offset.x) * 100) / 100}px ${Math.round((dragging.y + offset.y) * 100) / 100}px`
-        draft.delta = { x: Math.round((dragging.delta.x + offset.x) * 100) / 100, y: Math.round((dragging.delta.y + offset.y) * 100) / 100 }
+        const nextWidth = dragging.width * nextDimensions.x / dragging.dimensions.x
+        const nextHeight = dragging.height * nextDimensions.y / dragging.dimensions.y
+        const logicalOffset = anchoredResizeDimensions(dragging.width, dragging.height, nextWidth, nextHeight, dragging.handle, dragging.angle)
+        // translate(-50%, -50%) is applied to the scaled box. Its changing
+        // half-size shifts the box regardless of which handle was dragged.
+        if (/translate\s*\(\s*-50%\s*,\s*-50%\s*\)/i.test(draft.node.style.transform)) {
+          const centerShift = centeredResizeCompensation(dragging.width, dragging.height, nextWidth, nextHeight, dragging.angle)
+          logicalOffset.x += centerShift.x
+          logicalOffset.y += centerShift.y
+        }
+        draft.node.style.translate = `${Math.round((dragging.x + logicalOffset.x) * 100) / 100}px ${Math.round((dragging.y + logicalOffset.y) * 100) / 100}px`
+        draft.delta = { x: Math.round((dragging.delta.x + logicalOffset.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalOffset.y) * 100) / 100 }
       }
       updateDirty()
       geometryVersion.value++
@@ -780,11 +848,10 @@ const VisualEditor = defineComponent({
       dragging = undefined
       restoreUserSelect()
       // The source check may have confirmed the text while it was being dragged.
-      if (movedDraft.textEditable && selected.value === movedDraft.node && !movedDraft.node.isContentEditable && !locked.value) startTextEditing(movedDraft)
-      if (didMove && movedDraft.textEditable) {
+      if (didMove && movedDraft.textEditable && movedDraft.node.isContentEditable) {
         window.getSelection()?.removeAllRanges()
         restoreCaret(movedDraft.node)
-      } else if (caretOnRelease && movedDraft.textEditable) {
+      } else if (caretOnRelease && movedDraft.textEditable && movedDraft.node.isContentEditable) {
         placeCaretAtPoint(movedDraft.node, event.clientX, event.clientY)
         captureCaret()
       }
@@ -928,11 +995,31 @@ const VisualEditor = defineComponent({
       if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return
+      if (entry.deletion) {
+        syncing.value = true
+        try {
+          const op = entry.deletion
+          if (op.deleted) {
+            await postStructure({ action: 'restore', slideNumber: op.slideNumber, token: op.token })
+            op.deleted = false
+          } else {
+            const result = await postStructure({ action: 'delete', slideNumber: op.slideNumber, ...op.target })
+            if (!result.deletionToken) throw new Error('Deletion receipt is unavailable')
+            op.token = result.deletionToken
+            op.deleted = true
+          }
+          clearSelection()
+          history.step(direction); historyVersion.value++
+          status.value = direction === 'undo' ? 'Elementet er gendannet.' : 'Elementet er slettet igen.'
+        } catch (error) { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` }
+        finally { syncing.value = false }
+        return
+      }
       if (entry.structure) {
         syncing.value = true
         try {
           const op = entry.structure
-          if (op.action === 'insert') {
+          if (op.action === 'insert' || op.action === 'author') {
             const node = document.querySelector<HTMLElement>(`.slidev-page-${op.slideNumber} [data-visual-id="${op.identity}"]`)
             if (!node) throw new Error('Inserted component is no longer available')
             const layout = node.closest<HTMLElement>('.slidev-layout.default')!
@@ -941,14 +1028,19 @@ const VisualEditor = defineComponent({
             await postStructure({ action: 'remove', slideNumber: op.slideNumber, identity: op.identity, path: current.receipt.path, tag: current.receipt.tag, hash: current.receipt.hash })
             op.action = 'remove'  // Preserve the original source receipt for redo.
           } else {
-            if (!op.receipt) throw new Error('Component receipt is unavailable')
-            await postStructure({ action: 'insert', slideNumber: op.slideNumber, source: op.receipt, parentPath: op.parentPath ?? [], index: op.index ?? 0, identity: op.identity })
-            op.action = 'insert'
+            if (op.author) {
+              await postStructure({ ...op.author, identity: op.identity })
+              op.action = 'author'
+            } else {
+              if (!op.receipt) throw new Error('Component receipt is unavailable')
+              await postStructure({ action: 'insert', slideNumber: op.slideNumber, source: op.receipt, parentPath: op.parentPath ?? [], index: op.index ?? 0, identity: op.identity })
+              op.action = 'insert'
+            }
           }
           clearSelection()
           history.step(direction); historyVersion.value++
           status.value = direction === 'undo' ? 'Ændringen er fortrudt.' : 'Ændringen er gendannet.'
-          if (op.action === 'insert') await waitForIdentity(op.identity, op.slideNumber)
+          if (op.action === 'insert' || op.action === 'author') await waitForIdentity(op.identity, op.slideNumber)
         } catch (error) { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` }
         finally { syncing.value = false }
         return
@@ -999,7 +1091,8 @@ const VisualEditor = defineComponent({
             const marker = node.getAttribute('data-visual-width')
             const removesMarker = change.target.kind === 'html' && marker !== null
               && Math.abs(Number(marker) - change.width.after) < 0.01
-            node.style.width = restoresNaturalWidth || removesMarker ? '' : `${change.width.after}px`
+            node.style.width = restoresNaturalWidth ? '' : removesMarker
+              ? (node.getAttribute('data-visual-width-source') ?? '') : `${change.width.after}px`
             if (change.target.kind === 'html') {
               if (removesMarker || restoresNaturalWidth) node.removeAttribute('data-visual-width')
               else if (!node.hasAttribute('data-visual-width')) node.dataset.visualWidth = String(before.draft?.widthInitial ?? change.width.before)
@@ -1064,11 +1157,100 @@ const VisualEditor = defineComponent({
       sourceRevision = result.revision
       return result
     }
+    const deleteSelected = async () => {
+      if (locked.value || structuring || failed.value || composing || dragging) return
+      const slideNo = slideNumber()
+      const node = selected.value
+      const target = node && identify(node)
+      if (!target || target.kind === 'cover' || !node?.isConnected || node?.isContentEditable) return
+      const draft = node && [...drafts.values()].find(item => item.node === node)
+      if (target.kind === 'html' && draft?.sourceKind && draft.sourceKind !== 'html') return
+      structuring = true
+      try {
+        if (!(await flushDrafts()) || locked.value || slideNo !== slideNumber()) return
+        const path = selectedHtmlPath()
+        if (!path || !node) return
+        // The receipt names the element on disk; the delete still goes out against
+        // the editor's own revision, so a slides.md changed elsewhere is refused.
+        const checked = await receiptFor(slideNo, path, node)
+        if (checked.receipt.kind !== 'html') { status.value = 'Dette element er ikke skrevet som HTML på sliden.'; return }
+        const deletion = { path: checked.receipt.path, tag: checked.receipt.tag, hash: checked.receipt.hash }
+        syncing.value = true
+        const result = await postStructure({ action: 'delete', slideNumber: slideNo, ...deletion })
+        if (!result.deletionToken) throw new Error('Deletion receipt is unavailable')
+        history.recordDeletion({ slideNumber: slideNo, target: deletion, token: result.deletionToken, deleted: true })
+        historyVersion.value++
+        clearSelection()
+        status.value = 'Elementet er slettet. Fortryd for at gendanne det.'
+      } catch (error) { failed.value = true; status.value = `Kunne ikke slette elementet: ${error instanceof Error ? error.message : String(error)}` }
+      finally { syncing.value = false; structuring = false }
+    }
     const waitForIdentity = async (identity: string, slideNo = slideNumber()) => {
       for (let i = 0; i < 40; i++) {
         const node = document.querySelector<HTMLElement>(`.slidev-page-${slideNo} [data-visual-id="${identity}"]`)
         if (node) { if (slideNo === slideNumber()) choose(node); return }
         await new Promise(resolve => setTimeout(resolve, 100))
+      }
+    }
+    // Where a new element goes on the shown slide, in percent of the slide: clear of
+    // the elements already added, and inside the slide's frame when it has one.
+    const placementFor = (kind: ElementKindName) => {
+      const page = slide()
+      const layout = page?.querySelector<HTMLElement>('.slidev-layout.default')
+      if (!page || !layout) throw new Error('Elementer kan kun tilføjes på slides skrevet som HTML.')
+      const bounds = page.getBoundingClientRect()
+      const percent = (rect: DOMRect): Placed => ({
+        x: (rect.left + rect.width / 2 - bounds.left) / bounds.width * 100, y: (rect.top + rect.height / 2 - bounds.top) / bounds.height * 100,
+        width: rect.width / bounds.width * 100, height: rect.height / bounds.height * 100,
+      })
+      const shells = [...layout.children].filter((node): node is HTMLElement => node instanceof HTMLElement
+        && (node.classList.contains('slide-shell') || node.classList.contains('frame-shell')))
+      const shell = shells.length === 1 ? shells[0] : undefined
+      const shellName = shell?.classList.contains('frame-shell') ? 'frame-shell' as const : shell ? 'slide-shell' as const : null
+      const { width, height } = elementKinds[kind].size
+      const point = freePlacement([...layout.querySelectorAll<HTMLElement>('[data-visual-inserted]')].map(node => percent(node.getBoundingClientRect())), width, height)
+      const frame = shellName === 'frame-shell' ? percent(shell!.getBoundingClientRect()) : undefined
+      return { ...point, width, height, shell: shellName,
+        ...(frame ? { frame: { left: frame.x - frame.width / 2, top: frame.y - frame.height / 2, width: frame.width, height: frame.height } } : {}) }
+    }
+    const upload = async (file: File) => {
+      const form = new FormData()
+      form.append('image', file)
+      const response = await fetch('/__syv_upload', { method: 'POST', body: form })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || typeof result.url !== 'string')
+        throw new Error(response.status === 413 ? 'Billedet er for stort (højst 10 MB).' : response.status === 415 ? 'Billedet skal være PNG eller JPEG.' : 'Billedet kunne ikke uploades.')
+      return result.url as string
+    }
+    /** Adds a `kind` element to the shown slide; a kind that takes a file gets `file` uploaded first. */
+    const insertElement = async (kind: ElementKindName, file?: File) => {
+      if (locked.value || structuring || failed.value || composing || dragging || (syncing.value && !syncPromise))
+        throw new Error('Editoren er optaget; prøv igen om et øjeblik.')
+      const slideNo = slideNumber()
+      structuring = true
+      let url: string | undefined
+      try {
+        if (!(await flushDrafts()) || locked.value || slideNo !== slideNumber())
+          throw new Error('Editoren er optaget; prøv igen om et øjeblik.')
+        // Placed before anything is uploaded, so a slide that can't take it leaves no file behind.
+        const placement = placementFor(kind)
+        if ('accept' in elementKinds[kind] && !file) throw new Error('Vælg en fil.')
+        syncing.value = true
+        if (file) url = await upload(file)
+        const identity = crypto.randomUUID()
+        const author: AuthorChange = { action: 'author', slideNumber: slideNo, element: kind, ...placement, identity,
+          ...elementKinds[kind].initial, ...(file ? { url, alt: file.name } : {}) }
+        await postStructure(author)
+        url = undefined
+        history.recordStructure({ action: 'author', slideNumber: slideNo, identity, author })
+        historyVersion.value++
+        clearSelection()
+        await waitForIdentity(identity, slideNo)
+        status.value = 'Elementet er indsat. Fortryd for at fjerne det.'
+      } finally {
+        // An upload whose element never reached the slide is removed again.
+        if (url) void fetch(`/__syv_upload${url.slice('/uploads'.length)}`, { method: 'DELETE' }).catch(() => {})
+        syncing.value = false; structuring = false
       }
     }
     const flushDrafts = async () => {
@@ -1152,7 +1334,14 @@ const VisualEditor = defineComponent({
     document.addEventListener('pointerup', onPointerUp, true)
     document.addEventListener('pointercancel', onPointerCancel, true)
     document.addEventListener('dragstart', onDragStart, true)
-    const onContextMenu = (event: MouseEvent) => { if (dragging?.mode === 'rotate' && selected.value?.contains(event.target as Node)) event.preventDefault() }
+    const onContextMenu = (event: MouseEvent) => {
+      if (!selected.value || !(event.target instanceof Element)) return
+      const onTransformSurface = !!event.target.closest('[data-visual-handle], [data-visual-move-border], [data-visual-text-drag]')
+      if ((event.altKey || event.ctrlKey || event.metaKey || dragging?.mode === 'rotate')
+        && (selected.value.contains(event.target) || onTransformSurface)) {
+        event.preventDefault(); event.stopPropagation()
+      }
+    }
     const onModifierChange = (event: KeyboardEvent) => {
       modifiers.value = { alt: event.altKey, rotate: event.ctrlKey || event.metaKey, shift: event.shiftKey }
       applyModifierToSelection([...drafts.values()].find(item => item.node === selected.value))
@@ -1188,6 +1377,15 @@ const VisualEditor = defineComponent({
       if (event.key === 'Tab' && event.target === selected.value) {
         unlockShortcuts?.()
         unlockShortcuts = undefined
+      }
+      if (['Backspace', 'Delete'].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !composing && selected.value && !selected.value.isContentEditable) {
+        const target = event.target
+        if (!(target instanceof Node) || (target !== document.body && !selected.value.contains(target))) return
+        if (target instanceof Element && target.closest('input,textarea,[contenteditable]')) return
+        if (identify(selected.value)?.kind === 'cover') return
+        event.preventDefault(); event.stopPropagation()
+        void deleteSelected()
+        return
       }
       if (!(event.ctrlKey || event.metaKey) || event.altKey || composing) return
       const key = event.key.toLowerCase()
@@ -1346,12 +1544,14 @@ const VisualEditor = defineComponent({
     editorUi.undo = () => void runHistory('undo')
     editorUi.redo = () => void runHistory('redo')
     editorUi.discard = discard
+    editorUi.insert = insertElement
     watchEffect(() => {
       // Unsaved typing is undoable after its serialized save completes. A new edit
       // invalidates redo, so never offer redo while a draft is waiting to save.
       void historyVersion.value
       editorUi.canUndo = !locked.value && !failed.value && (dirty.value > 0 || history.undo.length > 0)
       editorUi.canRedo = !locked.value && !syncing.value && !failed.value && !dirty.value && history.redo.length > 0
+      editorUi.canInsert = !locked.value && !failed.value
       editorUi.save = failed.value ? 'failed' : syncing.value ? 'saving' : dirty.value ? 'unsaved' : 'saved'
       editorUi.failure = failed.value ? status.value : ''
       editorUi.notice = !failed.value && selected.value ? notice.value : ''
@@ -1364,21 +1564,19 @@ const VisualEditor = defineComponent({
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
       const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
+      const rotateMode = canTransform && modifiers.value.rotate
       return [
         !locked.value && selected.value ? h('div', { 'data-visual-editor': '', 'aria-label': 'Move selected component' }, (() => {
           const node = selected.value!
           const rect = node.getBoundingClientRect()
           const canvas = slide()?.getBoundingClientRect()
           if (!canvas) return []
-          const factorX = canvas.width / 1280, factorY = canvas.height / 720
           const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-          const box = layoutBoxSize(node)
-          const width = box.x * renderedDimensions(node).x * factorX
-          const height = box.y * renderedDimensions(node).y * factorY
+          const { x: width, y: height } = renderedBoxSize(node, canvas)
           const angle = renderedRotation(node)
-          const active = !modifiers.value.alt && !modifiers.value.rotate && !modifiers.value.shift
+          const active = !modifiers.value.shift
           const draft = selectionDraft
-          const textSurface = draft?.textEditable ? h('div', { 'data-visual-text-drag': '', 'aria-label': 'Move selected text', style: `position:fixed;left:${center.x - width / 2}px;top:${center.y - height / 2}px;width:${width}px;height:${height}px;z-index:2147483644;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center;cursor:move` }) : null
+          const textSurface = draft?.textEditable ? h('div', { 'data-visual-text-drag': '', ...(rotateMode ? { 'data-visual-rotate-mode': 'true' } : {}), 'aria-label': 'Move selected text', style: `position:fixed;left:${center.x - width / 2}px;top:${center.y - height / 2}px;width:${width}px;height:${height}px;z-index:2147483644;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center${rotateMode ? '' : ';cursor:move'}` }) : null
           const targets = [
             { name: 'n', handle: 'n', w: width, h: 8 }, { name: 'e', handle: 'e', w: 8, h: height },
             { name: 's', handle: 's', w: width, h: 8 }, { name: 'w', handle: 'w', w: 8, h: height },
@@ -1386,7 +1584,7 @@ const VisualEditor = defineComponent({
           ]
           return [textSurface, ...targets.map(({ name, handle, w, h: targetHeight }) => {
             const point = rotatedHandlePoint(center, width, height, angle, handle)
-            return h('div', { 'data-visual-move-border': name, style: `position:fixed;left:${point.x - w / 2}px;top:${point.y - targetHeight / 2}px;width:${w}px;height:${targetHeight}px;z-index:2147483645;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center;cursor:move` })
+            return h('div', { 'data-visual-move-border': name, ...(rotateMode ? { 'data-visual-rotate-mode': 'true' } : {}), style: `position:fixed;left:${point.x - w / 2}px;top:${point.y - targetHeight / 2}px;width:${w}px;height:${targetHeight}px;z-index:2147483645;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center${rotateMode ? '' : ';cursor:move'}` })
           })]
         })()) : null,
         // Text boxes resize width only; vertical and corner handles imply scaling.
@@ -1395,11 +1593,8 @@ const VisualEditor = defineComponent({
           const rect = node.getBoundingClientRect()
           const canvas = slide()?.getBoundingClientRect()
           if (!canvas) return null
-          const factorX = canvas.width / 1280, factorY = canvas.height / 720
           const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-          const box = layoutBoxSize(node)
-          const width = box.x * renderedDimensions(node).x * factorX
-          const height = box.y * renderedDimensions(node).y * factorY
+          const { x: width, y: height } = renderedBoxSize(node, canvas)
           const point = rotatedHandlePoint(center, width, height, renderedRotation(node), handle)
           const edge = handle.length === 1
           const horizontal = handle === 'n' || handle === 's'
@@ -1410,7 +1605,7 @@ const VisualEditor = defineComponent({
           const top = point.y - targetHeight / 2
           const rotation = edge ? `transform:rotate(${renderedRotation(node)}deg);transform-origin:center` : ''
           return h('button', { 'data-visual-handle': handle, class: edge ? 'visual-handle-edge' : 'visual-handle-corner',
-            'aria-label': `Resize ${handle}`, title: selectionDraft?.textBox ? 'Træk vandret for at ændre tekstfeltets bredde · Ctrl/Cmd-træk for at rotere' : 'Alt/Option-træk for at skalere · Ctrl/Cmd-træk for at rotere',
+            'aria-label': `Resize ${handle}`, title: selectionDraft?.textBox ? 'Alt/Option-træk i håndtaget ændrer bredden · Alt/Option-træk på teksten roterer' : 'Alt/Option-træk i håndtaget skalerer · Alt/Option-træk på elementet roterer',
             style: `position:fixed;left:${left}px;top:${top}px;width:${targetWidth}px;height:${targetHeight}px;padding:0;z-index:2147483647;cursor:${handle}-resize;pointer-events:${scaleMode ? 'auto' : 'none'};visibility:${scaleMode ? 'visible' : 'hidden'};touch-action:none;${rotation}` })
         })) : null,
       ]
