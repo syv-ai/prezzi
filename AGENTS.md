@@ -35,10 +35,10 @@ and organizes each deck as a workspace.
   Set up a checkout once with `make install` (`pnpm install`, `pnpm engine:build`, then
   `pnpm prezzi:link`, which symlinks `~/.local/bin/prezzi`), then run
   `prezzi` from anywhere: pick a deck to start/stop its dev server, open it, export
-  PDF/PNGs or build; `+ New presentation` scaffolds a dated deck and runs
+  HTML/PDF/PNGs or build; `+ New presentation` scaffolds a dated deck and runs
   `pnpm install`; `Archive` serves an archived deck's local `dist/` build. Dev
   servers are children of the CLI on free ports from 3040 up, and quitting stops
-  them. One-shot forms: `prezzi dev|export|build <deck>` and
+  them. One-shot forms: `prezzi dev|export|build <deck>` (`prezzi --help` documents every flag) and
   `prezzi new [name] [--title --subtitle --preset --yes]`. Inside a checkout or
   worktree it uses that checkout; elsewhere it uses the checkout it is linked from.
   `pnpm new` and `prezzi new` share `packages/cli/lib/create-deck.mjs`.
@@ -55,6 +55,11 @@ document that opens as the live deck. Holi runs `scripts/holi-setup.sh` once (in
 `bin/holi-slidev.mjs` runs the vendored CLI through `node_modules/@slidev/cli`, which puts the
 engine in global mode, so a deck outside `presentations/` resolves `theme: syv` and
 `@syv/slidev-blocks` from this checkout; it takes Slidev's own arguments (`export`, `build`).
+Decks export from their nav bar's Export menu (HTML, PDF, PDF with click steps, PowerPoint): the theme's
+dev server runs `prezzi export` on the deck it serves (`/__syv_export` in
+`packages/theme-syv/setup/vite-plugins.ts`) and answers with the file, which Holi's frame saves
+through its own save dialog. `prezzi export` also takes a path to any deck folder, so the vault
+agent can export a `.deck` the same way.
 
 The plugin ships two skills to a vault's agent: `holi/skills/prezzi` (decks in a vault, the
 Syv conventions, rendering slides to check them, and filing issues here), whose `references`

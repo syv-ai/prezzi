@@ -261,3 +261,17 @@ export function runQuiet(command, args, { cwd }) {
     child.once('exit', (code, signal) => { done(); resolve({ code: code ?? signal, output }) })
   })
 }
+
+// Ctrl+C reaches an attached step too, which then ends by SIGINT. The CLI
+// exits 130 for that (bin/prezzi.mjs reads exitCode), as --help says.
+export class Interrupted extends Error {
+  exitCode = 130
+}
+
+/** Throws unless an attached step `what` succeeded: Interrupted when it was stopped with Ctrl+C. */
+export function checkExit(code, what) {
+  if (code === 'SIGINT')
+    throw new Interrupted(`${what} stopped`)
+  if (code !== 0)
+    throw new Error(`${what} failed (${code})`)
+}

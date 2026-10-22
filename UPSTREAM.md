@@ -41,6 +41,7 @@ last touched it: this list is what an upstream sync merges against.
 
 ### packages/slidev
 
+- `node/commands/export.ts` — exports capture each slide at the end of its CSS animations and transitions (they are made instant and running ones finished), not mid-fade
 - `node/virtual/configs.ts` — reactive/HMR config virtual module
 - `node/vite/importGuard.ts` — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow
 - `node/vite/loaders.ts` — flag frontmatter-patch saves for HMR (hmrSlidesIndexes) so the canvas $frontmatter repaints live; without it a frontmatter-only patch leaves the slide's virtual module stale

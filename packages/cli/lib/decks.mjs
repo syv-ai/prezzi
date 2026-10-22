@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 export const DECK_DIR = /^(\d{2})-(\d{2})-(\d{4})-[a-z0-9-]+$/
@@ -83,4 +83,18 @@ export function findDeck(decks, query) {
   throw new Error(matches.length
     ? `"${query}" matches several decks:\n${matches.map(deck => `  ${deck.name}`).join('\n')}`
     : `No deck matches "${query}". Decks:\n${known}`)
+}
+
+// A deck named by its path instead: its folder or the slides.md in it, such as
+// a Holi vault's `talk.deck`. Null when `target` is not a path to one.
+export function deckAt(target, cwd = process.cwd()) {
+  let dir = path.resolve(cwd, target)
+  if (!existsSync(dir))
+    return null
+  if (!statSync(dir).isDirectory()) {
+    if (path.basename(dir) !== 'slides.md')
+      return null
+    dir = path.dirname(dir)
+  }
+  return readDeck(dir, path.basename(dir))
 }

@@ -29,5 +29,20 @@ export function repoPaths(root) {
     template: path.join(root, 'presentations', '_template'),
     slidevBin: path.join(root, 'packages', 'slidev', 'bin', 'slidev.mjs'),
     engineDist: path.join(root, 'packages', 'slidev', 'dist', 'cli.mjs'),
+    // The same engine by its node_modules link: run this way it is a global
+    // install, so a deck outside the workspace still finds the theme and blocks
+    // here (packages/slidev/node/resolver.ts, getRoots; bin/holi-slidev.mjs).
+    globalSlidevBin: path.join(root, 'node_modules', '@slidev', 'cli', 'bin', 'slidev.mjs'),
   }
+}
+
+// A deck under presentations/ is a workspace with its own link to the engine;
+// any other deck runs on the global one.
+export function slidevBinFor(paths, deck) {
+  return isInside(paths.presentations, deck.dir) ? paths.slidevBin : paths.globalSlidevBin
+}
+
+export function isInside(parent, dir) {
+  const relative = path.relative(parent, dir)
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative)
 }

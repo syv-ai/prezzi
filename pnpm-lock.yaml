@@ -322,6 +322,9 @@ importers:
       '@clack/prompts':
         specifier: ^1.8.1
         version: 1.8.1
+      playwright-chromium:
+        specifier: ^1.60.0
+        version: 1.61.1
 
   packages/client:
     dependencies:
@@ -703,6 +706,9 @@ importers:
       '@slidev/types':
         specifier: workspace:*
         version: link:../types
+      '@syv/prezzi':
+        specifier: workspace:*
+        version: link:../cli
       '@vue/compiler-dom':
         specifier: ^3.5.39
         version: 3.5.42

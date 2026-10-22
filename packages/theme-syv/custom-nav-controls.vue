@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { useNav } from '@slidev/client/composables/useNav.ts'
 import { navPinned } from '@slidev/client/state/index.ts'
+import IconButton from '@slidev/client/internals/IconButton.vue'
+import MenuButton from '@slidev/client/internals/MenuButton.vue'
 import VerticalDivider from '@slidev/client/internals/VerticalDivider.vue'
 import { choosePreset, type Preset } from './setup/preset'
 import { editorUi } from './setup/visual-editor-ui'
@@ -20,6 +22,49 @@ const save = computed(() => ({
   saving: { icon: 'i-carbon:renew animate-spin', label: 'Gemmer…' },
   failed: { icon: 'i-carbon:warning-alt', label: 'Ikke gemt' },
 })[editorUi.save])
+
+// Exports run on the dev server (setup/vite-plugins.ts, /__syv_export), so the
+// menu exists only there: never in a build or an exported HTML file.
+const canExport = import.meta.env.DEV
+const exports = [
+  { format: 'html', label: 'HTML', hint: 'Én fil, beholder animationer' },
+  { format: 'pdf', label: 'PDF', hint: 'Én side pr. slide' },
+  { format: 'pdf-clicks', label: 'PDF med klik-trin', hint: 'Én side pr. klik' },
+  { format: 'pptx', label: 'PowerPoint', hint: 'Slides som billeder, med noter' },
+] as const
+const exportMenu = ref(false)
+const exporting = ref<(typeof exports)[number] | null>(null)
+const exportFailure = ref('')
+const exportMessage = computed(() => exporting.value
+  ? `Eksporterer ${exporting.value.label} … det tager typisk et halvt til et helt minut.`
+  : exportFailure.value)
+
+async function exportAs(choice: (typeof exports)[number]) {
+  exportMenu.value = false
+  if (exporting.value) return
+  exportFailure.value = ''
+  exporting.value = choice
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}__syv_export?format=${choice.format}`, { headers: { 'x-syv-export': '1' } })
+    if (!response.ok) {
+      const body = await response.json().catch(() => null)
+      throw new Error(body?.error ?? `Serveren svarede ${response.status}`)
+    }
+    const disposition = response.headers.get('content-disposition') ?? ''
+    const name = decodeURIComponent(disposition.match(/filename\*=UTF-8''([^;]+)/)?.[1] ?? `slides.${choice.format === 'pdf-clicks' ? 'pdf' : choice.format}`)
+    const url = URL.createObjectURL(await response.blob())
+    // A download, not a navigation: Holi's deck frame allows it and asks where to save.
+    const link = Object.assign(document.createElement('a'), { href: url, download: name })
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  }
+  catch (error) {
+    exportFailure.value = `Eksporten fejlede: ${error instanceof Error ? error.message : String(error)}`
+  }
+  finally {
+    exporting.value = null
+  }
+}
 
 // The + menu: one item per kind in visual-elements.ts. Elements go on slides written
 // as HTML, which Slidev renders with the default layout (slide 1 defaults to cover).
@@ -76,9 +121,10 @@ function onOutside(event: PointerEvent) {
   if (menuOpen.value && !menuRoot.value?.contains(event.target as Node)) closeMenu()
 }
 
-// Routine autosave stays in the hoverable nav; failures and notices remain visible.
+// Routine autosave stays in the hoverable nav; failures, notices, the + menu and exports remain visible.
 watchEffect(() => {
   navPinned.value = showEditor.value && !editorLocked.value && (editorUi.save === 'failed' || !!message.value || menuOpen.value)
+    || !!exportMessage.value
 })
 
 const syncEditorLock = (event?: Event) => {
@@ -133,6 +179,39 @@ function toggle() {
     <span class="sr-only">Toggle Syv preset</span>
     <div class="i-carbon-contrast syv-preset-icon" :data-preset="preset" />
   </button>
+  <!-- One export at a time: while one runs there is no menu to open, only its progress. -->
+  <IconButton v-if="canExport && exporting" :title="`Eksporterer ${exporting.label} …`" disabled>
+    <div class="i-carbon:renew animate-spin" />
+  </IconButton>
+  <MenuButton v-else-if="canExport" v-model="exportMenu">
+    <template #button="{ value }">
+      <IconButton title="Eksportér" :active="value">
+        <div class="i-carbon:download" />
+      </IconButton>
+    </template>
+    <template #menu>
+      <div class="syv-export-menu">
+        <button v-for="choice in exports" :key="choice.format" class="syv-export-choice" @click="exportAs(choice)">
+          <span>{{ choice.label }}</span>
+          <span class="syv-export-hint">{{ choice.hint }}</span>
+        </button>
+      </div>
+    </template>
+  </MenuButton>
+  <Teleport v-if="canExport" to="body">
+    <Transition name="syv-editor-message">
+      <div
+        v-if="exportMessage"
+        class="syv-editor-message bg-main border border-main rounded-md shadow-xl"
+        :data-tone="exporting ? 'info' : 'error'"
+        :role="exporting ? 'status' : 'alert'"
+      >
+        <div :class="exporting ? 'i-carbon:renew animate-spin' : 'i-carbon:warning-alt'" class="syv-editor-message-icon" />
+        <span class="syv-export-text">{{ exportMessage }}</span>
+        <button v-if="!exporting" class="syv-editor-message-action border border-main rounded" @click="exportFailure = ''">Luk</button>
+      </div>
+    </Transition>
+  </Teleport>
   <template v-if="showEditor">
     <VerticalDivider />
     <button
@@ -242,6 +321,30 @@ function toggle() {
 }
 :root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar .slidev-icon-btn:focus-visible {
   outline-color: var(--accent);
+}
+.syv-export-menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 15rem;
+}
+.syv-export-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0.4rem 0.9rem;
+  font: 14px/1.35 system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+.syv-export-choice:hover {
+  background: var(--surface-strong, rgba(127, 127, 127, 0.15));
+}
+.syv-export-hint {
+  font-size: 12px;
+  opacity: 0.65;
+}
+.syv-export-text {
+  white-space: pre-line;
 }
 .syv-editor-concealed {
   visibility: hidden;
