@@ -21,11 +21,6 @@ const save = computed(() => ({
   failed: { icon: 'i-carbon:warning-alt', label: 'Ikke gemt' },
 })[editorUi.save])
 
-// Routine autosave stays in the hoverable nav; failures and notices remain visible.
-watchEffect(() => {
-  navPinned.value = showEditor.value && !editorLocked.value && (editorUi.save === 'failed' || !!message.value || menuOpen.value)
-})
-
 // The + menu: one item per kind in visual-elements.ts. Elements go on slides written
 // as HTML, which Slidev renders with the default layout (slide 1 defaults to cover).
 const kinds = Object.keys(elementKinds) as ElementKindName[]
@@ -80,6 +75,11 @@ function onMenuKeydown(event: KeyboardEvent) {
 function onOutside(event: PointerEvent) {
   if (menuOpen.value && !menuRoot.value?.contains(event.target as Node)) closeMenu()
 }
+
+// Routine autosave stays in the hoverable nav; failures and notices remain visible.
+watchEffect(() => {
+  navPinned.value = showEditor.value && !editorLocked.value && (editorUi.save === 'failed' || !!message.value || menuOpen.value)
+})
 
 const syncEditorLock = (event?: Event) => {
   editorLocked.value = event

@@ -284,6 +284,8 @@ export function applyStructureChange(source: string, change: StructureChange, re
       width = width / frame.width * 100
       height = height / frame.height * 100
     }
+    const round = (value: number) => Math.round(value * 100) / 100
+    ;[x, y, width, height] = [x, y, width, height].map(round)
     const style = `position:absolute;left:${x}%;top:${y}%;width:${width}%;height:${height}%;transform:translate(-50%,-50%)`
     for (const candidate of parseSync(source, 'slides.md').slides) {
       const root = parseTemplate(candidate.content, { comments: true })

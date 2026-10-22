@@ -205,7 +205,10 @@ function serveUploadedImage(userRoot: string, req: IncomingMessage, res: ServerR
     return
   }
 
-  const pathname = (req.url || '').split('?')[0]
+  const [pathname, query = ''] = (req.url || '').split('?')
+  // Slidev compiles <img src="/uploads/…"> into an import of the image, which asks
+  // for it with ?import and expects a module whose default export is its URL.
+  const asModule = new URLSearchParams(query).has('import')
   const match = new RegExp(`^\\/uploads\\/([a-f0-9]{32})\\.(png|jpg)$`).exec(pathname.slice(base.length))
   if (!match) {
     next()
@@ -237,6 +240,11 @@ function serveUploadedImage(userRoot: string, req: IncomingMessage, res: ServerR
       }
 
       res.statusCode = 200
+      if (asModule) {
+        res.setHeader('Content-Type', 'text/javascript')
+        res.end(`export default ${JSON.stringify(`${base}/uploads/${filename}.${ext}`)}`)
+        return
+      }
       res.setHeader('Content-Type', mime)
       res.setHeader('Content-Length', info.size)
       res.setHeader('X-Content-Type-Options', 'nosniff')

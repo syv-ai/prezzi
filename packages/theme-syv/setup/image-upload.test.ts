@@ -119,6 +119,10 @@ describe('uploaded image serving', () => {
       assert.equal(response.statusCode, 200)
       assert.equal(response.headers['Content-Type'], 'image/jpeg')
       assert.deepEqual(response.body, image)
+      // A slide's <img src> arrives as an import of the image: answer with its URL as a module.
+      const imported = await invoke(middleware.serve, `/demo/uploads/${filename}?import`)
+      assert.equal(imported.headers['Content-Type'], 'text/javascript')
+      assert.equal(imported.body?.toString(), `export default "/demo/uploads/${filename}"`)
       const head = await invoke(middleware.serve, `/demo/uploads/${filename}`, 'HEAD')
       assert.equal(head.statusCode, 200)
       assert.equal(head.body, undefined)
