@@ -40,6 +40,8 @@ interface Draft {
   rotation: number
   sourceKind?: string
   sourcePath?: number[]
+  /** Found again by its text after slides.md changed elsewhere; its rendered path may be stale too. */
+  relocated?: boolean
 }
 
 const rotationCursor = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M25 11a10 10 0 1 0 1 9' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M21 5l6 6-8 1' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, crosshair`
@@ -341,13 +343,36 @@ const VisualEditor = defineComponent({
       for (const index of target.path) node = node?.children[index] ?? null
       return node?.tagName.toLowerCase() === target.tag ? node as HTMLElement : null
     }
+    // A draft found again by its text after slides.md changed elsewhere may render
+    // at another position now: bind it to the one element showing that text.
+    const relocatedNode = (draft: Draft, atPath: HTMLElement | null) => {
+      const text = (node: HTMLElement) => readText(node, draft.target).replace(/\s+/g, ' ').trim()
+      const expected = draft.textBefore.replace(/\s+/g, ' ').trim()
+      if (atPath && text(atPath) === expected) return atPath
+      const layout = document.querySelector<HTMLElement>(`.slidev-page-${draft.slideNumber} .slidev-layout.default`)
+      if (!layout || draft.target.kind !== 'html') return null
+      const className = draft.node.getAttribute('class') ?? ''
+      const found = [...layout.querySelectorAll<HTMLElement>(draft.target.tag)].filter(node => (node.getAttribute('class') ?? '') === className && text(node) === expected)
+      const path = found.length === 1 ? elementPath(found[0], layout) : null
+      if (!path) return null
+      drafts.delete(draftKey(draft.slideNumber, draft.target))
+      draft.target = { ...draft.target, path }
+      drafts.set(draftKey(draft.slideNumber, draft.target), draft)
+      return found[0]
+    }
     const rebindDrafts = () => {
       if (rebinding || ![...drafts.values()].some(draft => !draft.node.isConnected)) return
       rebinding = true
       try {
-        for (const draft of drafts.values()) {
+        for (const draft of [...drafts.values()]) {
           if (draft.node.isConnected) continue
-          const node = findRenderedNode(draft.slideNumber, draft.target)
+          let node = findRenderedNode(draft.slideNumber, draft.target)
+          if (draft.relocated) {
+            node = relocatedNode(draft, node)
+            // Nothing left to save and nowhere to show it: read it afresh when selected.
+            if (!node && !hasChange(draft)) { drafts.delete(draftKey(draft.slideNumber, draft.target)); continue }
+            if (node) draft.relocated = false
+          }
           if (!node) continue
           const wasSelected = selected.value === draft.node
           const pendingText = draft.textEditable ? draftTextForRender(draft.textState) : draft.textBefore
@@ -878,11 +903,75 @@ const VisualEditor = defineComponent({
     const onDragStart = (event: DragEvent) => {
       if (dragging || event.altKey || event.ctrlKey || event.metaKey) event.preventDefault()
     }
-    const loadRevision = async () => {
+    const diskRevision = async () => {
       const response = await fetch('/__pi_visual_edit/state')
       if (!response.ok) throw new Error('Kunne ikke hente deck-versionen')
-      sourceRevision = (await response.json()).revision
+      return (await response.json()).revision as string
     }
+    const loadRevision = async () => { sourceRevision = await diskRevision() }
+
+    // slides.md changed and this editor did not write it: an agent, the side editor,
+    // a git pull. Editing goes on from the file as it now is. Undo steps describe the
+    // old file, so they go. A draft with nothing to save is read from the slide again
+    // when next selected; one still to be saved, or being typed in, is found again in
+    // the new file by its text, and keeps its changes and fails if it can't be.
+    class OutsideChange extends Error {}
+    const relocate = async (draft: Draft) => {
+      if (draft.target.kind !== 'html' || draft.sourceKind !== 'html') return
+      const params = new URLSearchParams({
+        slideNumber: String(draft.slideNumber), path: (draft.sourcePath ?? draft.target.path).join(','),
+        tag: draft.target.tag, className: draft.node.getAttribute('class') ?? '', text: draft.textBefore.replace(/\s+/g, ' ').trim(),
+      })
+      const identity = draft.node.getAttribute('data-visual-id')
+      if (identity) params.set('identity', identity)
+      const response = await fetch(`/__pi_visual_edit/receipt?${params}`)
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || result.receipt?.kind !== 'html') throw new Error(result.error ?? 'Elementet findes ikke længere')
+      draft.sourcePath = result.receipt.path
+      draft.relocated = true
+    }
+    const followOutsideChange = async (revision: string) => {
+      sourceRevision = revision
+      history.clear()
+      historyVersion.value++
+      const editing = selected.value?.isContentEditable ? selected.value : null
+      if (!dirty.value && !failedDrafts.size && !editing) {
+        clearSelection()
+        status.value = 'slides.md er ændret udefra; du redigerer videre i den nye version.'
+        return
+      }
+      for (const [key, draft] of [...drafts]) {
+        if (failedDrafts.has(draft)) continue
+        if (!hasChange(draft) && draft.node !== editing) { drafts.delete(key); continue }
+        try { await relocate(draft) }
+        catch {
+          failedDrafts.add(draft)
+          failed.value = true
+          status.value = 'slides.md er ændret udefra, og elementet findes ikke længere uændret dér. Intet blev overskrevet; ændringen er beholdt her.'
+        }
+      }
+    }
+    /** After a 409: follows slides.md if someone else changed it, and says whether that was the cause. */
+    const changedOutside = async (code: number) => {
+      if (code !== 409) return false
+      const revision = await diskRevision().catch(() => sourceRevision)
+      if (revision === sourceRevision) return false
+      await followOutsideChange(revision)
+      return true
+    }
+    // A slide update this editor did not cause: check whether slides.md moved on,
+    // once nothing of ours is being written.
+    let outsideCheck: number | undefined
+    const checkOutsideChange = () => {
+      window.clearTimeout(outsideCheck)
+      outsideCheck = window.setTimeout(async () => {
+        if (syncing.value || syncPromise || structuring || dragging || composing) return checkOutsideChange()
+        if (!sourceRevision || failed.value) return
+        const revision = await diskRevision().catch(() => sourceRevision)
+        if (revision !== sourceRevision && !syncing.value && !syncPromise && !structuring) await followOutsideChange(revision)
+      }, 300)
+    }
+    import.meta.hot?.on('vite:afterUpdate', checkOutsideChange)
     const sync = (): Promise<void> => {
       if (syncPromise) return syncPromise
       // Never snapshot a partial movement: a pending typing debounce may fire
@@ -916,6 +1005,9 @@ const VisualEditor = defineComponent({
           if (!sourceRevision) await loadRevision()
           const response = await fetch('/__pi_visual_edit/sync', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, changes }) })
           const result = await response.json()
+          // Refused because slides.md changed elsewhere: the drafts are found again
+          // in the new file and saved from there by the next sync (finally below).
+          if (!response.ok && await changedOutside(response.status)) return
           if (!response.ok) throw new Error(result.error ?? 'Synkronisering fejlede')
           sourceRevision = result.revision
           history.record(changes)
@@ -985,6 +1077,7 @@ const VisualEditor = defineComponent({
       unlockShortcuts?.(); unlockShortcuts = undefined
       drafts.clear(); failedDrafts.clear(); updateDirty()
     }
+    const outsideUndo = 'slides.md er ændret udefra, så fortryd-historikken er nulstillet. Intet blev overskrevet.'
     const runHistory = async (direction: 'undo' | 'redo') => {
       if (locked.value || dragging || composing || failedDrafts.size) return
       if (debounce !== undefined) { clearTimeout(debounce); debounce = undefined }
@@ -1000,10 +1093,10 @@ const VisualEditor = defineComponent({
         try {
           const op = entry.deletion
           if (op.deleted) {
-            await postStructure({ action: 'restore', slideNumber: op.slideNumber, token: op.token })
+            await postStructure({ action: 'restore', slideNumber: op.slideNumber, token: op.token }, { retry: false })
             op.deleted = false
           } else {
-            const result = await postStructure({ action: 'delete', slideNumber: op.slideNumber, ...op.target })
+            const result = await postStructure({ action: 'delete', slideNumber: op.slideNumber, ...op.target }, { retry: false })
             if (!result.deletionToken) throw new Error('Deletion receipt is unavailable')
             op.token = result.deletionToken
             op.deleted = true
@@ -1011,7 +1104,7 @@ const VisualEditor = defineComponent({
           clearSelection()
           history.step(direction); historyVersion.value++
           status.value = direction === 'undo' ? 'Elementet er gendannet.' : 'Elementet er slettet igen.'
-        } catch (error) { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` }
+        } catch (error) { if (error instanceof OutsideChange) status.value = outsideUndo; else { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` } }
         finally { syncing.value = false }
         return
       }
@@ -1025,15 +1118,15 @@ const VisualEditor = defineComponent({
             const layout = node.closest<HTMLElement>('.slidev-layout.default')!
             const path = elementPath(node, layout)!
             const current = await receiptFor(op.slideNumber, path, node)
-            await postStructure({ action: 'remove', slideNumber: op.slideNumber, identity: op.identity, path: current.receipt.path, tag: current.receipt.tag, hash: current.receipt.hash })
+            await postStructure({ action: 'remove', slideNumber: op.slideNumber, identity: op.identity, path: current.receipt.path, tag: current.receipt.tag, hash: current.receipt.hash }, { retry: false })
             op.action = 'remove'  // Preserve the original source receipt for redo.
           } else {
             if (op.author) {
-              await postStructure({ ...op.author, identity: op.identity })
+              await postStructure({ ...op.author, identity: op.identity }, { retry: false })
               op.action = 'author'
             } else {
               if (!op.receipt) throw new Error('Component receipt is unavailable')
-              await postStructure({ action: 'insert', slideNumber: op.slideNumber, source: op.receipt, parentPath: op.parentPath ?? [], index: op.index ?? 0, identity: op.identity })
+              await postStructure({ action: 'insert', slideNumber: op.slideNumber, source: op.receipt, parentPath: op.parentPath ?? [], index: op.index ?? 0, identity: op.identity }, { retry: false })
               op.action = 'insert'
             }
           }
@@ -1041,7 +1134,7 @@ const VisualEditor = defineComponent({
           history.step(direction); historyVersion.value++
           status.value = direction === 'undo' ? 'Ændringen er fortrudt.' : 'Ændringen er gendannet.'
           if (op.action === 'insert' || op.action === 'author') await waitForIdentity(op.identity, op.slideNumber)
-        } catch (error) { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` }
+        } catch (error) { if (error instanceof OutsideChange) status.value = outsideUndo; else { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` } }
         finally { syncing.value = false }
         return
       }
@@ -1060,6 +1153,7 @@ const VisualEditor = defineComponent({
           body: JSON.stringify({ revision: sourceRevision, changes }),
         })
         const result = await response.json()
+        if (!response.ok && await changedOutside(response.status)) throw new OutsideChange()
         if (!response.ok) throw new Error(result.error ?? 'Kunne ikke fortryde ændringen')
         sourceRevision = result.revision
         // HMR may replace the slide later than this response. Apply the
@@ -1120,6 +1214,7 @@ const VisualEditor = defineComponent({
         failed.value = false
         status.value = direction === 'undo' ? 'Ændringen er fortrudt.' : 'Ændringen er gendannet.'
       } catch (error) {
+        if (error instanceof OutsideChange) { status.value = outsideUndo; return }
         failed.value = true
         status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}. Ingen ændringer blev overskrevet.`
       } finally { syncing.value = false }
@@ -1149,10 +1244,16 @@ const VisualEditor = defineComponent({
         throw new Error('This component is no longer source-backed')
       return { revision: result.revision, receipt: source }
     }
-    const postStructure = async (change: Record<string, unknown>) => {
+    // An insert, delete or paste checks its own target, so after slides.md changed
+    // elsewhere it is sent again against the new file; an undo step is not.
+    const postStructure = async (change: Record<string, unknown>, { retry = true } = {}): Promise<any> => {
       if (!sourceRevision) await loadRevision()
       const response = await fetch('/__pi_visual_edit/structure', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, change }) })
       const result = await response.json()
+      if (!response.ok && await changedOutside(response.status)) {
+        if (!retry) throw new OutsideChange()
+        return postStructure(change, { retry: false })
+      }
       if (!response.ok) throw new Error(result.error ?? 'Structural change failed')
       sourceRevision = result.revision
       return result

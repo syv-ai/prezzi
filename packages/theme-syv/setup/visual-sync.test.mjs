@@ -1023,9 +1023,30 @@ test('slide 1 without a layout renders as a cover, so it takes no new elements',
   assert.throws(() => applyStructureChange(deck, { ...text, slideNumber: 2, element: 'video' }), /Unknown element kind/)
 })
 
+test('when slides.md changes elsewhere the editor follows it, and undo starts over', () => {
+  // An agent's or the side editor's write used to fail the next save until a reload.
+  assert.match(editorSource, /const followOutsideChange = async \(revision: string\) => \{\s*sourceRevision = revision\s*history\.clear\(\)/)
+  assert.match(editorSource, /if \(!response\.ok && await changedOutside\(response\.status\)\) return/)
+  assert.match(editorSource, /if \(!retry\) throw new OutsideChange\(\)\s*return postStructure\(change, \{ retry: false \}\)/)
+  assert.match(editorSource, /import\.meta\.hot\?\.on\('vite:afterUpdate', checkOutsideChange\)/)
+  const history = createVisualHistory()
+  history.record([heading('Changed')])
+  history.clear()
+  assert.equal(history.undo.length + history.redo.length, 0)
+})
+
+test('the restart button restarts Slidev itself, not only Vite', async () => {
+  const cli = await readEditorFile(new URL('../../slidev/node/cli.ts', import.meta.url), 'utf8')
+  assert.match(cli, /server\.restart = async \(\) => restartServer\(\)/)
+  const plugins = await readEditorFile(new URL('./vite-plugins.ts', import.meta.url), 'utf8')
+  assert.match(plugins, /req\.url === '\/restart'[\s\S]*?server\.restart\(\)/)
+  assert.match(controlsSource, /fetch\('\/__pi_visual_edit\/restart', \{ method: 'POST' \}\)/)
+})
+
 test('structural writes go out against the revision of the editor\'s own last write', () => {
   // Reloading the revision before an insert or delete would let older undo steps
-  // skip the conflict check after slides.md changed elsewhere.
+  // skip the conflict check after slides.md changed elsewhere; the editor only
+  // takes the file's revision when following such a change, which clears undo.
   assert.deepEqual(editorSource.match(/.*await loadRevision\(\).*/g).map(line => line.trim()), [
     'if (!sourceRevision) await loadRevision()',
     'if (!sourceRevision) await loadRevision()',

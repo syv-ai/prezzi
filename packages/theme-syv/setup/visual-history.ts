@@ -56,6 +56,11 @@ export function createVisualHistory() {
       undo.push({ forward: [], backward: [], deletion })
       redo.length = 0
     },
+    /** Forgets every step: they describe a file that has since changed elsewhere. */
+    clear() {
+      undo.length = 0
+      redo.length = 0
+    },
     step(direction: 'undo' | 'redo') {
       const from = direction === 'undo' ? undo : redo
       const to = direction === 'undo' ? redo : undo
