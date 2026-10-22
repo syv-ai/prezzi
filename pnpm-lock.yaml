@@ -292,6 +292,9 @@ importers:
       '@iconify-json/carbon':
         specifier: ^1.1.0
         version: 1.2.24
+      '@slidev/cli':
+        specifier: workspace:*
+        version: link:packages/slidev
       '@slidev/theme-default':
         specifier: 0.25.0
         version: 0.25.0

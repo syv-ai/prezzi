@@ -166,6 +166,15 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
       slidesPath = await realpath(options.entry)
     },
     configureServer(server) {
+      // The editor holds a slide's hot updates while its text is being typed
+      // (visual-editor.ts) and asks for them once focus leaves; send them back
+      // to that page only.
+      const hot = server.environments?.client?.hot ?? server.ws
+      hot.on('syv:release-updates', (data: { updates?: unknown }, client: { send: (payload: any) => void }) => {
+        const updates = (Array.isArray(data?.updates) ? data.updates : []).filter((update: any) => update?.type === 'js-update'
+          && typeof update.path === 'string' && typeof update.acceptedPath === 'string' && Number.isFinite(update.timestamp))
+        if (updates.length) client.send({ type: 'update', updates })
+      })
       server.middlewares.use('/__pi_visual_edit', async (req, res) => {
         res.setHeader('content-type', 'application/json; charset=utf-8')
         const fail = (code: number, message: string) => { res.statusCode = code; res.end(JSON.stringify({ error: message })) }

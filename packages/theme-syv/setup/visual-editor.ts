@@ -1356,7 +1356,32 @@ const VisualEditor = defineComponent({
     window.addEventListener('blur', clearModifier)
     const onCompositionStart = () => { composing = true }
     const onCompositionEnd = () => { composing = false; if (dirty.value) scheduleSync() }
+    // Each autosave rewrites slides.md, and applying its hot update remounts the
+    // slide under the caret. While text on the slide has focus, its updates are
+    // held, and once focus leaves the dev server sends them again (vite-plugins.ts).
+    type HotUpdate = { type: string; path: string }
+    const heldUpdates = new Map<string, HotUpdate>()
+    const typing = () => {
+      const active = document.activeElement
+      return active instanceof HTMLElement && active.isContentEditable && !!slide()?.contains(active)
+    }
+    const holdUpdates = (payload: { updates: HotUpdate[] }) => {
+      if (!typing()) return
+      for (let i = payload.updates.length - 1; i >= 0; i--) {
+        if (payload.updates[i].type !== 'js-update') continue
+        const [update] = payload.updates.splice(i, 1)
+        heldUpdates.set(update.path, update)
+      }
+    }
+    const releaseUpdates = () => {
+      if (!heldUpdates.size || typing()) return
+      import.meta.hot?.send('syv:release-updates', { updates: [...heldUpdates.values()] })
+      heldUpdates.clear()
+    }
+    import.meta.hot?.on('vite:beforeUpdate', holdUpdates)
     const onBlur = (event: FocusEvent) => {
+      // Focus settles after focusout; another text on the slide may take it.
+      setTimeout(releaseUpdates)
       if (event.target !== selected.value) return
       if (dirty.value) scheduleSync()
       // HMR detaches the focused node with no new focus target; do not unlock then.
@@ -1532,6 +1557,8 @@ const VisualEditor = defineComponent({
       document.removeEventListener('compositionstart', onCompositionStart, true)
       document.removeEventListener('compositionend', onCompositionEnd, true)
       document.removeEventListener('focusout', onBlur, true)
+      import.meta.hot?.off('vite:beforeUpdate', holdUpdates)
+      if (heldUpdates.size) import.meta.hot?.send('syv:release-updates', { updates: [...heldUpdates.values()] })
       document.removeEventListener('keydown', onKeyDown, true)
       document.removeEventListener('selectionchange', onSelectionChange)
       window.removeEventListener('resize', updateHandleGeometry)
