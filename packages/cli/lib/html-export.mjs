@@ -1,8 +1,8 @@
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { runAttached } from './processes.mjs'
+import { checkExit, runAttached } from './processes.mjs'
 import { slidevBinFor } from './repo.mjs'
 
 // A deck as one .html file that opens from disk with its animations intact.
@@ -61,8 +61,16 @@ export async function exportHtml(ctx, deck, { target, withoutNotes = false, log 
   if (existing)
     throw new Error(`${deck.name} has its own ${existing}; HTML export adds one of its own and does not merge them yet`)
 
+  // Checked before the minute-long build, not after it.
+  if (existsSync(target) && statSync(target).isDirectory())
+    throw new Error(`--output for html is a file, not a folder (got: ${target})`)
+  mkdirSync(path.dirname(target), { recursive: true })
+
   // Built from a copy, so a dev server or the visual editor on the deck never sees the extra config.
   const stage = mkdtempSync(path.join(os.tmpdir(), 'prezzi-html-'))
+  // Ctrl+C between steps exits without running finally; the copy goes then too.
+  const removeStage = () => rmSync(stage, { recursive: true, force: true })
+  process.once('exit', removeStage)
   try {
     cpSync(deck.dir, stage, {
       recursive: true,
@@ -77,9 +85,7 @@ export async function exportHtml(ctx, deck, { target, withoutNotes = false, log 
     const args = [slidevBinFor(ctx.paths, deck), 'build', 'slides.md', '--base', './', '--router-mode', 'hash', '--out', out]
     if (withoutNotes)
       args.push('--without-notes')
-    const code = await runAttached(process.execPath, args, { cwd: stage })
-    if (code !== 0)
-      throw new Error(`Build failed (${code})`)
+    checkExit(await runAttached(process.execPath, args, { cwd: stage }), 'Build')
 
     log.step('Inlining scripts, styles and images')
     const { chromium } = await import('playwright-chromium')
@@ -99,7 +105,8 @@ export async function exportHtml(ctx, deck, { target, withoutNotes = false, log 
     }
   }
   finally {
-    rmSync(stage, { recursive: true, force: true })
+    process.off('exit', removeStage)
+    removeStage()
   }
 }
 
@@ -162,11 +169,23 @@ export function referencePattern(file) {
   return new RegExp(`(?<=[\`"'(])(?:\\.{0,2}/)*(?:${alternatives})(?=[\`"')?#])`, 'g')
 }
 
+// An animated PNG (acTL before the image data) or WebP (VP8X animation flag).
+// A canvas would keep only its first frame.
+export function isAnimated(data, ext) {
+  if (ext === '.png') {
+    const actl = data.indexOf('acTL', 8, 'latin1')
+    return actl > 0 && actl < data.indexOf('IDAT', 8, 'latin1')
+  }
+  if (ext === '.webp')
+    return data.toString('latin1', 12, 16) === 'VP8X' && (data[20] & 0x02) !== 0
+  return false
+}
+
 async function encodeFile(page, file) {
   const ext = path.extname(file).toLowerCase()
   const original = readFileSync(file)
   const uri = `data:${MIME[ext] ?? 'application/octet-stream'};base64,${original.toString('base64')}`
-  if (!RESIZABLE.has(ext))
+  if (!RESIZABLE.has(ext) || isAnimated(original, ext))
     return uri
   const smaller = await reencodeImage(page, uri)
   return smaller && smaller.length < uri.length ? smaller : uri

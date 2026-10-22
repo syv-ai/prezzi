@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { bundleBuild, referencePattern } from '../lib/html-export.mjs'
+import { bundleBuild, isAnimated, referencePattern } from '../lib/html-export.mjs'
+import { checkExit, Interrupted } from '../lib/processes.mjs'
 
 const matches = (file, text) => text.search(referencePattern(file)) !== -1
 
@@ -54,4 +55,20 @@ test('a build becomes one file with script, styles and referenced files inlined'
   finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('animated PNGs and WebPs are kept as they are, not redrawn as one frame', () => {
+  const png = (...chunks) => Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ...chunks.map(type => Buffer.concat([Buffer.alloc(4), Buffer.from(type, 'latin1'), Buffer.alloc(4)]))])
+  assert.equal(isAnimated(png('IHDR', 'acTL', 'IDAT', 'IEND'), '.png'), true)
+  assert.equal(isAnimated(png('IHDR', 'IDAT', 'IEND'), '.png'), false)
+  const webp = (flags) => { const data = Buffer.alloc(30); data.write('RIFF', 0, 'latin1'); data.write('WEBP', 8, 'latin1'); data.write('VP8X', 12, 'latin1'); data[20] = flags; return data }
+  assert.equal(isAnimated(webp(0x02), '.webp'), true)
+  assert.equal(isAnimated(webp(0x10), '.webp'), false)
+  assert.equal(isAnimated(Buffer.from([0xFF, 0xD8]), '.jpg'), false)
+})
+
+test('a step stopped with Ctrl+C exits 130; other failures throw their code', () => {
+  assert.throws(() => checkExit('SIGINT', 'Build'), error => error instanceof Interrupted && error.exitCode === 130)
+  assert.throws(() => checkExit(2, 'Export'), /Export failed \(2\)/)
+  assert.doesNotThrow(() => checkExit(0, 'Build'))
 })

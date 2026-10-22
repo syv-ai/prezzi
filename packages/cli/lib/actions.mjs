@@ -3,7 +3,7 @@ import path from 'node:path'
 import { isCancel, log, select, spinner, text } from '@clack/prompts'
 import { createDeck, deckSlug, defaultTitle, randomName, validatePreset, validateSlug } from './create-deck.mjs'
 import { exportHtml, fileSize } from './html-export.mjs'
-import { runAttached, runQuiet } from './processes.mjs'
+import { checkExit, runAttached, runQuiet } from './processes.mjs'
 import { isInside, slidevBinFor } from './repo.mjs'
 
 // A spinner on a terminal; plain log lines when output is piped.
@@ -91,9 +91,7 @@ export async function exportDeck(ctx, deck, { format = 'pdf', output, withClicks
   args.push(withClicks ? '--with-clicks' : '--no-with-clicks')
   if (range !== undefined)
     args.push('--range', range)
-  const code = await runAttached(process.execPath, args, { cwd: deck.dir })
-  if (code !== 0)
-    throw new Error(`Export failed (${code})`)
+  checkExit(await runAttached(process.execPath, args, { cwd: deck.dir }), 'Export')
   log.success(`Exported ${target}`)
   return target
 }
@@ -101,9 +99,7 @@ export async function exportDeck(ctx, deck, { format = 'pdf', output, withClicks
 export async function buildDeck(ctx, deck) {
   await prepareDeck(ctx, deck)
   log.step(`Building ${deck.name}`)
-  const code = await runAttached(process.execPath, [slidevBinFor(ctx.paths, deck), 'build', 'slides.md'], { cwd: deck.dir })
-  if (code !== 0)
-    throw new Error(`Build failed (${code})`)
+  checkExit(await runAttached(process.execPath, [slidevBinFor(ctx.paths, deck), 'build', 'slides.md'], { cwd: deck.dir }), 'Build')
   const target = path.join(deck.dir, 'dist')
   log.success(`Built ${target}`)
   return target

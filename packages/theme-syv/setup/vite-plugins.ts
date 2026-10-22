@@ -1,8 +1,9 @@
-import { spawn } from 'node:child_process'
+import { type ChildProcess, spawn } from 'node:child_process'
 import { createReadStream } from 'node:fs'
 import { mkdtemp, realpath, rm, stat } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { createRequire } from 'node:module'
+import { pipeline } from 'node:stream/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { Plugin } from 'vite'
@@ -72,6 +73,8 @@ const EXPORTS: Record<string, { args: string[]; extension: string; type: string 
  * serves with `prezzi export` and answers with the file as a download; the
  * nav bar's export menu calls it. Exports run one at a time, into a temporary
  * folder, so nothing is written beside the deck (a Holi vault would sync it).
+ * The menu sends `x-syv-export: 1`: a header a page elsewhere cannot add
+ * without a preflight, so an <img> or link on another site cannot start one.
  */
 function deckExport(options: ResolvedSlidevOptions): Plugin | Plugin[] {
   if (options.mode !== 'dev') return []
@@ -91,43 +94,59 @@ function deckExport(options: ResolvedSlidevOptions): Plugin | Plugin[] {
           res.setHeader('content-type', 'application/json; charset=utf-8')
           res.end(JSON.stringify({ error: message }))
         }
-        const problem = localRequestProblem(req)
+        const problem = localRequestProblem(req) ?? (req.headers['x-syv-export'] === '1' ? null : 'Export requests come from the deck\'s menu')
         if (problem) return fail(403, problem)
         const format = new URL(req.url ?? '', 'http://localhost').searchParams.get('format') ?? ''
         const kind = EXPORTS[format]
         if (req.method !== 'GET' || !kind) return fail(404, 'Unknown export')
         if (running) return fail(409, 'An export is already running')
         running = true
-        const dir = await mkdtemp(join(tmpdir(), 'syv-export-'))
-        const cleanUp = () => { running = false; void rm(dir, { recursive: true, force: true }) }
+        let dir: string | undefined
+        let child: ChildProcess | undefined
+        let done = false
+        // prezzi runs Slidev and a browser in its own process group; stop them all.
+        const stop = () => {
+          if (child?.pid && child.exitCode === null && child.signalCode === null) try { process.kill(-child.pid, 'SIGTERM') } catch {}
+        }
+        // The response closes once whether the export succeeds, fails or the page
+        // goes away (a reload, a closed tab or Holi pane): stop it, free the lock.
+        const cleanUp = () => {
+          if (done) return
+          done = true
+          running = false
+          stop()
+          process.off('exit', stop)
+          if (dir) void rm(dir, { recursive: true, force: true })
+        }
+        res.once('close', cleanUp)
+        process.once('exit', stop)
         try {
+          dir = await mkdtemp(join(tmpdir(), 'syv-export-'))
+          if (done) return void rm(dir, { recursive: true, force: true })
           const file = join(dir, `${fileName}.${kind.extension}`)
           const log: string[] = []
           const code = await new Promise<number | string>((resolve, reject) => {
-            const child = spawn(process.execPath, [prezzi, 'export', deckDir, ...kind.args, '--output', file], {
+            child = spawn(process.execPath, [prezzi, 'export', deckDir, ...kind.args, '--output', file], {
               cwd: deckDir,
+              detached: true,
               stdio: ['ignore', 'pipe', 'pipe'],
               env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' },
             })
             const record = (chunk: Buffer) => { log.push(...chunk.toString().split(/\r?\n/).filter(Boolean)); log.splice(0, log.length - 40) }
-            child.stdout.on('data', record)
-            child.stderr.on('data', record)
+            child.stdout!.on('data', record)
+            child.stderr!.on('data', record)
             child.once('error', reject)
             child.once('exit', (exitCode, signal) => resolve(exitCode ?? signal ?? 1))
           })
-          if (code !== 0) {
-            cleanUp()
-            return fail(500, log.slice(-12).join('\n') || `Export failed (${code})`)
-          }
+          if (done) return
+          if (code !== 0) return fail(500, log.slice(-12).join('\n') || `Export failed (${code})`)
           res.setHeader('content-type', kind.type)
           res.setHeader('content-length', String((await stat(file)).size))
           res.setHeader('content-disposition', `attachment; filename="${basename(file).replace(/[^\x20-\x7E]|"/g, '_')}"; filename*=UTF-8''${encodeURIComponent(basename(file))}`)
-          const stream = createReadStream(file)
-          stream.once('close', cleanUp)
-          stream.pipe(res)
+          await pipeline(createReadStream(file), res)
         } catch (error) {
-          cleanUp()
-          fail(500, error instanceof Error ? error.message : 'Export failed')
+          if (!res.headersSent) fail(500, error instanceof Error ? error.message : 'Export failed')
+          else res.destroy()
         }
       })
     },

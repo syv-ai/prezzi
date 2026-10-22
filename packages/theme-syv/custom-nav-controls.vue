@@ -41,10 +41,11 @@ const exportMessage = computed(() => exporting.value
 
 async function exportAs(choice: (typeof exports)[number]) {
   exportMenu.value = false
+  if (exporting.value) return
   exportFailure.value = ''
   exporting.value = choice
   try {
-    const response = await fetch(`${import.meta.env.BASE_URL}__syv_export?format=${choice.format}`)
+    const response = await fetch(`${import.meta.env.BASE_URL}__syv_export?format=${choice.format}`, { headers: { 'x-syv-export': '1' } })
     if (!response.ok) {
       const body = await response.json().catch(() => null)
       throw new Error(body?.error ?? `Serveren svarede ${response.status}`)
@@ -178,10 +179,14 @@ function toggle() {
     <span class="sr-only">Toggle Syv preset</span>
     <div class="i-carbon-contrast syv-preset-icon" :data-preset="preset" />
   </button>
-  <MenuButton v-if="canExport" v-model="exportMenu" :disabled="!!exporting">
+  <!-- One export at a time: while one runs there is no menu to open, only its progress. -->
+  <IconButton v-if="canExport && exporting" :title="`Eksporterer ${exporting.label} …`" disabled>
+    <div class="i-carbon:renew animate-spin" />
+  </IconButton>
+  <MenuButton v-else-if="canExport" v-model="exportMenu">
     <template #button="{ value }">
-      <IconButton :title="exporting ? `Eksporterer ${exporting.label} …` : 'Eksportér'" :active="value">
-        <div :class="exporting ? 'i-carbon:renew animate-spin' : 'i-carbon:download'" />
+      <IconButton title="Eksportér" :active="value">
+        <div class="i-carbon:download" />
       </IconButton>
     </template>
     <template #menu>
