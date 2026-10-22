@@ -418,6 +418,15 @@ test('visual editor inserts multiline text as caret-safe line breaks and restore
   assert.match(editorSource, /if \(text\.includes\('\\n'\)\) selected\.value\.setAttribute\('data-visual-multiline', ''\)/)
 })
 
+test('typing holds the slide\'s hot updates until focus leaves the text', async () => {
+  // Applying an autosave's hot update remounts the slide under the caret.
+  assert.match(editorSource, /import\.meta\.hot\?\.on\('vite:beforeUpdate', holdUpdates\)/)
+  assert.match(editorSource, /const holdUpdates = [\s\S]*?if \(!typing\(\)\) return[\s\S]*?payload\.updates\.splice\(i, 1\)/)
+  assert.match(editorSource, /const onBlur = \(event: FocusEvent\) => \{\s*\/\/[^\n]*\n\s*setTimeout\(releaseUpdates\)/)
+  const plugins = await readEditorFile(new URL('./vite-plugins.ts', import.meta.url), 'utf8')
+  assert.match(plugins, /hot\.on\('syv:release-updates'[\s\S]*?client\.send\(\{ type: 'update', updates \}\)/)
+})
+
 test('routine autosave does not pin the navigation bar', () => {
   assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value \|\| menuOpen\.value\)/)
   assert.doesNotMatch(controlsSource, /editorUi\.save !== 'saved'/)
