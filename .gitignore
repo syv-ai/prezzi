@@ -17,6 +17,9 @@ slides-export/
 slides-export.html
 slides-export.pptx
 
+# Audience results: answers people typed during a talk (theme setup/audience-store.ts)
+presentations/*/audience/
+
 # Environment
 .env
 .env.*
