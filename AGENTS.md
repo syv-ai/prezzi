@@ -115,6 +115,19 @@ The layout renders an iframe pointed at Miro's `live-embed/<id>` URL with the ch
 stripped. The board must be visible to anyone with the link for the embed to load
 without authentication.
 
+## Audience participation
+
+Decks can run polls, word clouds, Q&A and quizzes that the audience answers from their phones.
+Phones join through a relay, `syv-ai/join` (deployed at `join.syv.ai`), never through the dev
+server: the theme's `setup/audience-plugin.ts` is the relay's host inside the dev server. It
+opens a room only when the presenter presses Start in the nav bar, and only for a deck with
+`audience: true`. The relay's address and token come from `~/.config/prezzi/config.json` or
+`PREZZI_JOIN_URL` / `PREZZI_JOIN_TOKEN`. Answers are saved to `<deck>/audience/` (gitignored),
+and exports show the newest real session's results. The pieces live in
+`packages/theme-syv/setup/audience-*.ts`, the components are `Audience*.vue`, and
+`prezzi audience simulate` fakes phones. `.agents/skills/syv-presentations/references/audience.md`
+is the author's guide.
+
 ## Owning the engine
 
 The Slidev runtime is **vendored** (not an npm dependency) under

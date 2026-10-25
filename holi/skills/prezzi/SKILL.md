@@ -79,6 +79,9 @@ slide skeleton (a title zone, then a centred content pane above the footer):
 - **A component that animates in JS** (`requestAnimationFrame`, timers) shows its end state
   when `useNav().isPrintMode` is true (import `useNav` from `@slidev/client`), so exports
   catch it finished. CSS animations and transitions need nothing: exports finish them.
+- **Audience participation** (polls, word clouds, Q&A, quizzes answered from phones): the
+  `Audience*` components around plain HTML, with `audience: true` in the headmatter.
+  `references/audience.md` has the forms, the set-up and what is stored.
 - **Layouts the theme has**: `default`, `cover`, `end`, `two-cols`, `section`, plus the blocks.
   Anything else falls back to Slidev's default theme with a light background that clashes.
 
