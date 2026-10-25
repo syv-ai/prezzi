@@ -82,7 +82,8 @@ visual editor can edit, and every deck is edited in the browser during review. U
 the block compositions for the markup: `references/blocks/html-form.md` has a
 copy-ready snippet for each block, and the catalogue below describes what each block
 is for. Do not set `layout: <block>` on new slides; the frontmatter form is legacy and
-stays only in older decks. The canonical decks are the right place to look for slide
+stays only in older decks. Quote a frontmatter value that holds `: `
+(`title: 'Øvelse: vend bordet'`); unquoted, YAML reads it as a mapping, not text. The canonical decks are the right place to look for slide
 *patterns* not yet promoted to a block — when you find such a pattern, flag it to the
 user as a candidate for a new block.
 

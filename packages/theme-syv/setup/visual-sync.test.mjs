@@ -427,6 +427,15 @@ test('typing holds the slide\'s hot updates until focus leaves the text', async 
   assert.match(plugins, /hot\.on\('syv:release-updates'[\s\S]*?client\.send\(\{ type: 'update', updates \}\)/)
 })
 
+test('a title that YAML reads as a mapping is not a title', () => {
+  // `title: Øvelse: vend bordet` crashed the dev server's HMR (title.trim()) on every save.
+  const [, slide] = parseSync('---\ntitle: Deck\n---\n\n# Cover\n\n---\ntitle: Øvelse: vend bordet\n---\n\n<h1>Vend bordet</h1>\n', 'slides.md').slides
+  assert.deepEqual(slide.frontmatter.title, { Øvelse: 'vend bordet' })
+  assert.equal(slide.title, undefined)
+  const [, heading] = parseSync('---\ntitle: Deck\n---\n\n# Cover\n\n---\ntitle: Øvelse: x\n---\n\n# Vend bordet\n', 'slides.md').slides
+  assert.equal(heading.title, 'Vend bordet')
+})
+
 test('routine autosave does not pin the navigation bar', () => {
   assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value \|\| menuOpen\.value\)/)
   assert.doesNotMatch(controlsSource, /editorUi\.save !== 'saved'/)
