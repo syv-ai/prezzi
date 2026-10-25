@@ -66,6 +66,8 @@ slide skeleton (a title zone, then a centred content pane above the footer):
 - **The cover is the headmatter**, not a slide of its own: `layout: cover` (or `cover-classic`,
   `cover-centered`) with `title` and `subtitle` in the first frontmatter block. A separate cover
   slide leaves a blank first page.
+- **Quote a frontmatter value that holds `: `**, such as `title: 'Øvelse: vend bordet'`.
+  Unquoted, YAML reads it as a mapping, not text, and the slide loses its title.
 - **One HTML block per slide, with no blank lines inside it.** A blank line ends markdown's HTML
   mode and the rest of the slide renders as raw text.
 - **No `<script>` in a slide**: it is ignored. Anything interactive or stateful is a Vue

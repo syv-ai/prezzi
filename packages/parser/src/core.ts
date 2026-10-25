@@ -185,8 +185,12 @@ export function parseSlide(raw: string, options: SlidevParserOptions = {}): Omit
 
   let title
   let level
-  if (frontmatter.title || frontmatter.name) {
-    title = frontmatter.title || frontmatter.name
+  // Only text is a title: `title: Øvelse: x` parses as a YAML mapping, which the
+  // dev server's HMR (title.trim()) and the nav cannot use; such a slide falls back
+  // to its heading as one without a title does.
+  const named = [frontmatter.title, frontmatter.name].find(value => typeof value === 'string' && value)
+  if (named) {
+    title = named
   }
   else {
     const match = content.match(RE_HEADING)

@@ -47,6 +47,10 @@ last touched it: this list is what an upstream sync merges against.
 - `node/vite/importGuard.ts` — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow
 - `node/vite/loaders.ts` — flag frontmatter-patch saves for HMR (hmrSlidesIndexes) so the canvas $frontmatter repaints live; without it a frontmatter-only patch leaves the slide's virtual module stale
 
-### packages/parser, packages/types
+### packages/parser
+
+- `src/core.ts` — a slide's `title` (and `name`) from frontmatter is used only when it is a string; otherwise the slide takes its heading as a title, as one without a title does. An unquoted `title: Øvelse: x` is a YAML mapping, and the dev server's HMR crashed on `title.trim()`
+
+### packages/types
 
 None.
