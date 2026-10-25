@@ -58,7 +58,7 @@ const left = computed(() => quiz.value?.endsAt && !revealed.value ? Math.max(0, 
 <style scoped>
 .audience-element { position: relative; }
 .audience-joinable { padding-right: 7.5rem; min-height: 8rem; }
-.audience-body { position: relative; }
+.audience-body { position: relative; isolation: isolate; }
 .audience-slot :deep(h2) { font-family: var(--font-display); font-weight: 400; font-size: 1.9rem; line-height: 1.2; margin: 0 0 1.1rem; color: var(--fg); padding-right: 5rem; }
 .audience-slot :deep(img) { max-height: 9rem; border-radius: 0.5rem; margin-bottom: 1rem; }
 .audience-slot :deep(ul) { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }

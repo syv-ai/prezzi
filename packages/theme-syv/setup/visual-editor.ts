@@ -7,7 +7,7 @@ import { createVisualHistory } from './visual-history'
 import type { AuthorChange } from './visual-structure'
 import { elementKinds, freePlacement, insertedKind, type ElementKindName, type Placed } from './visual-elements'
 import type { VisualChange } from './visual-sync'
-import { classifyOwner, lockedMessage, renderOwnerFile, sourceElement } from './visual-source'
+import { classifyOwner, lockedMessage, renderOwnerFile, sourceElement, sourceText } from './visual-source'
 import { audienceKinds } from './audience-markup'
 import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, centeredResizeCompensation, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
@@ -1232,22 +1232,23 @@ const VisualEditor = defineComponent({
     }
     const receiptFor = async (slideNo: number, path: number[], expected?: HTMLElement) => {
       const written = expected && sourceElement(expected)
+      const writtenText = expected ? sourceText(expected).replace(/\s+/g, ' ').trim() : ''
       const signature = (node: HTMLElement) => {
         const other = sourceElement(node)
         return other.tag === written?.tag && other.className === written.className
-          && (node.textContent ?? '').replace(/\s+/g, ' ').trim() === (expected?.textContent ?? '').replace(/\s+/g, ' ').trim()
+          && sourceText(node).replace(/\s+/g, ' ').trim() === writtenText
       }
       const rendered = expected ? [...document.querySelectorAll<HTMLElement>(`.slidev-page-${slideNo} .slidev-layout.default *`)].filter(signature) : []
       const occurrence = expected ? rendered.indexOf(expected) : -1
       const identity = expected?.getAttribute('data-visual-id')
-      const hints = expected && written ? `&tag=${encodeURIComponent(written.tag)}&className=${encodeURIComponent(written.className)}&text=${encodeURIComponent((expected.textContent ?? '').replace(/\s+/g, ' ').trim())}${identity ? `&identity=${encodeURIComponent(identity)}` : `&occurrence=${occurrence}&candidateCount=${rendered.length}`}` : ''
+      const hints = expected && written ? `&tag=${encodeURIComponent(written.tag)}&className=${encodeURIComponent(written.className)}&text=${encodeURIComponent(writtenText)}${identity ? `&identity=${encodeURIComponent(identity)}` : `&occurrence=${occurrence}&candidateCount=${rendered.length}`}` : ''
       const response = await fetch(`/__pi_visual_edit/receipt?slideNumber=${slideNo}&path=${path.join(',')}${hints}`)
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'Kunne ikke hente komponenten')
       const source = result.receipt
       if (expected && written && source.kind === 'html' && (source.tag !== written.tag
         || source.className !== written.className
-        || source.text !== (expected.textContent ?? '').replace(/\s+/g, ' ').trim()))
+        || source.text !== writtenText))
         throw new Error('This component is no longer source-backed')
       return { revision: result.revision, receipt: source }
     }

@@ -30,7 +30,7 @@ const counts = computed(() => summary.value?.kind === 'poll' ? summary.value.cou
 <style scoped>
 .audience-element { position: relative; }
 .audience-joinable { padding-right: 7.5rem; min-height: 8rem; }
-.audience-body { position: relative; }
+.audience-body { position: relative; isolation: isolate; }
 .audience-slot { position: relative; z-index: 1; }
 .audience-slot :deep(h2) { font-family: var(--font-display); font-weight: 400; font-size: 1.9rem; line-height: 1.2; margin: 0 0 1.1rem; color: var(--fg); }
 .audience-slot :deep(ul) { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.55rem; }

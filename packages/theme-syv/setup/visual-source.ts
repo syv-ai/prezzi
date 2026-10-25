@@ -55,3 +55,19 @@ export function sourceElement(node: Element): { tag: string; className: string }
   if (!name) return { tag: node.tagName.toLowerCase(), className: node.getAttribute('class') ?? '' }
   return { tag: name.toLowerCase(), className: String(instance.vnode.props?.class ?? '') }
 }
+
+/**
+ * An element's text as slides.md has it. For the root of a component written in
+ * a slide, only the text the slide passed in (its slot), not what the component
+ * draws around it (counts, warnings, a QR code's label).
+ */
+export function sourceText(node: Element): string {
+  if (!slideComponent(node)) return node.textContent ?? ''
+  let text = ''
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+  for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+    const parent = current.parentElement
+    if (parent && classifyOwner(renderOwnerFile(parent)).kind === 'slide') text += current.textContent ?? ''
+  }
+  return text
+}
