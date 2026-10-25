@@ -2,6 +2,7 @@ import { defineAppSetup } from '@slidev/types'
 import { watchEffect } from 'vue'
 import { configs } from '@slidev/client/env.ts'
 import { setupVisualEditor } from './visual-editor'
+import { setupAudience } from './audience-ui'
 import { countUp } from '../directives/countup'
 import { applyPreset, clearStoredPreset, type Preset, readStoredPreset, resolvePreset } from './preset'
 
@@ -28,4 +29,5 @@ export default defineAppSetup(({ app, router }) => {
     applyPreset(fromHeadmatter)
   })
   setupVisualEditor(router)
+  setupAudience()
 })
