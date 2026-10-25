@@ -5,6 +5,7 @@ import { navPinned } from '@slidev/client/state/index.ts'
 import IconButton from '@slidev/client/internals/IconButton.vue'
 import MenuButton from '@slidev/client/internals/MenuButton.vue'
 import VerticalDivider from '@slidev/client/internals/VerticalDivider.vue'
+import AudienceNavControls from './audience-nav-controls.vue'
 import { choosePreset, type Preset } from './setup/preset'
 import { editorUi } from './setup/visual-editor-ui'
 import { type ElementKindName, elementKinds } from './setup/visual-elements'
@@ -222,6 +223,7 @@ function toggle() {
       </div>
     </Transition>
   </Teleport>
+  <AudienceNavControls />
   <template v-if="showEditor">
     <VerticalDivider />
     <button

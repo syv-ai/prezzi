@@ -21,7 +21,8 @@
     "@syv/prezzi": "workspace:*",
     "@vue/compiler-dom": "^3.5.39",
     "@vueuse/math": "catalog:frontend",
-    "jpeg-js": "^0.4.4"
+    "jpeg-js": "^0.4.4",
+    "uqr": "catalog:prod"
   },
   "peerDependencies": {
     "@slidev/cli": "^52.16.0",

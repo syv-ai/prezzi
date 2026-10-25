@@ -3,8 +3,10 @@ import { log } from '@clack/prompts'
 import { buildDeck, exportDeck, newDeck, startDeck } from './actions.mjs'
 import { deckAt, findDeck, listDecks } from './decks.mjs'
 import { interactive } from './interactive.mjs'
+import { readJoinConfig } from './join-config.mjs'
 import { isAttachedRunning, openInBrowser, ServerRegistry } from './processes.mjs'
 import { findRepoRoot, repoPaths } from './repo.mjs'
+import { simulate } from './simulate.mjs'
 
 const HELP = `prezzi — browse, run, export and build the Syv.ai Slidev decks
 
@@ -14,6 +16,8 @@ Usage
   prezzi export <deck>       export the deck to a file (see Export)
   prezzi build <deck>        static site for hosting, into the deck's dist/
   prezzi new [name]          scaffold presentations/DD-MM-YYYY-<name> (today's date)
+  prezzi audience simulate <code>
+                             fake phones answering an audience session (rehearsal)
   prezzi help                this help (also -h, --help)
 
 <deck>
@@ -63,6 +67,14 @@ new
   Prompts for anything not given when on a terminal, unless --yes. Runs
   pnpm install afterwards so the deck is a workspace. Next: prezzi dev <name>.
 
+audience simulate <code>
+  --phones <n>               how many phones, default 30
+  --server <url>             the join server, default from ~/.config/prezzi/config.json
+                             or PREZZI_JOIN_URL
+  Joins room <code> (shown in the nav bar after "Start øvelse") with fake phones
+  that answer every question at random, a few seconds apart, until Ctrl+C. For
+  rehearsing in a rehearsal room; in a real room their answers count.
+
 Behaviour
   Checkout   Inside a prezzi checkout or worktree, its decks and engine are
              used; elsewhere, the checkout prezzi is linked from.
@@ -90,6 +102,8 @@ const OPTIONS = {
   'range': { type: 'string' },
   'without-notes': { type: 'boolean' },
   'no-open': { type: 'boolean' },
+  'phones': { type: 'string' },
+  'server': { type: 'string' },
   'help': { type: 'boolean', short: 'h' },
 }
 
@@ -100,6 +114,9 @@ export async function main(argv) {
     console.log(HELP)
     return
   }
+  // Needs no checkout: it only talks to a join server.
+  if (command === 'audience')
+    return audience(positionals.slice(1), values)
 
   const ctx = { paths: repoPaths(findRepoRoot()), servers: new ServerRegistry() }
   // Servers are ours: whatever ends this process ends them too.
@@ -153,6 +170,21 @@ export async function main(argv) {
     default:
       throw new Error(`Unknown command "${command}"\n\n${HELP}`)
   }
+}
+
+async function audience([sub, code], values) {
+  if (sub !== 'simulate' || !code)
+    throw new Error('Usage: prezzi audience simulate <code> [--phones N] [--server URL]')
+  const server = values.server ?? (await readJoinConfig())?.url
+  if (!server)
+    throw new Error('No join server: pass --server, or set it in ~/.config/prezzi/config.json or PREZZI_JOIN_URL')
+  const phones = values.phones === undefined ? 30 : Number(values.phones)
+  if (!Number.isInteger(phones) || phones < 1 || phones > 500)
+    throw new Error('--phones takes a whole number from 1 to 500')
+  const stop = new AbortController()
+  process.on('SIGINT', () => stop.abort())
+  log.info(`${phones} phones joining ${code.toUpperCase()} on ${server}. Ctrl+C stops them.`)
+  await simulate({ server, code, phones, signal: stop.signal, log: line => console.log(line) })
 }
 
 async function devForeground(ctx, deck, { open }) {

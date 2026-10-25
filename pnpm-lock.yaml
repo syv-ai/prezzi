@@ -329,6 +329,13 @@ importers:
       playwright-chromium:
         specifier: ^1.60.0
         version: 1.61.1
+      ws:
+        specifier: ^8.18.3
+        version: 8.21.0
+    devDependencies:
+      '@syv/join':
+        specifier: 'catalog:'
+        version: https://codeload.github.com/syv-ai/join/tar.gz/d3892da4c147f86659fc3cbbe8e7f96b9a5a10eb
 
   packages/client:
     dependencies:
@@ -465,7 +472,7 @@ importers:
     devDependencies:
       tsdown-stale-guard:
         specifier: catalog:dev
-        version: 0.1.2(rolldown@1.2.7)(tsdown@0.22.3(typescript@6.0.3))(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
+        version: 0.1.2(rolldown@1.1.4)(tsdown@0.22.3(typescript@6.0.3))(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
 
   packages/slidev:
     dependencies:
@@ -725,6 +732,9 @@ importers:
       jpeg-js:
         specifier: ^0.4.4
         version: 0.4.4
+      uqr:
+        specifier: catalog:prod
+        version: 0.1.3
       vue:
         specifier: ^3.4.0
         version: 3.5.42(typescript@6.0.3)
@@ -763,16 +773,16 @@ importers:
         version: 23.0.1(@vue/compiler-sfc@3.5.42)
       unplugin-vue-markdown:
         specifier: catalog:prod
-        version: 32.0.0(rolldown@1.1.4)
+        version: 32.0.0(rolldown@1.2.7)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
       vite-plugin-inspect:
         specifier: catalog:prod
         version: 11.4.1(@nuxt/kit@3.21.8)(vite@8.1.3(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
       vite-plugin-remote-assets:
         specifier: catalog:prod
-        version: 2.1.0(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
+        version: 2.1.0(vite@8.1.3(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
       vite-plugin-static-copy:
         specifier: catalog:prod
-        version: 4.1.1(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
+        version: 4.1.1(vite@8.1.3(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
       vite-plugin-vue-server-ref:
         specifier: catalog:prod
         version: 1.0.0(vite@8.1.3(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))(vue@3.5.39(typescript@6.0.3))
@@ -781,11 +791,11 @@ importers:
         version: 3.5.39(typescript@6.0.3)
       vue-router:
         specifier: catalog:frontend
-        version: 5.1.0(@vue/compiler-sfc@3.5.42)(rolldown@1.1.4)(vue@3.5.39(typescript@6.0.3))
+        version: 5.1.0(@vue/compiler-sfc@3.5.42)(rolldown@1.2.7)(vue@3.5.39(typescript@6.0.3))
     devDependencies:
       tsdown-stale-guard:
         specifier: catalog:dev
-        version: 0.1.2(rolldown@1.1.4)(tsdown@0.22.3(typescript@6.0.3))
+        version: 0.1.2(rolldown@1.2.7)(tsdown@0.22.3(typescript@6.0.3))
 
   presentations/07-10-2026-team-workshop-3:
     dependencies:
@@ -8552,11 +8562,11 @@ snapshots:
 
   lodash-es@4.18.1: {}
 
-  logs-sdk@0.0.6(rolldown@1.1.4):
+  logs-sdk@0.0.6(rolldown@1.1.4)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)):
     dependencies:
       magic-string: 0.30.21
       oxc-parser: 0.126.0
-      unplugin: 3.3.0(rolldown@1.1.4)
+      unplugin: 3.3.0(rolldown@1.1.4)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@rspack/core'
@@ -8568,7 +8578,7 @@ snapshots:
       - vite
       - webpack
 
-  logs-sdk@0.0.6(rolldown@1.2.7)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)):
+  logs-sdk@0.0.6(rolldown@1.2.7):
     dependencies:
       magic-string: 0.30.21
       oxc-parser: 0.126.0
@@ -9620,10 +9630,10 @@ snapshots:
 
   ts-dedent@2.3.0: {}
 
-  tsdown-stale-guard@0.1.2(rolldown@1.1.4)(tsdown@0.22.3(typescript@6.0.3)):
+  tsdown-stale-guard@0.1.2(rolldown@1.1.4)(tsdown@0.22.3(typescript@6.0.3))(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)):
     dependencies:
       cac: 7.0.0
-      logs-sdk: 0.0.6(rolldown@1.1.4)
+      logs-sdk: 0.0.6(rolldown@1.1.4)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
       tsdown: 0.22.3(typescript@6.0.3)
       yaml: 2.9.0
     transitivePeerDependencies:
@@ -9637,10 +9647,10 @@ snapshots:
       - vite
       - webpack
 
-  tsdown-stale-guard@0.1.2(rolldown@1.2.7)(tsdown@0.22.3(typescript@6.0.3))(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)):
+  tsdown-stale-guard@0.1.2(rolldown@1.2.7)(tsdown@0.22.3(typescript@6.0.3)):
     dependencies:
       cac: 7.0.0
-      logs-sdk: 0.0.6(rolldown@1.2.7)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
+      logs-sdk: 0.0.6(rolldown@1.2.7)
       tsdown: 0.22.3(typescript@6.0.3)
       yaml: 2.9.0
     transitivePeerDependencies:
@@ -9903,24 +9913,6 @@ snapshots:
       - vite
       - webpack
 
-  unplugin-vue-markdown@32.0.0(rolldown@1.1.4):
-    dependencies:
-      '@mdit-vue/plugin-component': 3.0.2
-      '@mdit-vue/plugin-frontmatter': 3.0.2
-      '@mdit-vue/types': 3.0.2
-      markdown-exit: 1.0.0-beta.9
-      unplugin: 3.3.0(rolldown@1.1.4)
-      unplugin-utils: 0.3.2
-    transitivePeerDependencies:
-      - '@farmfe/core'
-      - '@rspack/core'
-      - bun-types-no-globals
-      - esbuild
-      - rolldown
-      - rollup
-      - unloader
-      - webpack
-
   unplugin-vue-markdown@32.0.0(rolldown@1.2.7)(vite@8.1.3(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)):
     dependencies:
       '@mdit-vue/plugin-component': 3.0.2
@@ -9966,13 +9958,14 @@ snapshots:
       picomatch: 4.0.5
       webpack-virtual-modules: 0.6.2
 
-  unplugin@3.3.0(rolldown@1.1.4):
+  unplugin@3.3.0(rolldown@1.1.4)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)):
     dependencies:
       '@jridgewell/remapping': 2.3.5
       picomatch: 4.0.5
       webpack-virtual-modules: 0.6.2
     optionalDependencies:
       rolldown: 1.1.4
+      vite: 8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)
 
   unplugin@3.3.0(rolldown@1.2.7)(vite@8.1.3(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)):
     dependencies:
@@ -10185,38 +10178,6 @@ snapshots:
     dependencies:
       vue: 3.5.42(typescript@6.0.3)
 
-  vue-router@5.1.0(@vue/compiler-sfc@3.5.42)(rolldown@1.1.4)(vue@3.5.39(typescript@6.0.3)):
-    dependencies:
-      '@babel/generator': 8.0.0
-      '@vue-macros/common': 3.1.2(vue@3.5.39(typescript@6.0.3))
-      '@vue/devtools-api': 8.1.5
-      ast-walker-scope: 0.9.0
-      chokidar: 5.0.0
-      json5: 2.2.3
-      local-pkg: 1.2.1
-      magic-string: 0.30.21
-      mlly: 1.8.2
-      muggle-string: 0.4.1
-      pathe: 2.0.3
-      picomatch: 4.0.5
-      scule: 1.3.0
-      tinyglobby: 0.2.17
-      unplugin: 3.3.0(rolldown@1.1.4)
-      unplugin-utils: 0.3.2
-      vue: 3.5.39(typescript@6.0.3)
-      yaml: 2.9.0
-    optionalDependencies:
-      '@vue/compiler-sfc': 3.5.42
-    transitivePeerDependencies:
-      - '@farmfe/core'
-      - '@rspack/core'
-      - bun-types-no-globals
-      - esbuild
-      - rolldown
-      - rollup
-      - unloader
-      - webpack
-
   vue-router@5.1.0(@vue/compiler-sfc@3.5.42)(rolldown@1.2.7)(vite@8.1.3(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))(vue@3.5.39(typescript@6.0.3)):
     dependencies:
       '@babel/generator': 8.0.0
@@ -10240,6 +10201,38 @@ snapshots:
     optionalDependencies:
       '@vue/compiler-sfc': 3.5.42
       vite: 8.1.3(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)
+    transitivePeerDependencies:
+      - '@farmfe/core'
+      - '@rspack/core'
+      - bun-types-no-globals
+      - esbuild
+      - rolldown
+      - rollup
+      - unloader
+      - webpack
+
+  vue-router@5.1.0(@vue/compiler-sfc@3.5.42)(rolldown@1.2.7)(vue@3.5.39(typescript@6.0.3)):
+    dependencies:
+      '@babel/generator': 8.0.0
+      '@vue-macros/common': 3.1.2(vue@3.5.39(typescript@6.0.3))
+      '@vue/devtools-api': 8.1.5
+      ast-walker-scope: 0.9.0
+      chokidar: 5.0.0
+      json5: 2.2.3
+      local-pkg: 1.2.1
+      magic-string: 0.30.21
+      mlly: 1.8.2
+      muggle-string: 0.4.1
+      pathe: 2.0.3
+      picomatch: 4.0.5
+      scule: 1.3.0
+      tinyglobby: 0.2.17
+      unplugin: 3.3.0(rolldown@1.2.7)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
+      unplugin-utils: 0.3.2
+      vue: 3.5.39(typescript@6.0.3)
+      yaml: 2.9.0
+    optionalDependencies:
+      '@vue/compiler-sfc': 3.5.42
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@rspack/core'
