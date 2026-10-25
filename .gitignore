@@ -30,3 +30,5 @@ slides-export.pptx
 
 # Local-only superpowers docs (specs, plans) — kept out of repo by user preference
 docs/superpowers/
+docs/specs/
+docs/plans/

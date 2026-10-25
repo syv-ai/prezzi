@@ -5,6 +5,8 @@
  * included. The menu, the editor and the dev server all read this table, so a new
  * kind is a change here.
  */
+import { audienceKinds, audienceMarkup } from './audience-markup.ts'
+
 export interface ElementInput { text?: string; url?: string; alt?: string }
 
 interface ElementKind {
@@ -29,6 +31,17 @@ const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&q
 /** Where uploads land: public/uploads/<random>.<png|jpg>, served as /uploads/…. */
 export const uploadedImageUrl = /^\/uploads\/[a-f0-9]{32}\.(?:png|jpg)$/
 
+function audienceKind(kind: keyof typeof audienceKinds, size: ElementKind['size']): ElementKind {
+  return {
+    label: audienceKinds[kind].label,
+    size,
+    textBox: false,
+    initial: {},
+    invalid: () => '',
+    markup: (_input, attributes, style) => audienceMarkup(kind, attributes, style),
+  }
+}
+
 export const elementKinds = {
   text: {
     label: 'Tekstfelt',
@@ -47,6 +60,12 @@ export const elementKinds = {
     invalid: input => typeof input.url === 'string' && uploadedImageUrl.test(input.url) ? '' : 'Invalid uploaded image URL',
     markup: (input, attributes, style) => `<div class="slide-element-image" ${attributes} style="${style}"><img src="${input.url!}" alt="${escape(String(input.alt ?? '').slice(0, 500))}" draggable="false" style="width:100%;height:100%;object-fit:contain;pointer-events:none" /></div>`,
   },
+  // Audience elements (setup/audience-markup.ts): a component whose question and options are its slot text.
+  poll: audienceKind('poll', { width: 60, height: 50 }),
+  cloud: audienceKind('cloud', { width: 60, height: 45 }),
+  qa: audienceKind('qa', { width: 60, height: 55 }),
+  quiz: audienceKind('quiz', { width: 60, height: 55 }),
+  join: audienceKind('join', { width: 30, height: 45 }),
 } satisfies Record<string, ElementKind>
 
 export type ElementKindName = keyof typeof elementKinds
