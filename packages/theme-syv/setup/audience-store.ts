@@ -20,6 +20,8 @@ export interface Store {
   create(room: Omit<RoomRecord, 'stoppedAt' | 'activeId'>): Promise<ResultsFile>
   /** Continues writing an existing file (a resumed room). */
   adopt(file: ResultsFile, filePath: string): void
+  /** Stops writing to the current file (after a final flush), so the next room starts a new one. */
+  release(): void
   /** Schedules a write of `current`. */
   touch(): void
   /** Writes now, and waits for it. */
@@ -67,6 +69,12 @@ export function createStore(deckDir: string, { debounceMs = 500, fs = fsp as Fs 
     adopt(file, at) {
       current = file
       filePath = at
+    },
+    release() {
+      clearTimeout(timer)
+      timer = undefined
+      current = null
+      filePath = null
     },
     touch() {
       if (timer === undefined) timer = setTimeout(write, debounceMs)

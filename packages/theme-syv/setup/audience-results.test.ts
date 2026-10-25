@@ -105,6 +105,7 @@ test('reset empties answers, questions and hidden items', () => {
   hideItem(f, 'q', '1')
   assert.equal(hasAnswers(f), true)
   resetElement(f, 'q')
+  assert.equal(f.elements.q!.round, 1)
   assert.deepEqual([f.elements.q!.answers, f.elements.q!.items, f.elements.q!.hidden], [[], [], []])
   assert.equal(hasAnswers(f), false)
 })

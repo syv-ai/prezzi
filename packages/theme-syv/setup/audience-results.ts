@@ -37,6 +37,8 @@ export interface ElementResults {
   /** quiz: relay times the answers opened and close. */
   window?: { openedAt: number; deadline: number }
   revealed?: boolean
+  /** Counts resets, so phones see a reset question as a new one (the session puts it in the screen id). */
+  round?: number
 }
 
 export interface RoomRecord {
@@ -168,6 +170,7 @@ export function resetElement(file: ResultsFile, id: string): void {
   element.hidden = []
   delete element.window
   delete element.revealed
+  element.round = (element.round ?? 0) + 1
 }
 
 /** Hides a Q&A question from the slide and the phones. */
