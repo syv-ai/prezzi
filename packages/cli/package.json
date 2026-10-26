@@ -12,6 +12,10 @@
   },
   "dependencies": {
     "@clack/prompts": "^1.8.1",
-    "playwright-chromium": "^1.60.0"
+    "playwright-chromium": "^1.60.0",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@syv/join": "catalog:"
   }
 }

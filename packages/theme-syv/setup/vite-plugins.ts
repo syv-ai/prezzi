@@ -10,6 +10,7 @@ import type { Plugin } from 'vite'
 import type { ResolvedSlidevOptions } from '@slidev/types'
 import { VisualSyncError } from './visual-sync'
 import { createImageUploadPlugin } from './image-upload'
+import { createAudiencePlugin } from './audience-plugin'
 import { deckRevision, inspectDeckStructure, loadDeck, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck'
 
 const MAX_BODY = 256 * 1024
@@ -43,6 +44,7 @@ export default function syvVitePlugins(options: ResolvedSlidevOptions): Plugin[]
     ...[visualEditSync(options)].flat(),
     ...[deckExport(options)].flat(),
     ...(options.mode === 'dev' ? [createImageUploadPlugin(options)] : []),
+    ...createAudiencePlugin(options),
   ]
 }
 

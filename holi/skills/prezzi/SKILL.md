@@ -79,6 +79,9 @@ slide skeleton (a title zone, then a centred content pane above the footer):
 - **A component that animates in JS** (`requestAnimationFrame`, timers) shows its end state
   when `useNav().isPrintMode` is true (import `useNav` from `@slidev/client`), so exports
   catch it finished. CSS animations and transitions need nothing: exports finish them.
+- **Audience participation** (polls, word clouds, Q&A, quizzes answered from phones): the
+  `Audience*` components around plain HTML, with `audience: true` in the headmatter.
+  `references/audience.md` has the forms, the set-up and what is stored.
 - **Layouts the theme has**: `default`, `cover`, `end`, `two-cols`, `section`, plus the blocks.
   Anything else falls back to Slidev's default theme with a light background that clashes.
 
@@ -89,6 +92,16 @@ explain it in one tight sentence. No marketing adjectives. Let slides breathe. S
 (`<!-- ... -->` at the end of a slide) are direction, not a script. Use soft hyphens
 (`markeds&shy;størrelse`) in long Danish compounds that would overflow a column. These are
 defaults; follow the person when they ask for something else.
+
+## Presenting
+
+A deck can be presented in its Holi tab. For a talk with a projector, the nav bar's pop-out
+button (next to Export) opens a view in the default browser, at the current slide:
+**Præsentationsvisning** (presenter view: notes, the next slide and the audience),
+**Slides** (slides only, for the projector: drag the window there and make it fullscreen) or
+**Noter** (only the notes, for a tablet). The views follow each other. The deck's server lives in
+its Holi tab, so keep that tab open while presenting; if it closes, presenter view says so and
+carries on when the tab is opened again.
 
 ## Exporting and sharing a deck
 

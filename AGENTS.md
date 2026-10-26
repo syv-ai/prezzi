@@ -59,7 +59,9 @@ Decks export from their nav bar's Export menu (HTML, PDF, PDF with click steps, 
 dev server runs `prezzi export` on the deck it serves (`/__syv_export` in
 `packages/theme-syv/setup/vite-plugins.ts`) and answers with the file, which Holi's frame saves
 through its own save dialog. `prezzi export` also takes a path to any deck folder, so the vault
-agent can export a `.deck` the same way.
+agent can export a `.deck` the same way. For a talk, the nav bar's pop-out menu opens presenter view, a
+slides-only stage view (`?stage`, for the projector) or the notes in the default browser (Holi hands
+a frame's `window.open` to the system); the deck's Holi tab must stay open, since it holds the server.
 
 The plugin ships two skills to a vault's agent: `holi/skills/prezzi` (decks in a vault, the
 Syv conventions, rendering slides to check them, and filing issues here), whose `references`
@@ -114,6 +116,19 @@ The `board` field accepts a full Miro URL (live-embed or board) or a bare board 
 The layout renders an iframe pointed at Miro's `live-embed/<id>` URL with the chrome
 stripped. The board must be visible to anyone with the link for the embed to load
 without authentication.
+
+## Audience participation
+
+Decks can run polls, word clouds, Q&A and quizzes that the audience answers from their phones.
+Phones join through a relay, `syv-ai/join` (deployed at `join.syv.ai`), never through the dev
+server: the theme's `setup/audience-plugin.ts` is the relay's host inside the dev server. It
+opens a room only when the presenter presses Start in the nav bar, and only for a deck with
+`audience: true`. The relay's address and token come from `~/.config/prezzi/config.json` or
+`PREZZI_JOIN_URL` / `PREZZI_JOIN_TOKEN`. Answers are saved to `<deck>/audience/` (gitignored),
+and exports show the newest real session's results. The pieces live in
+`packages/theme-syv/setup/audience-*.ts`, the components are `Audience*.vue`, and
+`prezzi audience simulate` fakes phones. `.agents/skills/syv-presentations/references/audience.md`
+is the author's guide.
 
 ## Owning the engine
 

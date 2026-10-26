@@ -3,6 +3,7 @@ import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
 import { parseSync } from '@slidev/parser'
 import { type SlideResolver, VisualSyncError, visibleSlide } from './visual-sync.ts'
 import { type ElementInput, type ElementKindName, elementKinds, insertedKind } from './visual-elements.ts'
+import { freshAudienceId } from './audience-markup.ts'
 
 export type ElementPath = number[]
 export type MarkdownSpan = { start: number; end: number }
@@ -378,6 +379,8 @@ export function applyStructureChange(source: string, change: StructureChange, re
     if (insertedKind(attr(target, 'data-visual-inserted')))
       raw = raw.replace(/^(<[^>]*?\sstyle=")([^"]*)/, (_: string, head: string, style: string) => head + style.replace(
         /(^|;)(\s*(?:left|top)\s*:\s*)(\d+(?:\.\d+)?)%/g, (_: string, edge: string, name: string, value: string) => `${edge}${name}${Math.min(100, Number(value) + 3)}%`))
+    // A copied poll or quiz is a new question: its answers must not land with the original's.
+    raw = freshAudienceId(raw)
     const opening = raw.match(/^<[\w:-]+/)?.[0]
     if (!opening) throw new VisualSyncError('Source is not a cloneable source block', 409)
     const markedClone = `${opening} data-visual-id="${identity}"${raw.slice(opening.length)}`

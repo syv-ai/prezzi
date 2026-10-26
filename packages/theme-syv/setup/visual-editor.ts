@@ -7,7 +7,8 @@ import { createVisualHistory } from './visual-history'
 import type { AuthorChange } from './visual-structure'
 import { elementKinds, freePlacement, insertedKind, type ElementKindName, type Placed } from './visual-elements'
 import type { VisualChange } from './visual-sync'
-import { classifyOwner, lockedMessage, renderOwnerFile } from './visual-source'
+import { classifyOwner, lockedMessage, renderOwnerFile, sourceElement, sourceText } from './visual-source'
+import { audienceKinds } from './audience-markup'
 import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, centeredResizeCompensation, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 
@@ -167,7 +168,7 @@ const VisualEditor = defineComponent({
       const hasStyledChild = [...node.children].some(child => !child.hasAttribute('data-visual-line-break'))
       const textNode = node.matches('h1.deck-title') && hasStyledChild
         && (leading?.nodeType === Node.ELEMENT_NODE || (leading?.nodeType === Node.TEXT_NODE && leading.textContent?.trim())) ? 0 : undefined
-      return { kind: 'html', path, tag: node.tagName.toLowerCase(), ...(textNode !== undefined && { textNode }) }
+      return { kind: 'html', path, tag: sourceElement(node).tag, ...(textNode !== undefined && { textNode }) }
     }
     // A zero-width character gives a trailing blank line a real caret box in Chromium.
     // It is editor-only and must never enter the saved source or draft text.
@@ -427,8 +428,11 @@ const VisualEditor = defineComponent({
     }
     const resolveEditableTarget = (raw: Element): HTMLElement | null => {
       const page = slide()
-      const insertedImage = raw.closest<HTMLElement>('.slidev-layout.default [data-visual-inserted]')
-      if (insertedImage && page?.contains(insertedImage)) return insertedImage
+      const inserted = raw.closest<HTMLElement>('.slidev-layout.default [data-visual-inserted]')
+      // An inserted image or textbox is one element. An inserted audience component is a group whose
+      // own text is reached once it is selected, as below.
+      const insertedGroup = inserted && Object.hasOwn(audienceKinds, inserted.dataset.visualInserted ?? '') && !!selected.value && inserted.contains(selected.value) && inserted !== raw
+      if (inserted && page?.contains(inserted) && !insertedGroup) return inserted
       if (raw.closest('[data-visual-editor]')) return null
       const target = raw.closest<HTMLElement>('.slidev-page *')
       if (!target || !page?.contains(target)) return null
@@ -920,7 +924,7 @@ const VisualEditor = defineComponent({
       if (draft.target.kind !== 'html' || draft.sourceKind !== 'html') return
       const params = new URLSearchParams({
         slideNumber: String(draft.slideNumber), path: (draft.sourcePath ?? draft.target.path).join(','),
-        tag: draft.target.tag, className: draft.node.getAttribute('class') ?? '', text: draft.textBefore.replace(/\s+/g, ' ').trim(),
+        tag: draft.target.tag, className: sourceElement(draft.node).className, text: draft.textBefore.replace(/\s+/g, ' ').trim(),
       })
       const identity = draft.node.getAttribute('data-visual-id')
       if (identity) params.set('identity', identity)
@@ -1227,20 +1231,24 @@ const VisualEditor = defineComponent({
       return path?.length ? path : null
     }
     const receiptFor = async (slideNo: number, path: number[], expected?: HTMLElement) => {
-      const signature = (node: HTMLElement) => node.tagName.toLowerCase() === expected?.tagName.toLowerCase()
-        && (node.getAttribute('class') ?? '') === (expected?.getAttribute('class') ?? '')
-        && (node.textContent ?? '').replace(/\s+/g, ' ').trim() === (expected?.textContent ?? '').replace(/\s+/g, ' ').trim()
+      const written = expected && sourceElement(expected)
+      const writtenText = expected ? sourceText(expected).replace(/\s+/g, ' ').trim() : ''
+      const signature = (node: HTMLElement) => {
+        const other = sourceElement(node)
+        return other.tag === written?.tag && other.className === written.className
+          && sourceText(node).replace(/\s+/g, ' ').trim() === writtenText
+      }
       const rendered = expected ? [...document.querySelectorAll<HTMLElement>(`.slidev-page-${slideNo} .slidev-layout.default *`)].filter(signature) : []
       const occurrence = expected ? rendered.indexOf(expected) : -1
       const identity = expected?.getAttribute('data-visual-id')
-      const hints = expected ? `&tag=${encodeURIComponent(expected.tagName.toLowerCase())}&className=${encodeURIComponent(expected.getAttribute('class') ?? '')}&text=${encodeURIComponent((expected.textContent ?? '').replace(/\s+/g, ' ').trim())}${identity ? `&identity=${encodeURIComponent(identity)}` : `&occurrence=${occurrence}&candidateCount=${rendered.length}`}` : ''
+      const hints = expected && written ? `&tag=${encodeURIComponent(written.tag)}&className=${encodeURIComponent(written.className)}&text=${encodeURIComponent(writtenText)}${identity ? `&identity=${encodeURIComponent(identity)}` : `&occurrence=${occurrence}&candidateCount=${rendered.length}`}` : ''
       const response = await fetch(`/__pi_visual_edit/receipt?slideNumber=${slideNo}&path=${path.join(',')}${hints}`)
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'Kunne ikke hente komponenten')
       const source = result.receipt
-      if (expected && source.kind === 'html' && (source.tag !== expected.tagName.toLowerCase()
-        || source.className !== (expected.getAttribute('class') ?? '')
-        || source.text !== (expected.textContent ?? '').replace(/\s+/g, ' ').trim()))
+      if (expected && written && source.kind === 'html' && (source.tag !== written.tag
+        || source.className !== written.className
+        || source.text !== writtenText))
         throw new Error('This component is no longer source-backed')
       return { revision: result.revision, receipt: source }
     }

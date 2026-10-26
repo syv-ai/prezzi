@@ -21,9 +21,19 @@ export function displayPath(file: string): string {
   return pkg ? pkg[1] : file.split('/').pop() ?? file
 }
 
-/** Vue records the rendering component on each element in dev builds, which is the only place the editor runs. */
+/** Vue records the rendering component on each element in dev builds, which is the only place the editor runs.
+ *  The root element of a component written in a slide belongs to the slide, which wrote its tag. */
 export function renderOwnerFile(node: Element): string | undefined {
-  return (node as any).__vnode?.ctx?.type?.__file
+  return slideComponent(node)?.vnode.ctx.type.__file ?? (node as any).__vnode?.ctx?.type?.__file
+}
+
+/** The component instance whose root `node` is, when the component was written in a slide. */
+function slideComponent(node: Element): any {
+  const instance = (node as any).__vueParentComponent
+  // The slide owns the component's vnode (its parent instance is the layout that renders the slot).
+  return instance && instance.subTree?.el === node && classifyOwner(instance.vnode?.ctx?.type?.__file).kind === 'slide'
+    ? instance
+    : undefined
 }
 
 export const lockedMessage = (owner: SourceOwner | 'markdown' | 'unknown-source') =>
@@ -32,3 +42,32 @@ export const lockedMessage = (owner: SourceOwner | 'markdown' | 'unknown-source'
     : owner === 'unknown-source' || owner.kind !== 'component'
       ? 'Låst: teksten blev ikke fundet i slides.md, så en ændring her ville ikke blive gemt.'
       : `Låst: teksten kommer fra ${owner.file}. Ret den dér, eller flyt teksten ind i slides.md.`
+
+/**
+ * The tag and class an element has in slides.md. Usually its own; but the root
+ * element of a component written in a slide (`<AudiencePoll …>`) renders as the
+ * component's own markup, so it is the component's name and the class the slide
+ * gave it.
+ */
+export function sourceElement(node: Element): { tag: string; className: string } {
+  const instance = slideComponent(node)
+  const name: string | undefined = instance?.type.__name ?? instance?.type.name
+  if (!name) return { tag: node.tagName.toLowerCase(), className: node.getAttribute('class') ?? '' }
+  return { tag: name.toLowerCase(), className: String(instance.vnode.props?.class ?? '') }
+}
+
+/**
+ * An element's text as slides.md has it. For the root of a component written in
+ * a slide, only the text the slide passed in (its slot), not what the component
+ * draws around it (counts, warnings, a QR code's label).
+ */
+export function sourceText(node: Element): string {
+  if (!slideComponent(node)) return node.textContent ?? ''
+  let text = ''
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+  for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+    const parent = current.parentElement
+    if (parent && classifyOwner(renderOwnerFile(parent)).kind === 'slide') text += current.textContent ?? ''
+  }
+  return text
+}

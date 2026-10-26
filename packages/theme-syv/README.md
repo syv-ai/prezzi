@@ -159,6 +159,26 @@ Theme-provided layouts (decks pick via slide frontmatter):
 Pre-built slide patterns beyond these live in `@syv/slidev-blocks` — see
 `.agents/skills/syv-presentations/references/blocks/` for the catalogue.
 
+## Presenting from other windows
+
+In the dev server the nav bar's pop-out button (`custom-nav-controls.vue`) opens presenter view,
+the stage view or the notes at the current slide with `window.open`; in Holi that opens the
+default browser. Addresses come from `setup/views.ts`. The stage view is any slide with `?stage`:
+`setup/main.ts` marks `<html data-syv-stage>`, skips the visual editor, and `styles/layout.css`
+hides the nav bar and, after 2 s without movement, the cursor. `setup/server-banner.ts` warns in
+presenter view when the dev server goes away (in Holi: the deck's tab closed).
+
+## Audience participation
+
+`AudiencePoll`, `AudienceCloud`, `AudienceQA`, `AudienceQuiz`, `AudienceLeaderboard` and
+`AudienceJoin` let the audience answer from their phones through a `@syv/join` relay; the
+charts they draw with (`BarChart`, `WordCloud`, `RankedList`) take data only and work on any
+slide. The dev-server side is `setup/audience-plugin.ts` (session in `audience-session.ts`,
+results rules in `audience-results.ts`, files in `audience-store.ts`); the browser side is
+`setup/audience-ui.ts` and `setup/use-audience-element.ts`; the nav-bar controls are
+`audience-nav-controls.vue`. Author's guide:
+`.agents/skills/syv-presentations/references/audience.md`.
+
 ## Extending the theme
 
 - **New layout** → `layouts/<name>.vue`. Wrap with

@@ -5,13 +5,15 @@ import { navPinned } from '@slidev/client/state/index.ts'
 import IconButton from '@slidev/client/internals/IconButton.vue'
 import MenuButton from '@slidev/client/internals/MenuButton.vue'
 import VerticalDivider from '@slidev/client/internals/VerticalDivider.vue'
+import AudienceNavControls from './audience-nav-controls.vue'
 import { choosePreset, type Preset } from './setup/preset'
 import { editorUi } from './setup/visual-editor-ui'
 import { type ElementKindName, elementKinds } from './setup/visual-elements'
+import { type View, viewUrl } from './setup/views'
 
 // Slidev renders this inside its nav bar. The visual editor's controls and messages
 // live here, so the editor has one surface that matches Slidev's own chrome.
-const { isPresenter, currentLayout } = useNav()
+const { isPresenter, currentLayout, currentSlideNo } = useNav()
 const preset = ref<Preset>('night')
 const editorLocked = ref(typeof document !== 'undefined' && document.documentElement.dataset.visualEditorLocked === 'true')
 const showEditor = computed(() => editorUi.active && !isPresenter.value)
@@ -38,6 +40,21 @@ const exportFailure = ref('')
 const exportMessage = computed(() => exporting.value
   ? `Eksporterer ${exporting.value.label} … det tager typisk et halvt til et helt minut.`
   : exportFailure.value)
+
+// The pop-out menu: the deck's other views at the current slide. In Holi a new window opens in
+// the default browser (its deck frame hands window.open to the system); in a browser, a new tab.
+const views: { view: View; label: string; hint: string }[] = [
+  { view: 'presenter', label: 'Præsentationsvisning', hint: 'Noter, næste slide og publikum' },
+  { view: 'stage', label: 'Slides', hint: 'Til projektoren — gør vinduet fuldskærm' },
+  { view: 'notes', label: 'Noter', hint: 'Kun noterne' },
+]
+const viewMenu = ref(false)
+function openView(view: View, event: Event) {
+  viewMenu.value = false
+  window.open(viewUrl(view, currentSlideNo.value, location.origin, import.meta.env.BASE_URL), '_blank')
+  // Slidev ignores its shortcuts while a nav button has focus.
+  ;(event.currentTarget as HTMLElement | null)?.blur()
+}
 
 async function exportAs(choice: (typeof exports)[number]) {
   exportMenu.value = false
@@ -208,6 +225,21 @@ function toggle() {
       </div>
     </template>
   </MenuButton>
+  <MenuButton v-if="canExport" v-model="viewMenu">
+    <template #button="{ value }">
+      <IconButton title="Åbn visning" :active="value">
+        <div class="i-carbon:launch" />
+      </IconButton>
+    </template>
+    <template #menu>
+      <div class="syv-export-menu">
+        <button v-for="choice in views" :key="choice.view" class="syv-export-choice" @click="openView(choice.view, $event)">
+          <span>{{ choice.label }}</span>
+          <span class="syv-export-hint">{{ choice.hint }}</span>
+        </button>
+      </div>
+    </template>
+  </MenuButton>
   <Teleport v-if="canExport" to="body">
     <Transition name="syv-editor-message">
       <div
@@ -222,6 +254,7 @@ function toggle() {
       </div>
     </Transition>
   </Teleport>
+  <AudienceNavControls />
   <template v-if="showEditor">
     <VerticalDivider />
     <button

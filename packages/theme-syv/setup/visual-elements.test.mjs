@@ -16,7 +16,7 @@ test('each kind marks its markup with its name, and only kinds in the table are 
     assert.equal(insertedKind(name), name)
     const input = { ...kind.initial, url: `/uploads/${'a'.repeat(32)}.png` }
     assert.equal(kind.invalid(input), '')
-    assert.match(kind.markup(input, `data-visual-inserted="${name}"`, 'left:1%'), new RegExp(`^<[a-z]+ [^>]*data-visual-inserted="${name}"`))
+    assert.match(kind.markup(input, `data-visual-inserted="${name}"`, 'left:1%'), new RegExp(`^<[A-Za-z]+ [^>]*data-visual-inserted="${name}"`))
   }
   for (const marker of ['', 'video', 'constructor', 'toString', undefined, null]) assert.equal(insertedKind(marker), undefined)
 })

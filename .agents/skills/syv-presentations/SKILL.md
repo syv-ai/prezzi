@@ -182,6 +182,14 @@ pitfall below). When state really is needed, use a deck-local component in
 `OutlookMockup.vue` in `archive/19-06-2026-acme-scan/components/`. The older Northwind
 deck keeps its slide text inside components; treat it as delivered, not as a pattern.
 
+## Audience participation
+
+Polls, word clouds, Q&A and quizzes that the audience answers from their phones are theme
+components around slot text (`<AudiencePoll audience-id="k3f9xy">`, `<AudienceQuiz>` …), and
+the + menu inserts them. They need `audience: true` in the headmatter, a join server set up on
+the machine, and **Start publikum** in the nav bar during the talk.
+`references/audience.md` has the components, the set-up and what is stored.
+
 ## Verifying a deck
 
 Default verification path is `DECK=<slug> pnpm dev` and let the user open the browser.

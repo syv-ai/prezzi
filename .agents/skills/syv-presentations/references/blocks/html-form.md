@@ -1,5 +1,7 @@
 # Blocks as inline HTML (the editable form)
 
+Audience elements (polls, word clouds, Q&A, quizzes) are in `../audience.md`.
+
 Slides are written as HTML on the `default` layout. That is the only form the
 visual editor can edit, and it is the default for every new deck. The block
 layouts in `@syv/slidev-blocks` are the reference for what each composition

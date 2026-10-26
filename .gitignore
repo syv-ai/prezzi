@@ -17,6 +17,9 @@ slides-export/
 slides-export.html
 slides-export.pptx
 
+# Audience results: answers people typed during a talk (theme setup/audience-store.ts)
+presentations/*/audience/
+
 # Environment
 .env
 .env.*
@@ -30,3 +33,5 @@ slides-export.pptx
 
 # Local-only superpowers docs (specs, plans) — kept out of repo by user preference
 docs/superpowers/
+docs/specs/
+docs/plans/
