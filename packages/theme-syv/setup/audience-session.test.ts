@@ -42,19 +42,22 @@ function session(deckDir: string, url: string | null, token = TOKEN): Session {
   return s
 }
 
-/** A phone: joins, remembers screens and messages, answers. */
-async function phone(url: string, code: string) {
+/** A phone: joins (as `pid`, to come back), remembers screens and messages, answers. */
+async function phone(url: string, code: string, pid?: string) {
   const ws = new WebSocket(`${url.replace(/^http/, 'ws')}/p/${code}`)
   const messages: any[] = []
   ws.on('message', d => messages.push(JSON.parse(d.toString())))
   await new Promise(resolve => ws.once('open', resolve))
-  ws.send(JSON.stringify({ type: 'hello' }))
+  ws.send(JSON.stringify({ type: 'hello', ...(pid ? { pid } : {}) }))
   await until(() => messages.some(m => m.type === 'welcome'))
   cleanups.push(() => ws.close())
   const screen = () => [...messages].reverse().find(m => m.type === 'screen' || m.type === 'welcome')?.screen
   return {
     messages, screen,
+    pid: messages.find(m => m.type === 'welcome').pid as string,
+    welcome: () => messages.find(m => m.type === 'welcome'),
     answer: (value: unknown, screenId = screen().id) => ws.send(JSON.stringify({ type: 'answer', screenId, value })),
+    close: () => new Promise(resolve => { ws.once('close', resolve); ws.close() }),
   }
 }
 
@@ -147,6 +150,7 @@ test('a quiz scores within its time, rejects late answers, keeps running when re
   late.answer(1)
   await until(() => s.snapshot().quiz?.revealed === true, 3000)
   await until(() => fast.messages.some(m => m.type === 'to'))
+  assert.deepEqual(late.messages.find(m => m.type === 'state')?.state, { revealed: true, correct: [1] }, 'every phone sees the right answer')
   const feedback = fast.messages.find(m => m.type === 'to').payload
   assert.equal(feedback.correct, true)
   assert.ok(feedback.points > 500 && feedback.points <= 1000)
@@ -154,6 +158,36 @@ test('a quiz scores within its time, rejects late answers, keeps running when re
   assert.equal(late.messages.some(m => m.type === 'to'), false)
   assert.equal((s.snapshot().summaries.quiz01 as any).answered, 1)
   assert.equal(s.snapshot().leaderboard.length, 1)
+})
+
+test('a phone away at the reveal, or joining after it, is welcomed with the right answer and its own result', async () => {
+  const { url } = await relay()
+  const s = session(await deck(), url)
+  s.activate(quiz)
+  await s.start({ rehearsal: false })
+  await until(() => !!s.snapshot().code)
+  const code = s.snapshot().code!
+  const away = await phone(url, code)
+  s.startQuiz('quiz01')
+  await until(() => away.screen()?.kind === 'quiz')
+  away.answer(0)
+  await until(() => (s.snapshot().summaries.quiz01 as any)?.answered === 1)
+  await away.close()
+  await until(() => s.snapshot().quiz?.revealed === true, 4000)
+
+  const back = await phone(url, code, away.pid)
+  assert.deepEqual(back.welcome().state, { revealed: true, correct: [1] })
+  assert.deepEqual(back.welcome().to, { correct: false, points: 0 })
+  const late = await phone(url, code)
+  assert.deepEqual(late.welcome().state, { revealed: true, correct: [1] })
+  assert.equal(late.welcome().to, undefined)
+
+  // Showing the revealed quiz again (back to its slide) keeps it revealed on phones.
+  s.deactivate('quiz01')
+  await until(() => late.screen()?.kind === 'wait')
+  s.activate(quiz)
+  await until(() => late.screen()?.kind === 'quiz')
+  await until(() => [...late.messages].reverse().find(m => m.type === 'state')?.state?.revealed === true)
 })
 
 test('leaving a running quiz and coming back shows it again with the same deadline', async () => {

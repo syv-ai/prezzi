@@ -102,22 +102,21 @@ export function acceptAnswer(file: ResultsFile, id: string, answer: { pid: strin
   const { spec } = element
   const options = spec.options?.length ?? 0
   const { pid, value, at } = answer
-  const replace = () => {
-    element.answers = element.answers.filter(a => a.pid !== pid)
-    element.answers.push({ pid, value, at })
-  }
+  // Phones re-send their answers when they reconnect, so a repeat must change nothing.
+  const mine = element.answers.filter(a => a.pid === pid)
   switch (spec.kind) {
     case 'poll': {
+      // A vote is final once sent: the phone locks it, and a crafted second one doesn't count.
       const valid = spec.multi
         ? Array.isArray(value) && value.length > 0 && value.every(v => isIndex(v, options)) && new Set(value).size === value.length
         : isIndex(value, options)
-      if (!valid) return { accepted: false }
-      replace()
+      if (!valid || mine.length) return { accepted: false }
+      element.answers.push({ pid, value, at })
       return { accepted: true }
     }
     case 'cloud': {
       if (typeof value !== 'string' || !value.trim() || value.trim().length > TEXT_LIMITS.cloudLength) return { accepted: false }
-      if (element.answers.filter(a => a.pid === pid).length >= TEXT_LIMITS.cloudEntries) return { accepted: false }
+      if (mine.length >= TEXT_LIMITS.cloudEntries || mine.some(a => normaliseWord(String(a.value)) === normaliseWord(value))) return { accepted: false }
       element.answers.push({ pid, value: value.trim(), at })
       return { accepted: true }
     }
@@ -141,7 +140,7 @@ export function acceptAnswer(file: ResultsFile, id: string, answer: { pid: strin
     case 'quiz': {
       const window = element.window
       if (!window || at < window.openedAt || at > window.deadline || !isIndex(value, options)) return { accepted: false }
-      if (element.answers.some(a => a.pid === pid)) return { accepted: false }
+      if (mine.length) return { accepted: false }
       const correct = (spec.correct ?? []).includes(value)
       const points = correct ? quizPoints(at - window.openedAt, spec.seconds ?? QUIZ_SECONDS) : 0
       element.answers.push({ pid, value, at, points })
@@ -221,7 +220,7 @@ export function summarize(file: ResultsFile, id: string): Summary | null {
   }
 }
 
-/** Quiz points summed over the session, best first, with each participant's latest name. */
+/** Quiz points summed over the session, best first, with each participant's latest name. Nobody with 0 points. */
 export function leaderboard(file: ResultsFile, top = 10): { name: string; points: number }[] {
   const totals = new Map<string, number>()
   for (const element of Object.values(file.elements)) {
@@ -229,6 +228,7 @@ export function leaderboard(file: ResultsFile, top = 10): { name: string; points
     for (const answer of element.answers) totals.set(answer.pid, (totals.get(answer.pid) ?? 0) + (answer.points ?? 0))
   }
   return [...totals]
+    .filter(([, points]) => points > 0)
     .map(([pid, points]) => ({ name: file.participants[pid]?.name ?? '?', points }))
     .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name))
     .slice(0, top)

@@ -16,10 +16,11 @@ const answer = (f: ResultsFile, id: string, pid: string, value: unknown, at = 10
 
 const poll: ElementSpec = { id: 'p', kind: 'poll', content: content(), options: ['A', 'B', 'C'] }
 
-test('poll: a second vote replaces the first; out-of-range is rejected', () => {
+test('poll: the first vote is final; a second is rejected, as is out-of-range', () => {
   const f = file(poll)
-  answer(f, 'p', 'x', 0)
-  answer(f, 'p', 'x', 2)
+  assert.equal(answer(f, 'p', 'x', 2).accepted, true)
+  assert.equal(answer(f, 'p', 'x', 0).accepted, false)
+  assert.equal(answer(f, 'p', 'x', 2).accepted, false, 'a phone re-sending its vote after a reconnect')
   answer(f, 'p', 'y', 2)
   assert.equal(answer(f, 'p', 'z', 3).accepted, false)
   assert.equal(answer(f, 'p', 'z', 1.5).accepted, false)
@@ -29,6 +30,7 @@ test('poll: a second vote replaces the first; out-of-range is rejected', () => {
 test('poll with multi takes a set of indices', () => {
   const f = file({ ...poll, multi: true })
   assert.equal(answer(f, 'p', 'x', [0, 2]).accepted, true)
+  assert.equal(answer(f, 'p', 'x', [1]).accepted, false)
   assert.equal(answer(f, 'p', 'y', [1, 1]).accepted, false)
   assert.equal(answer(f, 'p', 'y', []).accepted, false)
   assert.deepEqual((summarize(f, 'p') as any).counts, [1, 0, 1])
@@ -43,14 +45,16 @@ test('poll: fixing an option typo keeps the votes by position; images are not st
   assert.deepEqual(f.elements.p!.spec.content.images, [])
 })
 
-test('cloud: words are normalised and merged; 3 per person, 30 characters each', () => {
+test('cloud: words are normalised and merged; 3 different ones per person, 30 characters each', () => {
   assert.equal(normaliseWord('  Chat  GPT '), 'chat gpt')
   const f = file({ id: 'c', kind: 'cloud', content: content() })
-  for (const word of ['Chat GPT', 'chat  gpt', 'Copilot']) assert.equal(answer(f, 'c', 'x', word).accepted, true)
+  for (const word of ['Chat GPT', 'Copilot', 'Claude']) assert.equal(answer(f, 'c', 'x', word).accepted, true)
   assert.equal(answer(f, 'c', 'x', 'fjerde').accepted, false)
+  assert.equal(answer(f, 'c', 'y', 'chat  gpt').accepted, true)
+  assert.equal(answer(f, 'c', 'y', 'CHAT GPT').accepted, false, 'the same word twice, or re-sent after a reconnect')
   assert.equal(answer(f, 'c', 'y', 'x'.repeat(31)).accepted, false)
   assert.equal(answer(f, 'c', 'y', '   ').accepted, false)
-  assert.deepEqual(summarize(f, 'c'), { kind: 'cloud', words: [{ word: 'chat gpt', count: 2 }, { word: 'copilot', count: 1 }] })
+  assert.deepEqual(summarize(f, 'c'), { kind: 'cloud', words: [{ word: 'chat gpt', count: 2 }, { word: 'claude', count: 1 }, { word: 'copilot', count: 1 }] })
 })
 
 test('qa: questions get ids, one vote per person that can be undone, hidden ones leave', () => {
@@ -86,7 +90,7 @@ test('quiz: points fall from 1000 to 500 over the time; wrong, late and repeat a
   assert.deepEqual(summarize(f, 'z'), { kind: 'quiz', counts: [1, 3], correct: [1], answered: 4, revealed: false })
 })
 
-test('leaderboard sums quiz points across questions with the latest name', () => {
+test('leaderboard sums quiz points across questions with the latest name, and leaves out 0 points', () => {
   const f = file(
     { id: 'z1', kind: 'quiz', content: content(), options: ['A', 'B'], correct: [0], seconds: 10 },
     { id: 'z2', kind: 'quiz', content: content(), options: ['A', 'B'], correct: [1], seconds: 10 },
@@ -96,6 +100,7 @@ test('leaderboard sums quiz points across questions with the latest name', () =>
   answer(f, 'z1', 'x', 0, 0, 'odder')
   answer(f, 'z2', 'x', 1, 0, 'Lone')
   answer(f, 'z1', 'y', 0, 10_000, 'ræv')
+  answer(f, 'z1', 'w', 1, 0, 'ugle')
   assert.deepEqual(leaderboard(f), [{ name: 'Lone', points: 2000 }, { name: 'ræv', points: 500 }])
 })
 

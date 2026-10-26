@@ -1,5 +1,5 @@
 import { connectHost, type HostClient, type HostEvent } from '@syv/join'
-import type { Screen } from '@syv/join/protocol'
+import type { QuizFeedback, QuizState, Screen } from '@syv/join/protocol'
 import type { AudienceSnapshot, AudienceStatus } from './audience-events.ts'
 import {
   acceptAnswer, hideItem, leaderboard, openQuiz, qaState, recordParticipant, resetElement, revealQuiz, summarize,
@@ -99,12 +99,30 @@ export function createSession(options: SessionOptions): Session {
         // the slide, or a restarted dev server, carries on the countdown (or shows it ended).
         if (!element.window) return send(waitScreen(id))
         send({ ...base, kind: 'quiz', options: spec.options ?? [], seconds: spec.seconds ?? QUIZ_SECONDS, deadline: element.window.deadline })
-        return scheduleReveal(spec.id)
+        return element.revealed ? announceReveal(spec.id) : scheduleReveal(spec.id)
       }
     }
   }
 
-  /** Reveals a started quiz when its time is up: right/wrong goes to each phone that answered, then. */
+  /**
+   * Tells phones a quiz is revealed: every phone gets the right options as the screen's state, and
+   * each phone that answered its own result. The relay keeps both for phones that are away (a
+   * locked screen) and gives them over when they come back.
+   */
+  function announceReveal(id: string) {
+    const f = file()
+    const el = f?.elements[id]
+    if (!f || !el || !client) return
+    const correct = el.spec.correct ?? []
+    const state: QuizState = { revealed: true, correct }
+    client.send({ type: 'state', screenId: screenId(f, id), state })
+    for (const answer of el.answers) {
+      const feedback: QuizFeedback = { correct: correct.includes(answer.value as number), points: answer.points ?? 0 }
+      client.send({ type: 'to', pid: answer.pid, payload: feedback })
+    }
+  }
+
+  /** Reveals a started quiz when its time is up. */
   function scheduleReveal(id: string) {
     const f = file()
     const element = f?.elements[id]
@@ -115,10 +133,7 @@ export function createSession(options: SessionOptions): Session {
       const el = g?.elements[id]
       if (!g || !el || el.revealed || !el.window) return
       revealQuiz(g, id)
-      for (const answer of el.answers) {
-        const correct = (el.spec.correct ?? []).includes(answer.value as number)
-        client?.send({ type: 'to', pid: answer.pid, payload: { correct, points: answer.points ?? 0 } })
-      }
+      announceReveal(id)
       changed()
     }
     // Answers the relay stamped before the deadline may still be on their way: a short grace.

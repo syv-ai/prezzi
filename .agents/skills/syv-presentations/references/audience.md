@@ -48,17 +48,20 @@ results; copies made in the editor get a new one. Use one audience element per s
 
 | Component | Slot | Settings |
 |---|---|---|
-| `<AudiencePoll audience-id>` | question (`h2`), options (`ul > li`) | `multi` lets people pick several |
-| `<AudienceCloud audience-id>` | the prompt | up to 3 words per person, 30 characters each |
+| `<AudiencePoll audience-id>` | question (`h2`), options (`ul > li`) | one vote per person, final once sent; `multi` lets people pick several (sent with Send) |
+| `<AudienceCloud audience-id>` | the prompt | up to 3 different words per person, 30 characters each |
 | `<AudienceQA audience-id>` | the prompt | `max="4"` questions shown; click one on the slide to hide it |
 | `<AudienceQuiz audience-id>` | question (`h2`, images allowed), options (`ul > li`), `data-correct` on the right one | `seconds="20"` |
-| `<AudienceLeaderboard>` | a heading | `top="10"`; quiz points summed over the session |
+| `<AudienceLeaderboard>` | a heading | `top="10"`; quiz points summed over the session; only people with points |
 | `<AudienceJoin>` | heading and text | shows a big QR code, the code and the address |
 
 Every element except the leaderboard and the join slide shows a small QR code in its corner
 while live; `no-join` turns it off. A quiz waits for **Start** in the nav bar, counts down on
-the slide and on phones, then reveals the right answer and how many picked each option. Points
-run from 1000 for an instant answer down to 500 at the bell; wrong answers score 0.
+the slide and on phones, then reveals the right answer and how many picked each option. On
+phones the right option stands out and a wrong pick is struck through; a right one shows its
+points. Points run from 1000 for an instant answer down to 500 at the bell; wrong answers score 0.
+Phones that were locked or away get the current question, and a revealed quiz with their result,
+as soon as they are looked at again.
 
 `<BarChart :values="[…]">`, `<WordCloud :words="[…]">` and `<RankedList :items="[…]">` draw
 the results, and also work on ordinary data slides.

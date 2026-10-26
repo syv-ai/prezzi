@@ -47,8 +47,10 @@ export async function simulate({ server, code, phones = 30, signal, log = () => 
             ? options.map((_, i) => i).filter(() => Math.random() < 0.5).concat(0).filter((v, i, a) => a.indexOf(v) === i).sort()
             : Math.floor(Math.random() * options.length)))
         case 'text': {
+          // Different words: the host counts a word once per person.
           const count = 1 + Math.floor(Math.random() * Math.min(3, screen.maxEntries ?? 1))
-          for (let i = 0; i < count; i++) later(() => send(screen.id, pick(WORDS)), delay() + i * 1500)
+          const words = [...WORDS].sort(() => Math.random() - 0.5).slice(0, count)
+          words.forEach((word, i) => later(() => send(screen.id, word), delay() + i * 1500))
           return
         }
         case 'list':
