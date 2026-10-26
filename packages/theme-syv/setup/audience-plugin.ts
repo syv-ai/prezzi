@@ -35,20 +35,22 @@ type Client = { send(event: string, data?: unknown): void; socket?: { once?(even
  */
 export function createAudiencePlugin(options: ResolvedSlidevOptions, deps = { createSession, readJoinConfig }): Plugin[] {
   const deckDir = dirname(options.entry)
-  const headmatter = options.data.headmatter as Record<string, unknown>
-  const enabled = headmatter.audience === true
-  const locale = String(headmatter.lang ?? '').toLowerCase().startsWith('en') ? 'en' : 'da'
+  // Read when needed: Slidev updates options.data in place when slides.md changes, so turning
+  // `audience: true` on in a running deck needs no restart.
+  const headmatter = () => options.data.headmatter as Record<string, unknown>
+  const enabled = () => headmatter().audience === true
+  const locale = String(headmatter().lang ?? '').toLowerCase().startsWith('en') ? 'en' : 'da'
 
   const results: Plugin = {
     name: 'syv-audience-results',
     resolveId: id => (id === VIRTUAL ? RESOLVED : null),
     async load(id) {
       if (id !== RESOLVED) return null
-      const data = enabled && options.mode !== 'dev' ? await exportedResults(deckDir) : null
+      const data = enabled() && options.mode !== 'dev' ? await exportedResults(deckDir) : null
       return `export default ${JSON.stringify(data)}`
     },
   }
-  if (!enabled || options.mode !== 'dev') return [results]
+  if (options.mode !== 'dev') return [results]
 
   const live: Plugin = {
     name: 'syv-audience-session',
@@ -97,8 +99,8 @@ export function createAudiencePlugin(options: ResolvedSlidevOptions, deps = { cr
         const action = readAction(data)
         if (!action || !session) return
         switch (action.type) {
-          case 'start': return void session.start({ rehearsal: action.rehearsal })
-          case 'stop': return void session.stop()
+          case 'start': return void session.start({ rehearsal: action.rehearsal }).catch(error => console.error('[audience] could not start:', error))
+          case 'stop': return void session.stop().catch(error => console.error('[audience] could not stop:', error))
           case 'start-quiz': return session.startQuiz(action.id)
           case 'reset': return session.reset(action.id)
           case 'hide': return session.hide(action.id, action.itemId)
@@ -123,7 +125,12 @@ export function createAudiencePlugin(options: ResolvedSlidevOptions, deps = { cr
       })
       server.ws.send(audienceEvents.snapshot, session.snapshot())
       server.httpServer?.once('close', () => { void session?.close() })
-      await session.resumeIfLive().catch(error => console.error('[audience] could not resume:', error))
+      // Ctrl+C, prezzi quitting or Slidev's own quit don't close the HTTP server first: save on the way out.
+      const save = () => { try { session?.flushSync() } catch (error) { console.error('[audience] could not save:', error) } }
+      process.once('exit', save)
+      for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+        process.once(signal, () => { save(); process.kill(process.pid, signal) })
+      if (enabled()) await session.resumeIfLive().catch(error => console.error('[audience] could not resume:', error))
     },
   }
   return [results, live]

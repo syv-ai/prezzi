@@ -41,6 +41,8 @@ export interface Session {
   onChange(listener: () => void): () => void
   /** Saves and disconnects, leaving the room open to resume (dev server shutting down). */
   close(): Promise<void>
+  /** Saves at once, synchronously (the process is exiting). */
+  flushSync(): void
 }
 
 const screenId = (file: ResultsFile, id: string) => `${id}.${file.elements[id]?.round ?? 0}`
@@ -61,8 +63,9 @@ export function createSession(options: SessionOptions): Session {
   let active: ElementSpec | null = null
   /** A quiz whose screen was sent and whose window opens when the relay confirms it. */
   let startingQuiz: string | null = null
-  let quiz: { id: string; endsAt: number } | null = null
   let revealTimer: ReturnType<typeof setTimeout> | undefined
+  /** Relay clock minus ours, from the last screen-set; 0 until known (relay and laptop keep NTP time). */
+  let skew = 0
   /** False once another host took the room: this one must stop writing its file. */
   let owner = true
   /** Events from a client this session has let go of are ignored. */
@@ -91,11 +94,37 @@ export function createSession(options: SessionOptions): Session {
       case 'qa':
         send({ ...base, kind: 'list', maxLength: TEXT_LIMITS.qaLength })
         return client.send({ type: 'state', screenId: id, state: qaState(f, spec.id) })
-      case 'quiz':
-        // A quiz that ran keeps its screen on the relay; sending it again would restart its clock.
-        if (element.window) return
-        return send(waitScreen(id))
+      case 'quiz': {
+        // Not started yet: phones wait. Started: the quiz screen with its own deadline, so returning to
+        // the slide, or a restarted dev server, carries on the countdown (or shows it ended).
+        if (!element.window) return send(waitScreen(id))
+        send({ ...base, kind: 'quiz', options: spec.options ?? [], seconds: spec.seconds ?? QUIZ_SECONDS, deadline: element.window.deadline })
+        return scheduleReveal(spec.id)
+      }
     }
+  }
+
+  /** Reveals a started quiz when its time is up: right/wrong goes to each phone that answered, then. */
+  function scheduleReveal(id: string) {
+    const f = file()
+    const element = f?.elements[id]
+    if (!f || !element?.window || element.revealed) return
+    clearTimeout(revealTimer)
+    const reveal = () => {
+      const g = file()
+      const el = g?.elements[id]
+      if (!g || !el || el.revealed || !el.window) return
+      revealQuiz(g, id)
+      for (const answer of el.answers) {
+        const correct = (el.spec.correct ?? []).includes(answer.value as number)
+        client?.send({ type: 'to', pid: answer.pid, payload: { correct, points: answer.points ?? 0 } })
+      }
+      changed()
+    }
+    // Answers the relay stamped before the deadline may still be on their way: a short grace.
+    const left = element.window.deadline - (now() + skew) + 500
+    if (left <= 0) reveal()
+    else revealTimer = setTimeout(reveal, left)
   }
 
   function onEvent(event: HostEvent) {
@@ -122,7 +151,7 @@ export function createSession(options: SessionOptions): Session {
         if (id !== f.room.activeId || event.screenId !== screenId(f, id)) return
         const result = acceptAnswer(f, id, { pid: event.pid, name: event.name, value: event.value, at: event.at })
         if (!result.accepted) return
-        if (result.feedback) client?.send({ type: 'to', pid: event.pid, payload: result.feedback })
+        // Quiz right/wrong waits for the reveal, so the first phone can't tell the room.
         if (f.elements[id]?.spec.kind === 'qa') client?.send({ type: 'state', screenId: event.screenId, state: qaState(f, id) })
         return changed()
       }
@@ -130,14 +159,9 @@ export function createSession(options: SessionOptions): Session {
         if (!f || !startingQuiz || event.screenId !== screenId(f, startingQuiz) || event.deadline === undefined) return
         const id = startingQuiz
         startingQuiz = null
+        skew = event.at - now()
         openQuiz(f, id, { openedAt: event.at, deadline: event.deadline })
-        quiz = { id, endsAt: now() + (event.deadline - event.at) }
-        clearTimeout(revealTimer)
-        revealTimer = setTimeout(() => {
-          const g = file()
-          if (g) revealQuiz(g, id)
-          changed()
-        }, event.deadline - event.at + 500)
+        scheduleReveal(id)
         return changed()
       }
       case 'taken-over':
@@ -163,7 +187,9 @@ export function createSession(options: SessionOptions): Session {
       upsertElement(f, active)
       f.room.activeId = active.id
     }
-    showActive()
+    // Without a shown element yet (a restarted dev server before the slide reports in), phones keep
+    // what the relay shows them rather than flipping to `wait`.
+    if (active) showActive()
     changed()
   }
 
@@ -212,7 +238,6 @@ export function createSession(options: SessionOptions): Session {
       clearTimeout(revealTimer)
       room = null
       count = 0
-      quiz = null
       startingQuiz = null
       status = options.config ? 'idle' : 'no-config'
       error = undefined
@@ -257,7 +282,7 @@ export function createSession(options: SessionOptions): Session {
       const f = file()
       if (!f || !f.elements[id]) return
       resetElement(f, id)
-      if (quiz?.id === id) { quiz = null; clearTimeout(revealTimer) }
+      if (active?.id === id) clearTimeout(revealTimer)
       if (active?.id === id) showActive()
       changed()
     },
@@ -277,7 +302,7 @@ export function createSession(options: SessionOptions): Session {
         const summary = summarize(f, id)
         if (summary) summaries[id] = summary
       }
-      const quizElement = quiz && f?.elements[quiz.id]
+      const quizElement = active?.kind === 'quiz' ? f?.elements[active.id] : undefined
       return {
         status,
         ...(error ? { error } : {}),
@@ -287,13 +312,17 @@ export function createSession(options: SessionOptions): Session {
         ...(active ? { active: { id: active.id, kind: active.kind } } : {}),
         summaries,
         leaderboard: f ? leaderboard(f) : [],
-        ...(quiz && quizElement ? { quiz: { id: quiz.id, endsAt: quiz.endsAt, revealed: !!quizElement.revealed } } : {}),
+        ...(quizElement?.window ? { quiz: { id: active!.id, endsAt: quizElement.window.deadline - skew, revealed: !!quizElement.revealed } } : {}),
       }
     },
 
     onChange(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
+    },
+
+    flushSync() {
+      if (file()) store.flushSync()
     },
 
     async close() {

@@ -123,7 +123,7 @@ test('activate while idle connects nothing and writes nothing; Start then shows 
   assert.equal((await loadFile(path.join(dir, 'audience', name!)))?.room.rehearsal, true)
 })
 
-test('a quiz scores within its time, rejects late answers, keeps running when re-activated, then reveals', async () => {
+test('a quiz scores within its time, rejects late answers, keeps running when re-activated, and tells phones at the reveal', async () => {
   const { url } = await relay()
   const s = session(await deck(), url)
   s.activate(quiz)
@@ -136,10 +136,8 @@ test('a quiz scores within its time, rejects late answers, keeps running when re
   await until(() => fast.screen()?.kind === 'quiz' && !!s.snapshot().quiz)
   const deadline = fast.screen().deadline
   fast.answer(1)
-  await until(() => fast.messages.some(m => m.type === 'to'))
-  const feedback = fast.messages.find(m => m.type === 'to').payload
-  assert.equal(feedback.correct, true)
-  assert.ok(feedback.points > 500 && feedback.points <= 1000)
+  await until(() => (s.snapshot().summaries.quiz01 as any)?.answered === 1)
+  assert.equal(fast.messages.some(m => m.type === 'to'), false, 'no right/wrong before time is up')
 
   s.activate({ ...quiz, content: { text: 'Hvornår? (rettet)', images: [] } })
   await sleep(100)
@@ -148,12 +146,53 @@ test('a quiz scores within its time, rejects late answers, keeps running when re
   await sleep(2100)
   late.answer(1)
   await until(() => s.snapshot().quiz?.revealed === true, 3000)
+  await until(() => fast.messages.some(m => m.type === 'to'))
+  const feedback = fast.messages.find(m => m.type === 'to').payload
+  assert.equal(feedback.correct, true)
+  assert.ok(feedback.points > 500 && feedback.points <= 1000)
   await sleep(100)
   assert.equal(late.messages.some(m => m.type === 'to'), false)
   assert.equal((s.snapshot().summaries.quiz01 as any).answered, 1)
   assert.equal(s.snapshot().leaderboard.length, 1)
 })
 
+test('leaving a running quiz and coming back shows it again with the same deadline', async () => {
+  const { url } = await relay()
+  const s = session(await deck(), url)
+  s.activate({ ...quiz, seconds: 5 })
+  await s.start({ rehearsal: false })
+  await until(() => !!s.snapshot().code)
+  const p = await phone(url, s.snapshot().code!)
+  s.startQuiz('quiz01')
+  await until(() => p.screen()?.kind === 'quiz')
+  const deadline = p.screen().deadline
+  s.deactivate('quiz01')
+  await until(() => p.screen()?.kind === 'wait')
+  s.activate({ ...quiz, seconds: 5 })
+  await until(() => p.screen()?.kind === 'quiz')
+  assert.equal(p.screen().deadline, deadline)
+  p.answer(1)
+  await until(() => (s.snapshot().summaries.quiz01 as any)?.answered === 1)
+})
+
+test('a dev-server restart mid-quiz carries on the countdown and still reveals', async () => {
+  const { url } = await relay()
+  const dir = await deck()
+  const first = session(dir, url)
+  first.activate(quiz)
+  await first.start({ rehearsal: false })
+  await until(() => !!first.snapshot().code)
+  first.startQuiz('quiz01')
+  await until(() => !!first.snapshot().quiz)
+  await first.close()
+
+  const second = session(dir, url)
+  await second.resumeIfLive()
+  await until(() => second.status === 'connected')
+  second.activate(quiz)
+  await until(() => !!second.snapshot().quiz)
+  await until(() => second.snapshot().quiz?.revealed === true, 4000)
+})
 test('Q&A: questions and votes reach phones as state; a hidden one leaves', async () => {
   const { url } = await relay()
   const s = session(await deck(), url)

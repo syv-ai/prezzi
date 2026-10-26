@@ -1,3 +1,4 @@
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import path from 'node:path'
 import { emptyResults, hasAnswers, type ResultsFile, type RoomRecord } from './audience-results.ts'
@@ -26,6 +27,8 @@ export interface Store {
   touch(): void
   /** Writes now, and waits for it. */
   flush(): Promise<void>
+  /** Writes now, synchronously: for a process on its way out. */
+  flushSync(): void
 }
 
 const audienceDir = (deckDir: string) => path.join(deckDir, 'audience')
@@ -80,6 +83,14 @@ export function createStore(deckDir: string, { debounceMs = 500, fs = fsp as Fs 
       if (timer === undefined) timer = setTimeout(write, debounceMs)
     },
     flush: write,
+    flushSync() {
+      clearTimeout(timer)
+      timer = undefined
+      if (!current || !filePath) return
+      mkdirSync(path.dirname(filePath), { recursive: true })
+      writeFileSync(`${filePath}.tmp`, JSON.stringify(current, null, 2))
+      renameSync(`${filePath}.tmp`, filePath)
+    },
   }
 }
 

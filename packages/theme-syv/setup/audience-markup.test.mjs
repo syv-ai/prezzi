@@ -13,6 +13,15 @@ test('a copied audience component gets a new audience-id and is otherwise unchan
   assert.equal(fresh.replace(id, 'abc123'), raw)
 })
 
+test('audience components nested in a copied block get new ids too', () => {
+  const raw = '<div class="frame-shell"><h1>T</h1><AudiencePoll audience-id="abc123"><ul><li>A</li></ul></AudiencePoll><AudienceQuiz audience-id="def456"></AudienceQuiz></div>'
+  const fresh = freshAudienceId(raw)
+  const ids = [...fresh.matchAll(/audience-id="([^"]+)"/g)].map(m => m[1])
+  assert.equal(ids.length, 2)
+  assert.ok(!ids.includes('abc123') && !ids.includes('def456'))
+  assert.equal(fresh.replace(/audience-id="[^"]+"/g, ''), raw.replace(/audience-id="[^"]+"/g, ''))
+})
+
 test('a component without an audience-id gets one; other markup is left alone', () => {
   assert.match(freshAudienceId('<AudienceQuiz seconds="20"><h2>Q</h2></AudienceQuiz>'), /^<AudienceQuiz audience-id="[a-z0-9]{6}" seconds="20">/)
   assert.equal(freshAudienceId('<p audience-id="abc123">x</p>'), '<p audience-id="abc123">x</p>')

@@ -49,7 +49,8 @@ function act(run: () => void, event: Event) {
 </script>
 
 <template>
-  <template v-if="audienceUi.enabled">
+  <!-- Only with a session to talk to: a built or exported deck has none. -->
+  <template v-if="audienceUi.enabled && snapshot">
     <VerticalDivider />
     <div class="syv-audience" role="group" aria-label="Publikum">
       <div v-if="label" class="syv-audience-status" :data-tone="tone" role="status" :title="label">

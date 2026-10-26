@@ -31,6 +31,7 @@ export async function simulate({ server, code, phones = 30, signal, log = () => 
       answers++
     }
     let offset = 0
+    let joined = false
     const asks = Math.random() < 0.2
     // By id and kind: a quiz is shown as `wait` first, then as `quiz` under the same id.
     const answered = new Set()
@@ -73,15 +74,16 @@ export async function simulate({ server, code, phones = 30, signal, log = () => 
     ws.on('message', (data) => {
       let message
       try { message = JSON.parse(data.toString()) } catch { return }
-      if (message.type === 'welcome') { connected++; resolve(); offset = message.now - Date.now(); onScreen(message.screen); if (message.state) onState(message.screen?.id, message.state) }
+      if (message.type === 'welcome') { joined = true; connected++; resolve(); offset = message.now - Date.now(); onScreen(message.screen); if (message.state) onState(message.screen?.id, message.state) }
       if (message.type === 'screen') { offset = message.now - Date.now(); onScreen(message.screen) }
       if (message.type === 'state') onState(message.screenId, message.state)
       if (message.type === 'room-closed') ws.close()
     })
-    ws.on('close', (code) => {
+    ws.on('close', (closeCode) => {
       for (const t of timers) clearTimeout(t)
-      connected = Math.max(0, connected - 1)
-      if (code === 4404) log(`Room ${code} not found`)
+      if (joined) connected--
+      joined = false
+      if (closeCode === 4404) log(`Room ${code.toUpperCase()} not found`)
       resolve()
     })
     ws.on('error', () => resolve())

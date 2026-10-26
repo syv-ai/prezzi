@@ -41,7 +41,7 @@ function recordingSession() {
     start: async () => { calls.push('start') }, stop: async () => {}, startQuiz: () => {}, reset: () => {}, hide: () => {},
     resumeIfLive: async () => { calls.push('resume') },
     snapshot: () => ({ status: 'idle', rehearsal: false, count: 0, summaries: {}, leaderboard: [] }),
-    onChange: () => () => {}, close: async () => {},
+    onChange: () => () => {}, close: async () => {}, flushSync: () => {},
   }
   return session
 }
@@ -62,13 +62,18 @@ test('exports read the newest real session, not a newer rehearsal', async () => 
   assert.deepEqual(data.summaries.poll01.counts, [0, 1])
 })
 
-test('without audience: true there is no session, and the virtual module is null', async () => {
+test('without audience: true nothing resumes and exports get null; turning it on later needs no restart', async () => {
   const dir = await fsp.mkdtemp(path.join(tmpdir(), 'audience-plugin-'))
-  let created = 0
-  const plugins = createAudiencePlugin(options(dir, 'dev', {}), { createSession: (() => { created++ }) as any, readJoinConfig: async () => null })
-  assert.equal(plugins.length, 1)
+  const session = recordingSession()
+  const headmatter: Record<string, unknown> = {}
+  const plugins = createAudiencePlugin(options(dir, 'dev', headmatter), { createSession: (() => session) as any, readJoinConfig: async () => null })
   assert.equal(await (plugins[0]!.load as any)('\0virtual:syv-audience-results'), 'export default null')
-  assert.equal(created, 0)
+  await (plugins[1]!.configureServer as any)(fakeServer())
+  assert.equal(session.calls.includes('resume'), false)
+  const [exportPlugin] = createAudiencePlugin(options(dir, 'export', headmatter))
+  assert.equal(await (exportPlugin!.load as any)('\0virtual:syv-audience-results'), 'export default null')
+  headmatter.audience = true
+  assert.equal(await (exportPlugin!.load as any)('\0virtual:syv-audience-results'), 'export default null', 'no results yet, but it reads the flag live')
 })
 
 test('windows are merged: a second window, a quick remount and a closed tab never interrupt; the last one leaving does', async () => {

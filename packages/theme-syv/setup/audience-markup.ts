@@ -17,17 +17,19 @@ export function newAudienceId(): string {
   return [...bytes].map(b => ID_CHARS[b % ID_CHARS.length]).join('')
 }
 
-const ROOT = new RegExp(`^<(${AUDIENCE_TAGS.join('|')})\\b[^>]*>`)
+const OPENING = new RegExp(`<(${AUDIENCE_TAGS.join('|')})(?=[\\s>/])[^>]*>`, 'g')
 
-/** `raw` with its root audience component given a new `audience-id`; other markup is returned unchanged. */
+/**
+ * `raw` with every audience component in it given a new `audience-id`, whether it is the copied
+ * block itself or inside it (a frame-shell holding a poll). Other markup is returned unchanged.
+ */
 export function freshAudienceId(raw: string): string {
-  const opening = ROOT.exec(raw)?.[0]
-  if (!opening) return raw
-  const id = newAudienceId()
-  const renamed = /\saudience-id="[^"]*"/.test(opening)
-    ? opening.replace(/(\saudience-id=")[^"]*"/, `$1${id}"`)
-    : opening.replace(/^<\w+/, tag => `${tag} audience-id="${id}"`)
-  return renamed + raw.slice(opening.length)
+  return raw.replace(OPENING, (opening) => {
+    const id = newAudienceId()
+    return /\saudience-id="[^"]*"/.test(opening)
+      ? opening.replace(/(\saudience-id=")[^"]*"/, `$1${id}"`)
+      : opening.replace(/^<\w+/, tag => `${tag} audience-id="${id}"`)
+  })
 }
 
 /** The + menu's audience kinds: the component and Danish placeholder text an author edits in place. */

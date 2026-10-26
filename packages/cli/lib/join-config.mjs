@@ -19,7 +19,12 @@ export async function readJoinConfig(env = process.env, home = os.homedir()) {
     if (parsed && typeof parsed.join === 'object' && parsed.join) file = parsed.join
   } catch { /* missing or unreadable: not configured */ }
   const pick = (value) => typeof value === 'string' && value.trim() ? value.trim() : ''
-  const url = pick(env.PREZZI_JOIN_URL) || pick(file.url)
+  let url = pick(env.PREZZI_JOIN_URL) || pick(file.url)
   if (!url) return null
+  // `join.syv.ai` is taken to mean https://join.syv.ai; anything that still isn't an http(s) URL is not configured.
+  if (!/^[a-z]+:\/\//i.test(url)) url = `https://${url}`
+  try {
+    if (!['http:', 'https:'].includes(new URL(url).protocol)) return null
+  } catch { return null }
   return { url: url.replace(/\/+$/, ''), token: pick(env.PREZZI_JOIN_TOKEN) || pick(file.token) }
 }
