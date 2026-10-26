@@ -22,12 +22,12 @@ const address = computed(() => url.value.replace(/^https?:\/\//, ''))
 </template>
 
 <style scoped>
-.audience-element { display: flex; align-items: center; gap: 3rem; }
+.audience-element { display: flex; align-items: center; gap: 4rem; }
 .audience-slot { flex: 1; }
-.audience-slot :deep(h2) { font-family: var(--font-display); font-weight: 400; font-size: 2.4rem; line-height: 1.15; margin: 0 0 0.8rem; color: var(--fg); }
-.join-card { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; }
-.join-qr { width: 15rem; }
-.join-qr-empty { aspect-ratio: 1; border: 2px dashed var(--surface-strong); border-radius: 0.6rem; }
-.join-code { font-family: var(--font-display); font-weight: 700; font-size: 2.6rem; letter-spacing: 0.16em; color: var(--fg); line-height: 1; }
+.audience-slot :deep(h2) { font-family: var(--font-display); font-weight: 300; font-size: 2.6rem; line-height: 1.15; margin: 0 0 1rem; color: var(--fg); }
+.join-card { display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+.join-qr { width: 13.5rem; border-radius: 1rem; }
+.join-qr-empty { aspect-ratio: 1; background: var(--surface); border-radius: 1rem; }
+.join-code { font-family: var(--font-display); font-weight: 600; font-size: 2.6rem; letter-spacing: 0.2em; padding-left: 0.2em; color: var(--fg); line-height: 1; margin-top: 0.3rem; }
 .join-address { font-size: 1.1rem; color: var(--muted); }
 </style>

@@ -32,9 +32,13 @@ word. Insert them from the editor's + menu (Afstemning, Ordsky, Spørgsmål, Qui
 Deltag) or write them by hand. `audience-id` is six lowercase letters or digits and keys the
 results; copies made in the editor get a new one. Use one audience element per slide.
 
+The question is the slide's headline: no frame title above it (a title like "Afstemning" over
+"Hvad bruger I AI til i dag?" only repeats it and pushes the element into the footer). The
+element goes in `frame-content`, which centres it in the slide's height.
+
 ```html
 <div class="frame-shell">
-<h1 class="frame-title">Afstemning</h1>
+<div class="frame-content">
 <AudiencePoll audience-id="k3f9xy">
   <h2>Hvad bruger I AI til i dag?</h2>
   <ul>
@@ -43,6 +47,7 @@ results; copies made in the editor get a new one. Use one audience element per s
     <li>Slet ikke</li>
   </ul>
 </AudiencePoll>
+</div>
 </div>
 ```
 
@@ -55,8 +60,8 @@ results; copies made in the editor get a new one. Use one audience element per s
 | `<AudienceLeaderboard>` | a heading | `top="10"`; quiz points summed over the session; only people with points |
 | `<AudienceJoin>` | heading and text | shows a big QR code, the code and the address |
 
-Every element except the leaderboard and the join slide shows a small QR code in its corner
-while live; `no-join` turns it off. A quiz waits for **Start** in the nav bar, counts down on
+Every element except the leaderboard and the join slide shows its QR code and room code in a
+column beside it while live; `no-join` turns it off. A quiz waits for **Start** in the nav bar, counts down on
 the slide and on phones, then reveals the right answer and how many picked each option. On
 phones the right option stands out and a wrong pick is struck through; a right one shows its
 points. Points run from 1000 for an instant answer down to 500 at the bell; wrong answers score 0.

@@ -18,6 +18,6 @@ const items = computed(() => (audienceUi.final?.leaderboard ?? audienceUi.snapsh
 </template>
 
 <style scoped>
-.audience-element { display: flex; flex-direction: column; gap: 1.2rem; }
-.audience-slot :deep(h2) { font-family: var(--font-display); font-weight: 400; font-size: 1.9rem; line-height: 1.2; margin: 0; color: var(--fg); }
+.audience-element { display: flex; flex-direction: column; gap: 1.6rem; }
+.audience-slot :deep(h2) { font-family: var(--font-display); font-weight: 300; font-size: 2.25rem; line-height: 1.2; margin: 0; color: var(--fg); }
 </style>

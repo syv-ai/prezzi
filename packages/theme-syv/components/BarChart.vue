@@ -14,10 +14,12 @@ const props = withDefaults(defineProps<{
   rows?: { top: number; left: number; width: number; height: number }[]
   /** Show each value's share of the total after the bar. */
   showShare?: boolean
-}>(), { highlight: () => [], rows: undefined, showShare: true })
+  /** What a full bar means: the largest value, or the total (a poll's bars then read as shares). */
+  scale?: 'max' | 'total'
+}>(), { highlight: () => [], rows: undefined, showShare: true, scale: 'max' })
 
 const total = computed(() => props.values.reduce((a, b) => a + b, 0))
-const max = computed(() => Math.max(1, ...props.values))
+const max = computed(() => props.scale === 'total' ? Math.max(1, total.value) : Math.max(1, ...props.values))
 const bars = computed(() => props.values.map((value, index) => ({
   value,
   width: `${(value / max.value) * 100}%`,
@@ -42,18 +44,18 @@ const bars = computed(() => props.values.map((value, index) => ({
 </template>
 
 <style scoped>
-.bar-chart { display: flex; flex-direction: column; gap: 0.6rem; }
+.bar-chart { display: flex; flex-direction: column; gap: 0.75rem; }
 .bar-chart-overlay { position: absolute; inset: 0; pointer-events: none; }
 .bar-chart-overlay .bar-row { position: absolute; min-height: 0; }
-.bar-row { position: relative; display: flex; align-items: center; min-height: 2.2rem; }
+.bar-row { position: relative; display: flex; align-items: center; min-height: 2.6rem; }
 .bar-fill {
   position: absolute; inset: 0 auto 0 0; min-width: 0.35rem;
-  background: var(--accent-soft); border-left: 0.3rem solid var(--accent); border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--accent) 38%, transparent); border-radius: 0.7rem;
   transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.4s;
 }
-.bar-highlight { background: color-mix(in srgb, #22c55e 28%, transparent); border-left-color: #22c55e; }
+.bar-highlight { background: color-mix(in srgb, #22c55e 40%, transparent); }
 .bar-value {
-  position: absolute; right: 0.8rem; font-family: var(--font-display); font-weight: 600;
-  font-variant-numeric: tabular-nums; color: var(--fg); font-size: 1.05rem;
+  position: absolute; right: 1.3rem; font-family: var(--font-display); font-weight: 600;
+  font-variant-numeric: tabular-nums; color: var(--fg); font-size: 1.15rem;
 }
 </style>

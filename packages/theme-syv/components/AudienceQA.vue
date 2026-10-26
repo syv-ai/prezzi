@@ -14,16 +14,18 @@ const hide = (itemId: string) => audienceUi.act({ type: 'hide', id: props.audien
 </script>
 
 <template>
-  <div class="audience-element audience-qa" :class="{ 'audience-joinable': mode === 'live' && !noJoin && code }">
+  <div class="audience-element audience-qa">
     <AudienceProblem :message="problem" />
-    <div ref="slot" class="audience-slot"><slot /></div>
-    <RankedList v-if="mode === 'live' || mode === 'final'" :items="items" :selectable="mode === 'live'" value-label="▲" @select="hide" />
+    <div class="audience-main">
+      <div ref="slot" class="audience-slot"><slot /></div>
+      <RankedList v-if="mode === 'live' || mode === 'final'" :items="items" :selectable="mode === 'live'" value-label="▲" @select="hide" />
+    </div>
     <AudienceJoinCorner v-if="mode === 'live' && !noJoin && code" :code="code" :url="joinUrl" />
   </div>
 </template>
 
 <style scoped>
-.audience-element { position: relative; display: flex; flex-direction: column; gap: 1.2rem; }
-.audience-joinable { padding-right: 7.5rem; min-height: 8rem; }
-.audience-slot :deep(h2) { font-family: var(--font-display); font-weight: 400; font-size: 1.9rem; line-height: 1.2; margin: 0; color: var(--fg); }
+.audience-element { position: relative; display: flex; align-items: center; gap: 4rem; }
+.audience-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.6rem; }
+.audience-slot :deep(h2) { font-family: var(--font-display); font-weight: 300; font-size: 2.25rem; line-height: 1.2; margin: 0; color: var(--fg); }
 </style>

@@ -5,7 +5,7 @@ const emit = defineEmits<{ select: [id: string] }>()
 </script>
 
 <template>
-  <TransitionGroup tag="ol" name="rank" class="ranked-list" :class="{ 'ranked-compact': compact }">
+  <TransitionGroup tag="ol" name="rank" class="ranked-list" :class="{ 'ranked-compact': compact }" :style="compact ? { '--ranked-rows': Math.ceil(items.length / 2) } : undefined">
     <li
       v-for="(item, index) in items"
       :key="item.id"
@@ -21,13 +21,14 @@ const emit = defineEmits<{ select: [id: string] }>()
 </template>
 
 <style scoped>
-.ranked-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; position: relative; }
+.ranked-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; position: relative; }
 .ranked-row {
-  display: flex; align-items: center; gap: 1rem; padding: 0.65rem 1rem;
-  background: var(--surface); border-radius: 0.5rem; font-size: 1.15rem; color: var(--fg);
+  display: flex; align-items: center; gap: 1.2rem; padding: 0.8rem 1.3rem;
+  background: var(--surface); border-radius: 0.7rem; font-size: 1.2rem; color: var(--fg);
+  transition: background-color 0.3s ease;
 }
-.ranked-compact { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, auto); grid-auto-flow: column; gap: 0.4rem 1rem; }
-.ranked-compact .ranked-row { padding: 0.35rem 0.9rem; font-size: 1rem; }
+.ranked-compact { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--ranked-rows, 5), auto); grid-auto-flow: column; gap: 0.5rem 1.2rem; }
+.ranked-compact .ranked-row { padding: 0.5rem 1.1rem; font-size: 1.05rem; }
 .ranked-selectable { cursor: pointer; }
 .ranked-selectable:hover { background: var(--surface-strong); }
 .ranked-place { font-family: var(--font-display); font-weight: 600; color: var(--muted); min-width: 1.5rem; font-variant-numeric: tabular-nums; }
