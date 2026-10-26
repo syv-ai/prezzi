@@ -59,7 +59,9 @@ Decks export from their nav bar's Export menu (HTML, PDF, PDF with click steps, 
 dev server runs `prezzi export` on the deck it serves (`/__syv_export` in
 `packages/theme-syv/setup/vite-plugins.ts`) and answers with the file, which Holi's frame saves
 through its own save dialog. `prezzi export` also takes a path to any deck folder, so the vault
-agent can export a `.deck` the same way.
+agent can export a `.deck` the same way. For a talk, the nav bar's pop-out menu opens presenter view, a
+slides-only stage view (`?stage`, for the projector) or the notes in the default browser (Holi hands
+a frame's `window.open` to the system); the deck's Holi tab must stay open, since it holds the server.
 
 The plugin ships two skills to a vault's agent: `holi/skills/prezzi` (decks in a vault, the
 Syv conventions, rendering slides to check them, and filing issues here), whose `references`

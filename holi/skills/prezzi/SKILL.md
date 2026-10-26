@@ -93,6 +93,16 @@ explain it in one tight sentence. No marketing adjectives. Let slides breathe. S
 (`markeds&shy;størrelse`) in long Danish compounds that would overflow a column. These are
 defaults; follow the person when they ask for something else.
 
+## Presenting
+
+A deck can be presented in its Holi tab. For a talk with a projector, the nav bar's pop-out
+button (next to Export) opens a view in the default browser, at the current slide:
+**Præsentationsvisning** (presenter view: notes, the next slide and the audience),
+**Slides** (slides only, for the projector: drag the window there and make it fullscreen) or
+**Noter** (only the notes, for a tablet). The views follow each other. The deck's server lives in
+its Holi tab, so keep that tab open while presenting; if it closes, presenter view says so and
+carries on when the tab is opened again.
+
 ## Exporting and sharing a deck
 
 The person exports from the deck itself: the download button in the deck's nav bar offers

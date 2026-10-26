@@ -151,3 +151,14 @@
 :root[data-preset] .slidev-form-button.primary:hover {
   background-color: color-mix(in srgb, var(--accent) 85%, white);
 }
+
+/* The stage view (`?stage`, for the projector): slides only. The nav bar and any
+   editor message stay hidden, and the cursor goes once the mouse rests. */
+html[data-syv-stage] .slidev-nav-dock,
+html[data-syv-stage] .syv-editor-message {
+  display: none !important;
+}
+html[data-syv-stage][data-syv-idle],
+html[data-syv-stage][data-syv-idle] * {
+  cursor: none !important;
+}
