@@ -7,7 +7,7 @@ settings:
 catalogs:
   default:
     '@syv/join':
-      specifier: github:syv-ai/join#v0.1.5
+      specifier: github:syv-ai/join#v0.1.6
       version: 0.1.0
   dev:
     postcss-nested:
@@ -335,7 +335,7 @@ importers:
     devDependencies:
       '@syv/join':
         specifier: 'catalog:'
-        version: https://codeload.github.com/syv-ai/join/tar.gz/2de32049cbe160037d0ec038b8db70e05d06030e
+        version: https://codeload.github.com/syv-ai/join/tar.gz/9d1e09725b3234f1b1e3996118218619f7ae1e23
 
   packages/client:
     dependencies:
@@ -719,7 +719,7 @@ importers:
         version: link:../types
       '@syv/join':
         specifier: 'catalog:'
-        version: https://codeload.github.com/syv-ai/join/tar.gz/2de32049cbe160037d0ec038b8db70e05d06030e
+        version: https://codeload.github.com/syv-ai/join/tar.gz/9d1e09725b3234f1b1e3996118218619f7ae1e23
       '@syv/prezzi':
         specifier: workspace:*
         version: link:../cli
@@ -2146,8 +2146,8 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@syv/join@https://codeload.github.com/syv-ai/join/tar.gz/2de32049cbe160037d0ec038b8db70e05d06030e':
-    resolution: {gitHosted: true, integrity: sha512-D9IKlyxd8jNWoi+dTAi3Mad4hGGaBPVv6QFRyf6cyuzamtZfYjwMIquyli6p3hHpl2UXm8tJIm/PEYPugVQm5g==, tarball: https://codeload.github.com/syv-ai/join/tar.gz/2de32049cbe160037d0ec038b8db70e05d06030e}
+  '@syv/join@https://codeload.github.com/syv-ai/join/tar.gz/9d1e09725b3234f1b1e3996118218619f7ae1e23':
+    resolution: {gitHosted: true, integrity: sha512-HOwhg3o5DbyhbOg0ZtO8TIVCBqOCwzJIDaYI4diwG72KGXR8cUfhfclljVL2lN72oDLrM0vRQGjjXcx43ic1vg==, tarball: https://codeload.github.com/syv-ai/join/tar.gz/9d1e09725b3234f1b1e3996118218619f7ae1e23}
     version: 0.1.0
     engines: {node: '>=20.12.0'}
     hasBin: true
@@ -6623,7 +6623,7 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@syv/join@https://codeload.github.com/syv-ai/join/tar.gz/2de32049cbe160037d0ec038b8db70e05d06030e':
+  '@syv/join@https://codeload.github.com/syv-ai/join/tar.gz/9d1e09725b3234f1b1e3996118218619f7ae1e23':
     dependencies:
       ws: 8.21.0
     transitivePeerDependencies:
