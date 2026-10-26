@@ -213,4 +213,4 @@ allowBuilds:
   typeit: true
   unrs-resolver: true
 catalog:
-  '@syv/join': github:syv-ai/join#v0.1.1
+  '@syv/join': github:syv-ai/join#v0.1.5
