@@ -1,3 +1,5 @@
+import { parseMarker } from './visual-prop-marker.ts'
+
 /**
  * Where a rendered element's text comes from, judged in the browser before the
  * server is asked. Slidev compiles every slide to a Vue component named after its
@@ -34,6 +36,36 @@ function slideComponent(node: Element): any {
   return instance && instance.subTree?.el === node && classifyOwner(instance.vnode?.ctx?.type?.__file).kind === 'slide'
     ? instance
     : undefined
+}
+
+/**
+ * Text a component draws from one of its props, marked by the component with
+ * `data-visual-prop="label"` (or `steps.1` for an array item). The editor saves
+ * it to that prop on the component's tag in slides.md. A string means the marked
+ * element cannot be edited, and says why. `value` is the prop as rendered; the
+ * editor checks it against the element's text before letting anyone type.
+ */
+export type PropBinding = { root: Element; tag: string; prop: string; index?: number; value: string }
+
+export function propBinding(node: Element): PropBinding | string | undefined {
+  const marker = node.getAttribute('data-visual-prop')
+  if (marker === null) return undefined
+  const parsed = parseMarker(marker)
+  if (!parsed) return `data-visual-prop="${marker}" skal være et prop-navn, eller navn.nummer for et punkt i en liste.`
+  const { prop, index } = parsed
+  const instance = (node as any).__vnode?.ctx
+  const file = instance?.type?.__file
+  if (classifyOwner(instance?.vnode?.ctx?.type?.__file).kind !== 'slide')
+    return `teksten kommer fra ${file ? displayPath(file) : 'en komponent'}, som ikke er skrevet direkte i slides.md. Ret den dér.`
+  const root = instance.subTree?.el
+  if (!(root instanceof Element) || instance.vnode.el !== root)
+    return `${file ? displayPath(file) : 'komponenten'} har flere rod-elementer, så editoren kan ikke finde dens tag i slides.md.`
+  const raw = (instance.props ?? {})[prop]
+  const value = index === undefined ? raw : Array.isArray(raw) ? raw[index] : undefined
+  if (typeof value !== 'string')
+    return `prop'en "${marker}" er ikke tekst.`
+  const name: string = instance.type.__name ?? instance.type.name ?? ''
+  return { root, tag: name.toLowerCase(), prop, ...(index !== undefined && { index }), value }
 }
 
 export const lockedMessage = (owner: SourceOwner | 'markdown' | 'unknown-source') =>

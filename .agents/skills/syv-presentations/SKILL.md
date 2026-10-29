@@ -147,8 +147,8 @@ adjust the theme if the colors are wrong globally.
 
 **Every word on a slide lives in `slides.md`, as an HTML element holding plain text or text with the inline formatting tags `<strong>`, `<em>`, `<u>`, `<s>` and `<span style="font-size: …; color: …">`.** The visual
 editor can only save text it finds there. Text that a `.vue` file renders (a template
-string, a `v-for` over a script array, a prop) is shown as locked in the editor, with a
-note naming the file. Choose the lightest tool that keeps the text in `slides.md`:
+string, a `v-for` over a script array, a computed prop) is shown as locked in the editor,
+with a note naming the file. Choose the lightest tool that keeps the text in `slides.md`:
 
 1. **HTML and CSS: the default.** Lists, grids, file trees, timelines and diagrams built
    from boxes are repeated HTML, styled by theme classes. Repeat the markup; don't loop
@@ -162,14 +162,29 @@ note naming the file. Choose the lightest tool that keeps the text in `slides.md
    new directive there rather than a deck component when the need is behaviour.
 3. **Components only for graphics computed from data** (charts, geometry, a stair whose
    steps come from a `:focus` prop) and for real interactive mockups with state. A
-   component takes its words as slot content written in `slides.md`, which the editor
-   can save, and only numbers and settings as props:
+   component takes its words from `slides.md`, which the editor can save: as slot
+   content, or as literal text props when the component places the words itself (a
+   label per bar, a list of steps):
 
    ```html
    <MaturityStairs :focus="3"><p class="stair-label">Fra 2 til 3</p></MaturityStairs>
+   <Flow title="Sådan går en sag" :steps="['Indberet', 'Triagér', 'Luk']" />
    ```
 
-   Never put slide text in a component's template, script or string props.
+   The component marks each element that shows a text prop with `data-visual-prop`,
+   and the prop must be the element's only content:
+
+   ```vue
+   <h3 data-visual-prop="title">{{ title }}</h3>
+   <li v-for="(step, i) in steps" :key="i" :data-visual-prop="`steps.${i}`">{{ step }}</li>
+   ```
+
+   The editor then saves an edit back to `title="…"` or to that item of `:steps`. Only
+   literal text is saved: a static attribute, a quoted string or an array of quoted
+   strings; anything computed (`:steps="list"`, `'a' + b`) stays locked. A deck
+   component that shows a `string` or `string[]` prop without the marker fails to load,
+   with the file and line, in dev, export and build alike. Never put slide text in a
+   component's template or script.
 
 Text inside SVG (`<text>`) is not editable in the editor either; place labels as HTML
 over the graphic when they need to change during review.

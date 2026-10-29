@@ -2,7 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { load } from '@slidev/parser/fs'
-import { applyVisualChanges, revision, type SlideResolver, type VisualChange, VisualSyncError } from './visual-sync.ts'
+import { applyVisualChanges, inspectPropSource, revision, type VisualChange } from './visual-sync.ts'
+import { type SlideResolver, VisualSyncError } from './visual-slides.ts'
+import type { PropTarget } from './visual-props.ts'
 import { applyStructureChange, inspectDeletionSource, inspectStructureSource, type DeletionReceipt, type ElementPath, type RenderedHint, type StructureChange } from './visual-structure.ts'
 
 // The editor addresses slides by their number in the visible deck. Slidev's
@@ -107,4 +109,10 @@ export async function inspectDeckStructure(entry: string, slideNumber: number, p
   const deck = await loadDeck(entry, roots)
   const { filepath } = locate(deck, slideNumber)
   return { revision: deckRevision(deck), receipt: inspectStructureSource(deck.files[filepath], slideNumber, path, hint, resolverFor(deck, filepath)) }
+}
+
+export async function inspectDeckProp(entry: string, slideNumber: number, target: PropTarget, text: string, roots: string[] = []) {
+  const deck = await loadDeck(entry, roots)
+  const { filepath } = locate(deck, slideNumber)
+  return { revision: deckRevision(deck), receipt: inspectPropSource(deck.files[filepath], slideNumber, target, text, filepath, resolverFor(deck, filepath)) }
 }

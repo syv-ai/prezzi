@@ -7,7 +7,8 @@ import { createVisualHistory } from './visual-history'
 import type { AuthorChange } from './visual-structure'
 import { elementKinds, freePlacement, insertedKind, type ElementKindName, type Placed } from './visual-elements'
 import type { VisualChange } from './visual-sync'
-import { classifyOwner, lockedMessage, renderOwnerFile, sourceElement, sourceText } from './visual-source'
+import { classifyOwner, lockedMessage, propBinding, renderOwnerFile, sourceElement, sourceText } from './visual-source'
+import { formatMarker } from './visual-prop-marker'
 import { audienceKinds } from './audience-markup'
 import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
@@ -16,6 +17,8 @@ import { applyInlineFormat, deleteInlineRange, type FormatChange, type Mark, inl
 
 declare const __DEV__: boolean
 type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
+  /** Text a component draws from a prop; `path` leads to the component's root element. */
+  | { kind: 'prop'; path: number[]; tag: string; prop: string; index?: number }
 interface Draft {
   node: HTMLElement
   slideNumber: number
@@ -163,6 +166,11 @@ const VisualEditor = defineComponent({
         return null
       }
       if (!layout.classList.contains('default') || node.closest('.syv-footer') || node instanceof SVGElement) return null
+      const binding = propBinding(node)
+      if (binding && typeof binding !== 'string') {
+        const path = elementPath(binding.root as HTMLElement, layout)
+        return path?.length ? { kind: 'prop', path, tag: binding.tag, prop: binding.prop, ...(binding.index !== undefined && { index: binding.index }) } : null
+      }
       const path = elementPath(node, layout)
       if (!path?.length) return null
       // A mixed heading has a direct text run followed by styled children.
@@ -213,9 +221,16 @@ const VisualEditor = defineComponent({
           || (node.firstChild instanceof HTMLElement && node.firstChild.hasAttribute('data-visual-line-break'))))
           node.firstChild.remove()
         node.insertBefore(textFragment(text), node.firstChild)
-      } else node.replaceChildren(textFragment(text))
+      // A prop's text node belongs to the component, which updates it when the prop changes.
+      } else if (target.kind === 'prop' && node.childNodes.length === 1 && node.firstChild?.nodeType === Node.TEXT_NODE)
+        node.firstChild.textContent = text
+      else node.replaceChildren(textFragment(text))
     }
-    const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.path.join('.')}`
+    const draftKey = (no: number, target: Target) => `${no}:${target.kind === 'cover' ? target.field : target.path.join('.')}${
+      target.kind === 'prop' ? `:${formatMarker(target)}` : ''}`
+    /** The target as slides.md has it, once the source check found its path there. */
+    const sentTarget = (draft: Draft): Target => draft.target.kind !== 'cover' && draft.sourcePath
+      ? { ...draft.target, path: draft.sourcePath } : draft.target
     const hasChange = (draft: Draft) => (draft.textEditable && draftTextIsDirty(draft.textState)) || draft.delta.x !== 0 || draft.delta.y !== 0 || draft.scale !== draft.scaleBefore || draft.dimensions.x !== draft.dimensionsBefore.x || draft.dimensions.y !== draft.dimensionsBefore.y || draft.width !== draft.widthBefore || draft.rotation !== draft.rotationBefore
     const renderedDimensions = (node: HTMLElement): Position => {
       const values = node.style.scale.trim().split(/\s+/).map(Number)
@@ -341,6 +356,13 @@ const VisualEditor = defineComponent({
       }
       let node: Element | null = page.querySelector('.slidev-layout.default')
       for (const index of target.path) node = node?.children[index] ?? null
+      if (target.kind === 'prop') {
+        const marker = formatMarker(target)
+        return node ? [node, ...node.querySelectorAll('[data-visual-prop]')].find((candidate): candidate is HTMLElement => {
+          const binding = propBinding(candidate)
+          return typeof binding === 'object' && binding.root === node && formatMarker(binding) === marker
+        }) ?? null : null
+      }
       return node?.tagName.toLowerCase() === target.tag ? node as HTMLElement : null
     }
     // A draft found again by its text after slides.md changed elsewhere may render
@@ -445,6 +467,9 @@ const VisualEditor = defineComponent({
       // Once a parent is selected, its source-backed descendants are individually
       // hoverable and selectable rather than being masked by the heading/parent.
       if (selected.value?.contains(target) && target !== selected.value && identify(target)) return target
+      // A component's prop text wins over the paragraph or heading the component wraps it in.
+      const prop = target.closest<HTMLElement>('.slidev-layout.default [data-visual-prop]')
+      if (prop && identify(prop)) return prop
       const node = target.closest<HTMLElement>('.cover-classic-title,.cover-classic-chip,.cover-classic-sub')
         ?? target.closest<HTMLElement>('.slidev-layout.default p,.slidev-layout.default h1,.slidev-layout.default h2,.slidev-layout.default h3,.slidev-layout.default h4,.slidev-layout.default h5,.slidev-layout.default h6')
         ?? (target === layout?.firstElementChild ? null : target)
@@ -516,10 +541,10 @@ const VisualEditor = defineComponent({
       const key = draftKey(no, target)
       let draft = drafts.get(key)
       if (!draft) {
-        const textCandidate = (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
+        const textCandidate = target.kind === 'prop' || (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
         // Frontmatter-backed cover fields are always saved; HTML text waits for its source check below.
         draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: target.kind === 'cover' && textCandidate, textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
-        draft.textBox = target.kind === 'cover' || (textCandidate && !!readText(node, target).trim())
+        draft.textBox = target.kind === 'cover' || (target.kind === 'html' && textCandidate && !!readText(node, target).trim())
         drafts.set(key, draft)
         // Text with inline formatting tags is text too, when every tag is one the editor can save.
         if (!textCandidate && formattedText(target) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName) && domMarkup(node) !== null) {
@@ -528,6 +553,29 @@ const VisualEditor = defineComponent({
         }
         const owner = target.kind === 'html' ? classifyOwner(renderOwnerFile(node)) : undefined
         if (owner?.kind === 'component') draft.sourceKind = 'component'
+        else if (target.kind === 'prop') {
+          const binding = propBinding(node)
+          const marker = node.dataset.visualProp
+          if (typeof binding !== 'object' || binding.value !== node.textContent) {
+            draft.sourceKind = 'unsupported'
+            lockAsReadOnly(draft, `Låst: komponenten viser prop'en "${marker}" anderledes, end den står i slides.md. Ret den dér.`)
+          }
+          // Typing starts only once slides.md is known to hold this text as a literal prop.
+          else void propReceiptFor(no, target, binding.value)
+            .then((receipt) => {
+              draft!.sourceKind = 'prop'
+              draft!.sourcePath = receipt.path
+              draft!.textEditable = true
+            })
+            .catch((error) => {
+              draft!.sourceKind = 'unsupported'
+              // A failed check is not an answer: the next selection asks again.
+              if (!(error instanceof PropRefused)) drafts.delete(key)
+              lockAsReadOnly(draft!, error instanceof PropRefused
+                ? `Låst: prop'en "${marker}" er ikke skrevet som tekst i slides.md, så en ændring her ville ikke blive gemt.`
+                : `Låst: kunne ikke tjekke prop'en "${marker}" i slides.md. Vælg teksten igen for at prøve igen.`)
+            })
+        }
         else if (target.kind === 'html') {
           void receiptFor(no, target.path, node).then(({ receipt }) => {
             draft!.sourceKind = receipt.kind
@@ -576,7 +624,9 @@ const VisualEditor = defineComponent({
       unlockShortcuts?.()
       unlockShortcuts = undefined
       if (refused(draft)) {
-        lockAsReadOnly(draft, draft.sourceKind === 'component' ? lockedMessage(classifyOwner(renderOwnerFile(node))) : lockedMessage(draft.sourceKind === 'markdown' ? 'markdown' : 'unknown-source'))
+        const binding = propBinding(node)
+        lockAsReadOnly(draft, typeof binding === 'string' ? `Låst: ${binding}`
+          : draft.sourceKind === 'component' ? lockedMessage(classifyOwner(renderOwnerFile(node))) : lockedMessage(draft.sourceKind === 'markdown' ? 'markdown' : 'unknown-source'))
       } else if (draft.textEditable || draft.textCandidate) {
         // Selection is the first click; text editing begins only on a subsequent click.
         // Keep navigation shortcuts suppressed while an asynchronous source check runs.
@@ -729,6 +779,8 @@ const VisualEditor = defineComponent({
       if (!target) return
       const draft = drafts.get(draftKey(slideNumber(), target))
       if (!draft || refused(draft)) return
+      // A prop's text is typed into where the component put it, never dragged.
+      if (draft.target.kind === 'prop') { if (!wasSelected) event.stopPropagation(); return }
       // Shift-drag on an already selected editable text component remains a native
       // text-selection gesture.
       if (wasSelected && draft.textEditable && event.shiftKey) return
@@ -896,6 +948,7 @@ const VisualEditor = defineComponent({
     // when next selected; one still to be saved, or being typed in, is found again in
     // the new file by its text, and keeps its changes and fails if it can't be.
     class OutsideChange extends Error {}
+    class PropRefused extends Error {}
     const relocate = async (draft: Draft) => {
       if (draft.target.kind !== 'html' || draft.sourceKind !== 'html') return
       const params = new URLSearchParams({
@@ -966,12 +1019,12 @@ const VisualEditor = defineComponent({
         delta: { ...draft.delta }, textBefore: draft.textBefore,
         styleAtSend: draft.node.getAttribute('style'), scale: draft.scale, dimensions: { ...draft.dimensions }, width: draft.width, rotation: draft.rotation,
       })) : []
-      if (!snapshots.length || snapshots[0].draft.target.kind === 'html' && snapshots[0].draft.sourceKind !== 'html') return Promise.resolve()
+      if (!snapshots.length || snapshots[0].draft.target.kind === 'html' && snapshots[0].draft.sourceKind !== 'html'
+        || snapshots[0].draft.target.kind === 'prop' && snapshots[0].draft.sourceKind !== 'prop') return Promise.resolve()
       for (const snapshot of snapshots) inFlightMoves.set(snapshot.draft, snapshot.delta)
       const changes = snapshots.map(({ draft, textBefore, textAfter, delta }) => ({
         slideNumber: draft.slideNumber,
-        target: draft.target.kind === 'html' && draft.sourcePath
-          ? { ...draft.target, path: draft.sourcePath } : draft.target,
+        target: sentTarget(draft),
         textBefore, textAfter, delta,
         ...((draft.dimensions.x !== draft.dimensionsBefore.x || draft.dimensions.y !== draft.dimensionsBefore.y)
           && { dimensions: { before: { ...draft.dimensionsBefore }, after: { ...draft.dimensions } } }),
@@ -1126,8 +1179,7 @@ const VisualEditor = defineComponent({
       const changes: VisualChange[] = direction === 'undo' ? entry.backward : entry.forward
       const renderedBefore = changes.map(change => {
         const draft = [...drafts.values()].find(item => item.slideNumber === change.slideNumber
-          && JSON.stringify(item.target.kind === 'html' && item.sourcePath
-            ? { ...item.target, path: item.sourcePath } : item.target) === JSON.stringify(change.target))
+          && JSON.stringify(sentTarget(item)) === JSON.stringify(change.target))
         const node = draft?.node ?? findRenderedNode(change.slideNumber, change.target)
         return { draft, node, position: node ? currentTranslate(node) : null }
       })
@@ -1233,6 +1285,15 @@ const VisualEditor = defineComponent({
         throw new Error('This component is no longer source-backed')
       return { revision: result.revision, receipt: source }
     }
+    const propReceiptFor = async (slideNo: number, target: Extract<Target, { kind: 'prop' }>, text: string) => {
+      const query = new URLSearchParams({ slideNumber: String(slideNo), path: target.path.join(','), tag: target.tag, prop: target.prop, text,
+        ...(target.index !== undefined && { index: String(target.index) }) })
+      const response = await fetch(`/__pi_visual_edit/prop-receipt?${query}`)
+      // The server read slides.md and refused: the prop is not literal text there.
+      if (response.status === 400 || response.status === 409) throw new PropRefused()
+      if (!response.ok) throw new Error(`Prop receipt failed (${response.status})`)
+      return (await response.json()).receipt as { kind: 'prop'; path: number[] }
+    }
     // An insert, delete or paste checks its own target, so after slides.md changed
     // elsewhere it is sent again against the new file; an undo step is not.
     const postStructure = async (change: Record<string, unknown>, { retry = true } = {}): Promise<any> => {
@@ -1252,7 +1313,7 @@ const VisualEditor = defineComponent({
       const slideNo = slideNumber()
       const node = selected.value
       const target = node && identify(node)
-      if (!target || target.kind === 'cover' || !node?.isConnected || node?.isContentEditable) return
+      if (!target || target.kind === 'cover' || target.kind === 'prop' || !node?.isConnected || node?.isContentEditable) return
       const draft = node && [...drafts.values()].find(item => item.node === node)
       if (target.kind === 'html' && draft?.sourceKind && draft.sourceKind !== 'html') return
       structuring = true
@@ -1351,7 +1412,7 @@ const VisualEditor = defineComponent({
     const copyComponent = () => {
       if (locked.value) return
       const path = selectedHtmlPath() ?? []
-      if (!selected.value || !identify(selected.value) || structuring || failed.value || composing || dragging) return
+      if (!selected.value || !identify(selected.value) || identify(selected.value)?.kind === 'prop' || structuring || failed.value || composing || dragging) return
       const sourceSlide = slideNumber()
       const sourceNode = selected.value ?? undefined
       clipboardReceipt = undefined
@@ -1528,7 +1589,7 @@ const VisualEditor = defineComponent({
         }
         return
       }
-      if (key === 'd' && selected.value && identify(selected.value)) { event.preventDefault(); event.stopPropagation(); void insertComponent(true); return }
+      if (key === 'd' && selected.value && identify(selected.value) && identify(selected.value)?.kind !== 'prop') { event.preventDefault(); event.stopPropagation(); void insertComponent(true); return }
       const direction = key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null
       if (!direction || (direction === 'undo' ? !dirty.value && !history.undo.length : dirty.value || !history.redo.length)) return
       const target = event.target
@@ -1544,6 +1605,9 @@ const VisualEditor = defineComponent({
     const insertPlainTextAtSelection = (text: string) => {
       const selection = window.getSelection()
       if (!selected.value || !selection?.rangeCount || !selected.value.contains(selection.anchorNode)) return false
+      // A prop holds one line.
+      if (identify(selected.value)?.kind === 'prop') text = /^\s*\n\s*$/.test(text) ? '' : text.replace(/\s*\n\s*/g, ' ')
+      if (!text) return true
       const range = selection.getRangeAt(0)
       range.deleteContents()
       const fragment = textFragment(text)
@@ -1812,10 +1876,12 @@ const VisualEditor = defineComponent({
       void geometryVersion.value
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
       const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
+      // A prop's text sits inside a component: it is typed into, never moved.
+      const movable = selectionDraft?.target.kind !== 'prop'
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
       const rotateMode = canTransform && modifiers.value.rotate
       return [
-        !locked.value && selected.value ? h('div', { 'data-visual-editor': '', 'aria-label': 'Move selected component' }, (() => {
+        !locked.value && selected.value && movable ? h('div', { 'data-visual-editor': '', 'aria-label': 'Move selected component' }, (() => {
           const node = selected.value!
           const rect = node.getBoundingClientRect()
           const canvas = slide()?.getBoundingClientRect()

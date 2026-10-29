@@ -482,7 +482,7 @@ test('visual editor lock toggle disables edits without discarding selected draft
     assert.match(editorSource, new RegExp(`const ${action} = \\([^)]*\\) => \\{\\s*if \\(locked\\.value\\)`))
   assert.match(editorSource, /const onKeyDown = \(event: KeyboardEvent\) => \{\s*if \(locked\.value\) \{\s*const target = event\.target/)
   assert.match(editorSource, /const onPointerMove = \(event: PointerEvent\) => \{\s*if \(locked\.value \|\| !dragging/)
-  assert.match(editorSource, /!locked\.value && selected\.value \? h\('div'/)
+  assert.match(editorSource, /!locked\.value && selected\.value && movable \? h\('div'/)
   assert.match(editorSource, /editorUi\.canUndo = !locked\.value && /)
 })
 
@@ -553,7 +553,8 @@ test('undo/redo groups typing, reverses drags, and invalidates redo after a new 
 
 test('mixed-slide edits and structural undo use canonical source paths', () => {
   assert.match(editorSource, /if \(receipt\.kind === 'html'\) draft!\.sourcePath = receipt\.path/)
-  assert.match(editorSource, /target: draft\.target\.kind === 'html' && draft\.sourcePath/)
+  assert.match(editorSource, /draft\.target\.kind !== 'cover' && draft\.sourcePath/)
+  assert.match(editorSource, /target: sentTarget\(draft\)/)
   assert.match(editorSource, /path: current\.receipt\.path, tag: current\.receipt\.tag/)
 })
 
@@ -1176,4 +1177,10 @@ test('source-backed text and image deletion round-trip through server receipts',
     await syncDeckStructureChange(entry, gone.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken })
     assert.equal(await readFile(entry, 'utf8'), indented)
   } finally { await rm(directory, { recursive: true, force: true }) }
+})
+
+test('slide 1 without a layout is a cover to text sync too, so its title saves to frontmatter', () => {
+  const deck = `---\ntitle: Deck\n---\n\n---\n\n<p>Body</p>\n`
+  const change = { slideNumber: 1, target: { kind: 'cover', field: 'title' }, textBefore: 'Deck', textAfter: 'Nyt deck', delta: { x: 0, y: 0 } }
+  assert.match(applyVisualChanges(deck, [change]), /^---\ntitle: Nyt deck\n---/)
 })

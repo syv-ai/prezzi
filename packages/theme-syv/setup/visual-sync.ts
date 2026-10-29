@@ -7,10 +7,12 @@ import { inlineSourceHtml, parseInlineMarkup } from './visual-inline.ts'
 import { sourceInlineMarkup } from './visual-inline-source.ts'
 import { applyStructureChange, type StructureChange } from './visual-structure.ts'
 import { insertedKind } from './visual-elements.ts'
+import { findPropNode, propSource, type PropTarget } from './visual-props.ts'
+import { type SlideResolver, VisualSyncError, slideLayout, visibleSlide } from './visual-slides.ts'
 
 export interface VisualChange {
   slideNumber: number
-  target: { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
+  target: { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number } | PropTarget
   textBefore: string
   textAfter: string
   /** Movement in unscaled slide pixels, not a change caused by text reflow. */
@@ -26,10 +28,6 @@ export interface VisualChange {
   rich?: boolean
 }
 
-export class VisualSyncError extends Error {
-  readonly status: number
-  constructor(message: string, status = 400) { super(message); this.status = status }
-}
 
 export function revision(source: string): string {
   return createHash('sha256').update(source).digest('hex')
@@ -60,6 +58,16 @@ function assertChange(change: VisualChange) {
   else if (change.target.kind === 'html') {
     if (!Array.isArray(change.target.path) || !change.target.path.length || change.target.path.length > 20 || change.target.path.some(n => !Number.isInteger(n) || n < 0 || n > 100) || !/^[a-z][a-z0-9-]*$/.test(change.target.tag) || (change.target.textNode !== undefined && (!Number.isInteger(change.target.textNode) || change.target.textNode < 0 || change.target.textNode > 20)))
       throw new VisualSyncError('Invalid HTML path')
+  }
+  else if (change.target.kind === 'prop') {
+    const { path, tag, prop, index } = change.target
+    if (!Array.isArray(path) || path.length > 20 || path.some(n => !Number.isInteger(n) || n < 0 || n > 100)
+      || !/^[a-z][a-z0-9-]*$/.test(tag) || !/^[a-z_$][\w$-]{0,63}$/i.test(prop) || (index !== undefined && (!Number.isInteger(index) || index < 0 || index > 100)))
+      throw new VisualSyncError('Invalid prop target')
+    // A prop holds one line of text and has no box of its own to move or resize.
+    if (change.textAfter.includes('\n')) throw new VisualSyncError('A prop holds a single line of text')
+    if (change.delta.x || change.delta.y || change.scale || change.dimensions || change.width || change.rotation)
+      throw new VisualSyncError('Only the text of a prop can be edited')
   }
   else throw new VisualSyncError('Unsupported target')
 }
@@ -107,6 +115,15 @@ function editHTML(content: string, changes: VisualChange[]): string {
   const patches: Patch[] = []
   const touched = new Set<string>()
   for (const change of changes) {
+    if (change.target.kind === 'prop') {
+      const { node } = findPropNode(root, change.target, change.textBefore)
+      const key = `${node.loc.start.offset}:${change.target.prop}.${change.target.index ?? ''}`
+      if (touched.has(key)) throw new VisualSyncError('Duplicate element in sync batch')
+      touched.add(key)
+      const { start, end, text } = propSource(node, change.target.prop, change.target.index, change.textAfter)
+      patches.push({ start, end, text })
+      continue
+    }
     if (change.target.kind !== 'html') throw new VisualSyncError('Only raw HTML is editable on this layout')
     const key = change.target.path.join('.')
     if (touched.has(key)) throw new VisualSyncError('Duplicate element in sync batch')
@@ -284,16 +301,6 @@ function editHTML(content: string, changes: VisualChange[]): string {
   return applyPatches(content, patches)
 }
 
-/** The slide the editor shows as `slideNumber`. Slidev leaves `hide` and
- *  `disabled` slides out of the deck, so the number counts visible slides only. */
-export function visibleSlide<T extends { frontmatter: Record<string, any> }>(slides: T[], slideNumber: number): T | undefined {
-  return slides.filter(slide => !slide.frontmatter.hide && !slide.frontmatter.disabled)[slideNumber - 1]
-}
-/** Finds the parsed slide in one file for a visible deck slide number. The
- *  default suits a single-file deck; visual-deck.ts supplies one that follows
- *  `src:` imports into other files. */
-export type SlideResolver = <T extends { frontmatter: Record<string, any> }>(slides: T[], slideNumber: number) => T | undefined
-
 /** Pure source transformation: either every change is mapped or nothing is written. */
 export function applyVisualChanges(source: string, changes: VisualChange[], filepath = 'slides.md', resolve: SlideResolver = visibleSlide): string {
   if (!Array.isArray(changes) || !changes.length || changes.length > 100) throw new VisualSyncError('Provide 1–100 changes')
@@ -311,7 +318,7 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
     const slide = resolve(parsed.slides, slideNo)
     if (!slide) throw new VisualSyncError('Slide no longer exists', 409)
     let changedRaw: string
-    const layout = slide.frontmatter.layout ?? parsed.slides[0]?.frontmatter.defaults?.layout ?? 'default'
+    const layout = slideLayout(slide, parsed)
     if (group.every(change => change.target.kind === 'cover') && (layout === 'cover-classic' || layout === 'cover')) {
       if (!slide.frontmatterDoc) throw new VisualSyncError('Cover has no frontmatter')
       const doc = slide.frontmatterDoc.clone()
@@ -373,7 +380,7 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
       if (!frontmatter) throw new VisualSyncError('Cover frontmatter not found')
       changedRaw = `---\n${doc.toString().trimEnd()}\n---${slide.raw.slice(frontmatter[0].length)}`
     }
-    else if (group.every(change => change.target.kind === 'html') && layout === 'default') {
+    else if (group.every(change => change.target.kind === 'html' || change.target.kind === 'prop') && layout === 'default') {
       if (!slide.content) throw new VisualSyncError('No slide HTML to edit')
       const start = slide.raw.indexOf(slide.content)
       if (start < 0) throw new VisualSyncError('Slide content not found')
@@ -384,6 +391,18 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
     patches.push({ start: offsets[slide.start], end: Math.min(source.length, offsets[slide.end] - 1), text: changedRaw })
   }
   return applyPatches(source, patches)
+}
+
+/** Checks, before anyone types, that a prop's text can be saved; returns its source path. */
+export function inspectPropSource(source: string, slideNumber: number, target: PropTarget, text: string, filepath = 'slides.md', resolve: SlideResolver = visibleSlide) {
+  assertChange({ slideNumber, target, textBefore: text, textAfter: text, delta: { x: 0, y: 0 } })
+  const parsed = parseSync(source, filepath)
+  const slide = resolve(parsed.slides, slideNumber)
+  if (!slide) throw new VisualSyncError('Slide no longer exists', 409)
+  if (slideLayout(slide, parsed) !== 'default' || !slide.content)
+    throw new VisualSyncError('Props are editable only on default-layout slides')
+  const { path } = findPropNode(parseTemplate(slide.content, { comments: true }), target, text)
+  return { kind: 'prop' as const, slideNumber, path }
 }
 
 async function commitSource(filepath: string, expectedRevision: string, transform: (source: string) => string, beforeCommit?: () => Promise<void>): Promise<string> {
