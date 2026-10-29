@@ -32,10 +32,10 @@ the preset rebuild continue to work without changes.
 
 All decks using this theme load the visual editor and its local-only source-sync
 plugin automatically in dev mode. The Slidev side editor starts closed but can
-still be opened from its toolbar. Click a component to mark it, type to edit
-source-backed HTML text, or drag it to move it anywhere on the selected component,
-including across edges and corners. Shift-drag on selected text to highlight
-characters instead of moving its box. Hold Alt/Option while dragging a selected
+still be opened from its toolbar. Click a component to mark it, or press and drag it to
+move it in one gesture. Click marked source-backed HTML text again to type in it;
+while you type, dragging inside the text selects characters, as in a text field, and
+the element moves by its border (the move cursor shows along its edges and corners). Hold Alt/Option while dragging a selected
 component's edge or corner to scale it uniformly, keeping the opposite edge or
 corner in place. Hold Ctrl/Cmd while dragging the selected component to rotate;
 rotation takes precedence over scaling, and the cursor changes to a rotation

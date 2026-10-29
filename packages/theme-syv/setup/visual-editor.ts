@@ -10,7 +10,7 @@ import type { VisualChange } from './visual-sync'
 import { classifyOwner, lockedMessage, renderOwnerFile, sourceElement, sourceText } from './visual-source'
 import { audienceKinds } from './audience-markup'
 import { editorUi } from './visual-editor-ui'
-import { anchoredResizeDimensions, centeredResizeCompensation, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
+import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 import { caretPlaceholder, domMarkup, formattingLockedMessage, logicalOffset, renderMarkup, selectOffsets } from './visual-format'
 import { applyInlineFormat, deleteInlineRange, type FormatChange, type Mark, inlineFormatsAt, inlineLength, inlinePlainText, inlineSourceHtml, inlineWordAt, parseInlineMarkup } from './visual-inline'
 
@@ -309,31 +309,23 @@ const VisualEditor = defineComponent({
       selection?.addRange(range)
     }
     const placeCaretAtPoint = (node: HTMLElement, x: number, y: number) => {
-      // Caret APIs may report the transparent drag surface instead of the text beneath it.
-      const surface = document.querySelector<HTMLElement>('[data-visual-text-drag]')
-      const priorPointerEvents = surface?.style.pointerEvents
-      if (surface) surface.style.pointerEvents = 'none'
       const documentWithCaret = document as Document & {
         caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
         caretRangeFromPoint?: (x: number, y: number) => Range | null
       }
       let position: ReturnType<NonNullable<typeof documentWithCaret.caretPositionFromPoint>> | null = null
       let range: Range | null = null
-      try {
-        position = documentWithCaret.caretPositionFromPoint?.(x, y) ?? null
-        if (position && node.contains(position.offsetNode)) {
-          range = document.createRange()
-          range.setStart(position.offsetNode, position.offset)
+      position = documentWithCaret.caretPositionFromPoint?.(x, y) ?? null
+      if (position && node.contains(position.offsetNode)) {
+        range = document.createRange()
+        range.setStart(position.offsetNode, position.offset)
+        range.collapse(true)
+      } else {
+        const legacyRange = documentWithCaret.caretRangeFromPoint?.(x, y)
+        if (legacyRange && node.contains(legacyRange.startContainer)) {
+          range = legacyRange
           range.collapse(true)
-        } else {
-          const legacyRange = documentWithCaret.caretRangeFromPoint?.(x, y)
-          if (legacyRange && node.contains(legacyRange.startContainer)) {
-            range = legacyRange
-            range.collapse(true)
-          }
         }
-      } finally {
-        if (surface) surface.style.pointerEvents = priorPointerEvents ?? ''
       }
       if (!range) { restoreCaret(node); return }
       const selection = window.getSelection()
@@ -455,14 +447,6 @@ const VisualEditor = defineComponent({
         ?? target.closest<HTMLElement>('.slidev-layout.default p,.slidev-layout.default h1,.slidev-layout.default h2,.slidev-layout.default h3,.slidev-layout.default h4,.slidev-layout.default h5,.slidev-layout.default h6')
         ?? (target === layout?.firstElementChild ? null : target)
       return node && identify(node) ? node : null
-    }
-    const targetAtPoint = (x: number, y: number): Element | null => {
-      const surface = document.querySelector<HTMLElement>('[data-visual-text-drag]')
-      if (!surface || getComputedStyle(surface).pointerEvents === 'none') return document.elementFromPoint(x, y)
-      const prior = surface.style.pointerEvents
-      surface.style.pointerEvents = 'none'
-      try { return document.elementFromPoint(x, y) }
-      finally { surface.style.pointerEvents = prior }
     }
     const setHover = (node: HTMLElement | null) => {
       if (node === selected.value) node = null
@@ -594,7 +578,7 @@ const VisualEditor = defineComponent({
         // Keep navigation shortcuts suppressed while an asynchronous source check runs.
         unlockShortcuts = lockShortcuts()
       }
-      status.value = 'Klik igen for at skrive; Delete/Backspace sletter det valgte element. Shift-træk markerer tekst.'
+      status.value = 'Klik igen for at skrive; træk i kanten for at flytte. Delete/Backspace sletter det valgte element.'
     }
     const onClick = (event: MouseEvent) => {
       if (locked.value) return
@@ -606,31 +590,9 @@ const VisualEditor = defineComponent({
       }
       const target = event.target as Element
       const firstClick = justSelectedOnPointerDown && selected.value === justSelectedOnPointerDown
-        && (justSelectedOnPointerDown.contains(target) || !!target.closest('[data-visual-text-drag]'))
+        && justSelectedOnPointerDown.contains(target)
       justSelectedOnPointerDown = null
       if (firstClick) { event.preventDefault(); event.stopPropagation(); return }
-      if (target.closest('[data-visual-text-drag]') && selected.value) {
-        const underSurface = targetAtPoint(event.clientX, event.clientY)
-        const nested = underSurface ? resolveEditableTarget(underSurface) : null
-        if (nested && nested !== selected.value) {
-          event.preventDefault(); event.stopPropagation(); choose(nested)
-          return
-        }
-        event.preventDefault(); event.stopPropagation()
-        const node = selected.value
-        if (!node.isContentEditable) { choose(node); return }
-        if (event.detail >= 3 && !event.shiftKey) {
-          const selection = window.getSelection()
-          const range = document.createRange()
-          range.selectNodeContents(node)
-          selection?.removeAllRanges(); selection?.addRange(range)
-        } else {
-          node.focus()
-          placeCaretAtPoint(node, event.clientX, event.clientY)
-        }
-        captureCaret()
-        return
-      }
       if (target.closest('[data-visual-editor]')) return
       const item = resolveEditableTarget(target)
       if (!item) return
@@ -682,8 +644,7 @@ const VisualEditor = defineComponent({
     }
     const onHoverPointerMove = (event: PointerEvent) => {
       if (locked.value || dragging) return
-      const raw = (event.target as Element).closest?.('[data-visual-text-drag]')
-        ? targetAtPoint(event.clientX, event.clientY) : event.target as Element
+      const raw = event.target as Element
       if (raw) setHover(resolveEditableTarget(raw))
     }
     const onSlidePointerOut = (event: PointerEvent) => {
@@ -694,7 +655,6 @@ const VisualEditor = defineComponent({
       if (locked.value) return
       lastPointer = { x: event.clientX, y: event.clientY }
       const raw = event.target as Element
-      const textDragSurface = raw.closest<HTMLElement>('[data-visual-text-drag]')
       const handle = raw.closest<HTMLElement>('[data-visual-handle]')
       const moveBorder = raw.closest<HTMLElement>('[data-visual-move-border]')
       const rotateModifier = event.ctrlKey || event.metaKey
@@ -734,7 +694,7 @@ const VisualEditor = defineComponent({
         event.preventDefault(); event.stopPropagation()
         return
       }
-      if ((moveBorder || textDragSurface) && selected.value && (event.altKey || rotateModifier)) {
+      if (moveBorder && selected.value && (event.altKey || rotateModifier)) {
         const node = selected.value
         const draft = [...drafts.values()].find(item => item.node === node)
         if (!draft || refused(draft)) return
@@ -744,21 +704,6 @@ const VisualEditor = defineComponent({
         const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
         const initial = currentTranslate(node)
         dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode: 'rotate', startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation }
-        if (textDragSurface) try { textDragSurface.setPointerCapture(event.pointerId) } catch {}
-        event.preventDefault(); event.stopPropagation()
-        return
-      }
-      if (textDragSurface && selected.value && !event.shiftKey && !event.altKey && !rotateModifier) {
-        const node = selected.value
-        const draft = [...drafts.values()].find(item => item.node === node)
-        if (!draft || !draft.textEditable || refused(draft)) return
-        const rect = node.getBoundingClientRect()
-        const canvas = slide()?.getBoundingClientRect()
-        if (!canvas) return
-        const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
-        const initial = currentTranslate(node)
-        dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode: 'move', startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation, caretOnRelease: true }
-        try { textDragSurface.setPointerCapture(event.pointerId) } catch {}
         event.preventDefault(); event.stopPropagation()
         return
       }
@@ -773,21 +718,26 @@ const VisualEditor = defineComponent({
       }
       const insideSelected = selected.value?.contains(node)
       const wasSelected = selected.value === node
-      choose(node)
-      if (!wasSelected) justSelectedOnPointerDown = node
+      const inEditedText = wasSelected && node.isContentEditable && raw instanceof HTMLElement && raw.isContentEditable
+      // A press on the selection never starts typing; the click that follows does.
+      if (!wasSelected) { choose(node); justSelectedOnPointerDown = node }
       const target = identify(node)
       if (!target) return
       const draft = drafts.get(draftKey(slideNumber(), target))
       if (!draft || refused(draft)) return
       // Shift-drag on an already selected editable text component remains a native
-      // text-selection gesture; ordinary drag is reserved for moving its box.
+      // text-selection gesture.
       if (wasSelected && draft.textEditable && event.shiftKey) return
+      // In text being edited, a press places the caret and a drag selects, natively;
+      // the element moves by its border instead.
+      const gesture = pressGesture({ wasSelected, inEditedText, alt: event.altKey, rotate: rotateModifier })
+      if (gesture === 'text') return
       const initial = currentTranslate(node)
       const rect = node.getBoundingClientRect()
       const canvas = slide()?.getBoundingClientRect()
       if (!canvas) return
       const center = slidePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas)
-      const mode = wasSelected && (rotateModifier || event.altKey) ? 'rotate' : 'move'
+      const mode = gesture
       const caretOnRelease = wasSelected && draft.textEditable && mode === 'move' && !event.shiftKey
       dragging = { draft, startX: event.clientX, startY: event.clientY, x: initial.x, y: initial.y, pointerId: event.pointerId, moved: false, delta: { ...draft.delta }, mode, startScale: draft.scale, dimensions: { ...draft.dimensions }, startRotation: draft.rotation, center, handle: '', width: rect.width * 1280 / canvas.width, height: rect.height * 720 / canvas.height, angle: draft.rotation, caretOnRelease }
       if (mode === 'rotate' || event.altKey) { event.preventDefault(); event.stopPropagation() }
@@ -803,8 +753,7 @@ const VisualEditor = defineComponent({
     }
     const onDoubleClick = (event: MouseEvent) => {
       const node = selected.value
-      const onDragSurface = (event.target as Element).closest?.('[data-visual-text-drag]')
-      if (event.shiftKey || event.detail > 2 || (!onDragSurface && !node?.contains(event.target as Node)) || !node?.isContentEditable) return
+      if (event.shiftKey || event.detail > 2 || !node?.contains(event.target as Node) || !node?.isContentEditable) return
       placeCaretAtPoint(node, event.clientX, event.clientY)
       const selection = window.getSelection()
       selection?.modify('move', 'backward', 'word')
@@ -891,8 +840,6 @@ const VisualEditor = defineComponent({
     const currentSourceTranslate = (draft: Draft, axis: 'x' | 'y' = 'x') => visualTranslate(draft.styleBefore ?? '')[axis]
     const onPointerUp = (event: PointerEvent) => {
       if (!dragging || event.pointerId !== dragging.pointerId) return
-      const capturedSurface = document.querySelector<HTMLElement>('[data-visual-text-drag]')
-      if (capturedSurface?.hasPointerCapture(event.pointerId)) capturedSurface.releasePointerCapture(event.pointerId)
       const didMove = dragging.moved
       const movedDraft = dragging.draft
       const caretOnRelease = dragging.caretOnRelease
@@ -916,8 +863,6 @@ const VisualEditor = defineComponent({
     }
     const onPointerCancel = (event: PointerEvent) => {
       if (!dragging || event.pointerId !== dragging.pointerId) return
-      const capturedSurface = document.querySelector<HTMLElement>('[data-visual-text-drag]')
-      if (capturedSurface?.hasPointerCapture(event.pointerId)) capturedSurface.releasePointerCapture(event.pointerId)
       dragging.draft.node.style.translate = `${dragging.x}px ${dragging.y}px`
       restoreUserSelect()
       dragging.draft.delta = dragging.delta
@@ -1477,7 +1422,7 @@ const VisualEditor = defineComponent({
     document.addEventListener('dragstart', onDragStart, true)
     const onContextMenu = (event: MouseEvent) => {
       if (!selected.value || !(event.target instanceof Element)) return
-      const onTransformSurface = !!event.target.closest('[data-visual-handle], [data-visual-move-border], [data-visual-text-drag]')
+      const onTransformSurface = !!event.target.closest('[data-visual-handle], [data-visual-move-border]')
       if ((event.altKey || event.ctrlKey || event.metaKey || dragging?.mode === 'rotate')
         && (selected.value.contains(event.target) || onTransformSurface)) {
         event.preventDefault(); event.stopPropagation()
@@ -1850,17 +1795,15 @@ const VisualEditor = defineComponent({
           const { x: width, y: height } = renderedBoxSize(node, canvas)
           const angle = renderedRotation(node)
           const active = !modifiers.value.shift
-          const draft = selectionDraft
-          const textSurface = draft?.textEditable ? h('div', { 'data-visual-text-drag': '', ...(rotateMode ? { 'data-visual-rotate-mode': 'true' } : {}), 'aria-label': 'Move selected text', style: `position:fixed;left:${center.x - width / 2}px;top:${center.y - height / 2}px;width:${width}px;height:${height}px;z-index:2147483644;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center${rotateMode ? '' : ';cursor:move'}` }) : null
           const targets = [
-            { name: 'n', handle: 'n', w: width, h: 8 }, { name: 'e', handle: 'e', w: 8, h: height },
-            { name: 's', handle: 's', w: width, h: 8 }, { name: 'w', handle: 'w', w: 8, h: height },
-            ...(['nw','ne','se','sw'].map(name => ({ name, handle: name, w: 12, h: 12 }))),
+            { name: 'n', handle: 'n', w: width, h: 12 }, { name: 'e', handle: 'e', w: 12, h: height },
+            { name: 's', handle: 's', w: width, h: 12 }, { name: 'w', handle: 'w', w: 12, h: height },
+            ...(['nw','ne','se','sw'].map(name => ({ name, handle: name, w: 16, h: 16 }))),
           ]
-          return [textSurface, ...targets.map(({ name, handle, w, h: targetHeight }) => {
+          return targets.map(({ name, handle, w, h: targetHeight }) => {
             const point = rotatedHandlePoint(center, width, height, angle, handle)
             return h('div', { 'data-visual-move-border': name, ...(rotateMode ? { 'data-visual-rotate-mode': 'true' } : {}), style: `position:fixed;left:${point.x - w / 2}px;top:${point.y - targetHeight / 2}px;width:${w}px;height:${targetHeight}px;z-index:2147483645;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center${rotateMode ? '' : ';cursor:move'}` })
-          })]
+          })
         })()) : null,
         // Text boxes resize width only; vertical and corner handles imply scaling.
         !locked.value && selected.value && canTransform && (!selectionDraft || canResizeText(selectionDraft)) ? h('div', { 'data-visual-editor': '', 'aria-label': 'Resize handles' }, (selectionDraft?.textBox ? ['e','w'] : ['nw','n','ne','e','se','s','sw','w']).map((handle) => {
