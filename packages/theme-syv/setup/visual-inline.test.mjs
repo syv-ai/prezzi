@@ -151,3 +151,17 @@ test('a receipt reads a space at the edge of a nested tag as a space between wor
   const hinted = inspectStructureSource(source, 1, [0, 0], { tag: 'p', className: 'lead', text: 'Hello big world', occurrence: 0, candidateCount: 1 })
   assert.equal(hinted.markup, '<span style="color: #ff0000">Hello </span><strong>big</strong> world')
 })
+
+test('spaces and punctuation in a selection do not decide its format', () => {
+  // Firefox's double-click on the bold word selects "fed," with the comma after it.
+  const markup = 'Her er <strong>fed</strong>, tekst'
+  assert.deepEqual(inlineFormatsAt(markup, 7, 11), { strong: true })
+  assert.equal(applyInlineFormat(markup, 7, 11, { mark: 'strong' }), 'Her er fed, tekst')
+  assert.deepEqual(inlineFormatsAt(' <em>a</em> ', 0, 3), { em: true })
+  assert.deepEqual(inlineFormatsAt('<span style="color: #ff0000">rød</span>.', 0, 4), { color: '#ff0000' })
+  // A word that is only partly bold still reads as not bold, and Cmd+B makes it all bold.
+  assert.deepEqual(inlineFormatsAt('<strong>fe</strong>d', 0, 3), {})
+  assert.equal(applyInlineFormat('<strong>fe</strong>d, x', 0, 4, { mark: 'strong' }), '<strong>fed,</strong> x')
+  // Only punctuation selected: it decides by itself.
+  assert.deepEqual(inlineFormatsAt('a<strong>,</strong> b', 1, 2), { strong: true })
+})

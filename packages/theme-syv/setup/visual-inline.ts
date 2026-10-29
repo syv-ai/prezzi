@@ -209,6 +209,17 @@ export const inlineLength = (markup: string) => toChars(parseInlineMarkup(markup
 export type FormatChange = { mark: Mark } | { fontSize: string | null } | { color: string | null }
 
 /**
+ * The characters of a range that say what format it has: its letters and digits. A
+ * selection often takes in the space or comma beside a word (Firefox's double-click
+ * selects "fed," from "<strong>fed</strong>,"), and those must not make a bold word read
+ * as not bold. A range of only spaces and punctuation decides by itself.
+ */
+function deciding(range: Char[]): Char[] {
+  const words = range.filter(c => /[\p{L}\p{N}]/u.test(c.char))
+  return words.length ? words : range
+}
+
+/**
  * Applies one format to characters [start, end) of markup. A mark is toggled: removed
  * when every character in the range has it, else added to all. A size or colour is set
  * (null removes it). Returns the new markup, or the same markup when nothing changes.
@@ -222,7 +233,7 @@ export function applyInlineFormat(markup: string, start: number, end: number, ch
   const range = chars.slice(from, to)
   let update: (formats: Formats) => Formats
   if ('mark' in change) {
-    const on = !range.every(c => c.formats[change.mark])
+    const on = !deciding(range).every(c => c.formats[change.mark])
     update = (formats) => { const next = { ...formats }; if (on) next[change.mark] = true; else delete next[change.mark]; return next }
   } else {
     const key = 'fontSize' in change ? 'fontSize' : 'color'
@@ -246,17 +257,18 @@ export function deleteInlineRange(markup: string, start: number, end: number): s
 
 /** What the nav bar shows as active for characters [start, end): marks every one has, a shared size and colour. */
 export function inlineFormatsAt(markup: string, start: number, end: number): Formats {
-  const chars = toChars(parseInlineMarkup(markup) ?? [])
-  const from = Math.max(0, Math.min(start, end)), to = Math.min(chars.length, Math.max(start, end))
+  const all = toChars(parseInlineMarkup(markup) ?? [])
+  const from = Math.max(0, Math.min(start, end)), to = Math.min(all.length, Math.max(start, end))
   // A caret reports the character before it, as typing there would continue it.
-  const range = from < to ? chars.slice(from, to) : chars.slice(Math.max(0, from - 1), Math.max(1, from)).filter(Boolean)
+  const range = from < to ? all.slice(from, to) : all.slice(Math.max(0, from - 1), Math.max(1, from)).filter(Boolean)
   const formats: Formats = {}
   if (!range.length) return formats
-  for (const mark of inlineMarks) if (range.every(c => c.formats[mark])) formats[mark] = true
-  const size = range[0].formats.fontSize
-  if (size && range.every(c => c.formats.fontSize === size)) formats.fontSize = size
-  const color = range[0].formats.color
-  if (color && range.every(c => c.formats.color === color)) formats.color = color
+  const chars = deciding(range)
+  for (const mark of inlineMarks) if (chars.every(c => c.formats[mark])) formats[mark] = true
+  const size = chars[0].formats.fontSize
+  if (size && chars.every(c => c.formats.fontSize === size)) formats.fontSize = size
+  const color = chars[0].formats.color
+  if (color && chars.every(c => c.formats.color === color)) formats.color = color
   return formats
 }
 
