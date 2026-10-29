@@ -437,7 +437,7 @@ test('a title that YAML reads as a mapping is not a title', () => {
 })
 
 test('routine autosave does not pin the navigation bar', () => {
-  assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value \|\| menuOpen\.value\)/)
+  assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value \|\| menuOpen\.value \|\| formatting\.value\)/)
   assert.doesNotMatch(controlsSource, /editorUi\.save !== 'saved'/)
 })
 
@@ -502,7 +502,9 @@ test('selected element deletion requires focus on the canvas or selected element
 
 test('contenteditable typing locks Slidev shortcuts until pointer leaves the selection', () => {
   assert.match(editorSource, /unlockShortcuts = lockShortcuts\(\)/)
-  assert.match(editorSource, /if \(!node\) \{[\s\S]*?deselectPreservingDrafts\(\)[\s\S]*?else \{ unlockShortcuts\?\.\(\)/)
+  assert.match(editorSource, /if \(!node\) \{[\s\S]*?deselectPreservingDrafts\(\)[\s\S]*?else if \(!raw\.closest\('\[data-visual-editor\]'\) \|\| !selected\.value\?\.isContentEditable\) \{ unlockShortcuts\?\.\(\)/)
+  // A formatting control in the nav bar keeps the text's lock, and refocusing the text restores it.
+  assert.match(editorSource, /const onFocusIn = [\s\S]*?unlockShortcuts = lockShortcuts\(\)/)
   assert.match(editorSource, /if \(event\.key === 'Tab' && event\.target === selected\.value\) \{\s*unlockShortcuts\?\.\(\)/)
   assert.match(editorSource, /if \(event\.relatedTarget && event\.relatedTarget !== document\.body\) \{\s*unlockShortcuts\?\.\(\)/)
 })
