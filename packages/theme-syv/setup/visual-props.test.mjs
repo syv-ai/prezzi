@@ -63,3 +63,19 @@ test('slide 1 without a layout is a cover, so its props are not offered for edit
   assert.throws(() => inspectPropSource(source, 1, target, 'Forside'), /default-layout/)
   assert.deepEqual(inspectPropSource(source, 2, target, 'Indhold').path, [0])
 })
+
+test('a refused prop says why, so the editor can tell the author', () => {
+  const check = (body, target, text, slide = 1) => {
+    try { inspectPropSource(deck(body), slide, { kind: 'prop', ...target }, text); return 'accepted' }
+    catch (error) { return error.reason }
+  }
+  const label = { path: [0, 0, 0], tag: 'label', prop: 'text' }
+  assert.equal(check('    <Label :text="title" />', label, 'x'), 'not-text')
+  assert.equal(check('    <Flow :steps="steps" />', { path: [0, 0, 0], tag: 'flow', prop: 'steps', index: 0 }, 'a'), 'not-text')
+  assert.equal(check('    <Label text="x" />\n    <Label text="x" />', { ...label, path: [0, 0, 5] }, 'x'), 'ambiguous')
+  assert.equal(check('    <Label text="x" />', label, 'old'), 'changed')
+  assert.equal(check('    <Label text="x" />', label, 'x', 4), 'changed')
+  assert.equal(check('    <Label text="x" />', label, 'x'), 'accepted')
+  const cover = `---\ntitle: Deck\n---\n<Label text="Forside" />\n`
+  assert.throws(() => inspectPropSource(cover, 1, { kind: 'prop', path: [0], tag: 'label', prop: 'text' }, 'Forside'), { reason: 'layout' })
+})

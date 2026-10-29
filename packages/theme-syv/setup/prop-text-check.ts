@@ -1,6 +1,6 @@
 import { compileScript, parse } from 'vue/compiler-sfc'
 import { ElementTypes, NodeTypes } from '@vue/compiler-dom'
-import { camelProp, parseMarker } from './visual-prop-marker.ts'
+import { camelProp, parseMarker, propName } from './visual-prop-marker.ts'
 
 /**
  * A deck component that shows a text prop must mark the element showing it with
@@ -86,6 +86,9 @@ type Shown = { prop: string; index?: string | null }
 const indexOf = (expression: string) => /^\s*\d+\s*$/.test(expression) ? String(Number(expression))
   : /^\s*[a-z_$][\w$]*\s*$/i.test(expression) ? expression.trim() : undefined
 
+const templateMarker = new RegExp(String.raw`^\`(${propName})\.\$\{(.+)\}\`$`, 'i')
+const concatenatedMarker = new RegExp(String.raw`^['"](${propName})\.['"]\s*\+\s*(.+)$`, 'i')
+
 /** What a `data-visual-prop` attribute names, if it is written in a form this can read. */
 function markerNames(marker: any): Shown | undefined {
   const fromValue = (value: string): Shown | undefined => {
@@ -97,7 +100,7 @@ function markerNames(marker: any): Shown | undefined {
   const quoted = expression.match(/^(['"`])([^'"`$]*)\1$/)
   if (quoted) return fromValue(quoted[2])
   // `steps.${i}` or 'steps.' + i
-  const built = expression.match(/^`([a-z_$][\w$-]*)\.\$\{(.+)\}`$/i) ?? expression.match(/^['"]([a-z_$][\w$-]*)\.['"]\s*\+\s*(.+)$/i)
+  const built = expression.match(templateMarker) ?? expression.match(concatenatedMarker)
   const index = built && indexOf(built[2])
   return built && index !== undefined ? { prop: camelProp(built[1]), index } : undefined
 }
