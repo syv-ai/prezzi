@@ -475,7 +475,7 @@ test('visual editor lock toggle disables edits without discarding selected draft
   assert.match(editorSource, /if \(locked\.value\) \{[\s\S]*?clearHover\(\)\s*deselectPreservingDrafts\(\)/)
   assert.match(editorSource, /const deselectPreservingDrafts = \(\) => \{[\s\S]*?node\.removeAttribute\('data-visual-selected'\)/)
   assert.match(editorSource, /else if \(selected\.value\) \{[\s\S]*?enableTextEditing\(selected\.value, onEditableKeyDown\)/)
-  assert.match(editorSource, /if \(locked\.value\) node\.removeAttribute\('contenteditable'\)\s*else \{\s*enableTextEditing\(node, onEditableKeyDown\)/)
+  assert.match(editorSource, /if \(locked\.value \|\| !wasEditing\) node\.removeAttribute\('contenteditable'\)\s*else \{\s*enableTextEditing\(node, onEditableKeyDown\)/)
   assert.match(editorSource, /target instanceof Node && selected\.value\?\.contains\(target\)/)
   assert.doesNotMatch(editorSource, /if \(locked\.value\) \{\s*if \(\(event\.ctrlKey \|\| event\.metaKey\).*?event\.preventDefault\(\)/s)
   for (const action of ['onClick', 'onInput', 'onPointerDown', 'onPaste'])

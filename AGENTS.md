@@ -232,7 +232,7 @@ way: never make text look editable unless an edit to it will be saved.
 The `syv-presentations` skill has the full rule with examples.
 
 The editor has one UI surface: Slidev's nav bar. Its controls (lock, save state, undo,
-redo, and while text is being edited, bold/italic/underline/strikethrough and a size and
+redo, and while text is selected or edited, bold/italic/underline/strikethrough and a size and
 colour menu) and its messages render from the theme's `custom-nav-controls.vue`, reading the
 shared `editorUi` store in `setup/visual-editor-ui.ts`. Add new editor UI there; do not
 add floating panels or buttons of the editor's own. The + menu there adds the element kinds

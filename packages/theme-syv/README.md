@@ -65,7 +65,8 @@ styled children.
 Text can be formatted while it is being edited: select characters and use the nav bar's
 bold, italic, underline and strikethrough buttons or Ctrl/Cmd+B, I, U and Ctrl/Cmd+Shift+X
 (or Shift+S); the size and colour menu next to them sets a font size or a colour (theme
-tokens, or any colour from the picker). A caret formats the word it is in. The editor
+tokens, or any colour from the picker). A caret formats the word it is in, and a text
+that is selected but not typed into is formatted as a whole. The editor
 writes the formatting into `slides.md` as bare `<strong>`, `<em>`, `<u>`, `<s>` and
 `<span style="font-size: …; color: …">` (`setup/visual-inline.ts` holds the list), and
 edits text that already holds those tags. Text holding any other markup stays locked, so a

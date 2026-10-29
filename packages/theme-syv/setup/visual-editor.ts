@@ -375,6 +375,8 @@ const VisualEditor = defineComponent({
           }
           if (!node) continue
           const wasSelected = selected.value === draft.node
+          // Selected but not typed into (formatted with Cmd+B as a whole) stays that way.
+          const wasEditing = wasSelected && draft.node.isContentEditable
           const pendingText = draft.textEditable ? draftTextForRender(draft.textState) : draft.textBefore
           const rendered = currentTranslate(node)
           const renderedScaleBefore = renderedScale(node)
@@ -403,7 +405,7 @@ const VisualEditor = defineComponent({
             node.setAttribute('data-visual-selected', 'true')
             applyModifierToSelection(draft)
             if (draft.textEditable) {
-              if (locked.value) node.removeAttribute('contenteditable')
+              if (locked.value || !wasEditing) node.removeAttribute('contenteditable')
               else {
                 enableTextEditing(node, onEditableKeyDown)
                 if (slideNumber() === draft.slideNumber) { node.focus(); restoreCaret(node) }
@@ -539,6 +541,8 @@ const VisualEditor = defineComponent({
               if (draft!.textCandidate && formattedText(draft!.target) && receipt.markup !== draft!.textBefore)
                 lockAsReadOnly(draft!, formattingLockedMessage)
               else draft!.textEditable = draft!.textCandidate
+              // The nav's formatting shows once the text is known to take it.
+              refreshFormatState()
               if (hasChange(draft!) && !dragging) scheduleSync(0)
             } else {
               if (dragging?.draft === draft) { dragging = undefined; restoreUserSelect() }
@@ -1502,6 +1506,15 @@ const VisualEditor = defineComponent({
         void deleteSelected()
         return
       }
+      // Cmd+B and the like on a selected element that is not typed into format all of its
+      // text, and never reach the browser (Firefox opens its bookmarks on Cmd+B).
+      if (selected.value && !selected.value.isContentEditable && !composing && formatShortcut(event)) {
+        const target = event.target
+        if (target instanceof Element && target !== document.body && !selected.value.contains(target) && target.closest('input,textarea,[contenteditable]')) return
+        event.preventDefault(); event.stopPropagation()
+        if (formattingDraft()) formatSelection(formatShortcut(event)!)
+        return
+      }
       if (!(event.ctrlKey || event.metaKey) || event.altKey || composing) return
       const key = event.key.toLowerCase()
       const selection = window.getSelection()
@@ -1549,12 +1562,15 @@ const VisualEditor = defineComponent({
       return true
     }
     // ---- Formatting the selected range of formatted text (visual-inline.ts) ----
-    /** The selected element while its text is being edited as formatted text. */
+    /**
+     * The selected element when its text takes formatting: while it is being edited, or
+     * selected but not typed into, when a format applies to all of its text.
+     */
     const formattingDraft = () => {
       const node = selected.value
-      if (locked.value || !node?.isContentEditable) return undefined
+      if (locked.value || !node) return undefined
       const draft = [...drafts.values()].find(item => item.node === node)
-      return draft?.textEditable && formattedText(draft.target) ? draft : undefined
+      return draft?.textEditable && formattedText(draft.target) && !refused(draft) ? draft : undefined
     }
     /** The last selection in the edited text, kept while a nav control (the colour picker) has focus. */
     let formatRange: { node: HTMLElement; start: number; end: number } | undefined
@@ -1569,7 +1585,9 @@ const VisualEditor = defineComponent({
       const draft = formattingDraft()
       const format = editorUi.format
       if (!draft) { format.available = false; formatRange = undefined; return }
-      const range = selectionOffsets(draft.node) ?? (formatRange?.node === draft.node ? formatRange : undefined)
+      const range = !draft.node.isContentEditable
+        ? { node: draft.node, start: 0, end: inlineLength(readText(draft.node, draft.target)) }
+        : selectionOffsets(draft.node) ?? (formatRange?.node === draft.node ? formatRange : undefined)
       formatRange = range
       const active = range ? inlineFormatsAt(readText(draft.node, draft.target), range.start, range.end) : {}
       Object.assign(format, { available: true, strong: !!active.strong, em: !!active.em, u: !!active.u, s: !!active.s, fontSize: active.fontSize ?? '', color: active.color ?? '' })
@@ -1579,9 +1597,20 @@ const VisualEditor = defineComponent({
       const draft = formattingDraft()
       if (!draft || composing) return
       const node = draft.node
+      const markup = readText(node, draft.target)
+      // Selected but not typed into: the format applies to all of its text.
+      if (!node.isContentEditable) {
+        let next: string
+        try { next = applyInlineFormat(markup, 0, inlineLength(markup), change) } catch { return }
+        if (next !== markup) {
+          writeText(node, draft.target, next)
+          node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'formatBold' }))
+        }
+        refreshFormatState()
+        return
+      }
       const range = selectionOffsets(node) ?? (formatRange?.node === node ? formatRange : undefined)
       if (!range) return
-      const markup = readText(node, draft.target)
       const caret = range.start === range.end
       const [start, end] = caret ? inlineWordAt(markup, range.start) ?? [range.start, range.end] : [Math.min(range.start, range.end), Math.max(range.start, range.end)]
       let next: string
