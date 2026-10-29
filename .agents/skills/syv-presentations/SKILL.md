@@ -145,7 +145,7 @@ adjust the theme if the colors are wrong globally.
 
 ## Text, behaviour and components
 
-**Every word on a slide lives in `slides.md`, as a plain-text HTML element.** The visual
+**Every word on a slide lives in `slides.md`, as an HTML element holding plain text or text with the inline formatting tags `<strong>`, `<em>`, `<u>`, `<s>` and `<span style="font-size: …; color: …">`.** The visual
 editor can only save text it finds there. Text that a `.vue` file renders (a template
 string, a `v-for` over a script array, a prop) is shown as locked in the editor, with a
 note naming the file. Choose the lightest tool that keeps the text in `slides.md`:
@@ -173,6 +173,18 @@ note naming the file. Choose the lightest tool that keeps the text in `slides.md
 
 Text inside SVG (`<text>`) is not editable in the editor either; place labels as HTML
 over the graphic when they need to change during review.
+
+Formatting inside text uses only those inline tags, written bare: `<strong>` for bold,
+`<em>` for italic, `<u>`, `<s>`, and a span whose `style` holds only `font-size` and/or
+`color` (prefer tokens such as `color: var(--accent)`). That is what the editor writes when
+someone formats a selection from the nav bar or with Ctrl/Cmd+B/I/U/Shift+X, and what it can
+edit again. Any other child markup (`<b>`, a link, a class or attribute on an inline tag, a
+comment) locks the element's text in the editor; style such a tag with a class on the
+element itself instead when the text has to stay editable.
+
+```html
+<p class="body-prose">Vi gik fra <strong>12</strong> til <span style="color: var(--accent)">3 dage</span>.</p>
+```
 
 Slides are Vue templates, so an inline `<script>` in `slides.md` is ignored (see the
 pitfall below). When state really is needed, use a deck-local component in

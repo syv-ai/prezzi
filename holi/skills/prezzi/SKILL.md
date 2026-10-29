@@ -76,6 +76,10 @@ slide skeleton (a title zone, then a centred content pane above the footer):
   The deck's own images go in its `public/` and are referenced as `/file.png`.
 - **Colours and fonts are tokens** (`var(--accent)`, `var(--fg)`, `var(--font-display)`), never
   literals, so a slide renders in both presets.
+- **Text is plain text or text with the inline formatting tags** `<strong>`, `<em>`, `<u>`, `<s>`
+  and `<span style="font-size: …; color: …">`, written bare (no class or other attribute on
+  them). The visual editor can edit and format that text (nav bar controls, Ctrl/Cmd+B/I/U,
+  Ctrl/Cmd+Shift+X); any other child markup, such as a link or `<b>`, locks the element's text.
 - **A component that animates in JS** (`requestAnimationFrame`, timers) shows its end state
   when `useNav().isPrintMode` is true (import `useNav` from `@slidev/client`), so exports
   catch it finished. CSS animations and transitions need nothing: exports finish them.

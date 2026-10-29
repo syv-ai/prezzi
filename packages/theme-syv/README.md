@@ -60,7 +60,16 @@ ordinary text restores native paste. Text-range copy/paste remains native. Group
 containing another copied component cannot be cloned until nested identities can
 be regenerated safely. Structural edits and gestures participate in undo/redo.
 Mixed-format raw-HTML headings can edit a direct text run without flattening
-styled children. Other block layouts and generated elements are unsupported.
+styled children.
+
+Text can be formatted while it is being edited: select characters and use the nav bar's
+bold, italic, underline and strikethrough buttons or Ctrl/Cmd+B, I, U and Ctrl/Cmd+Shift+X
+(or Shift+S); the size and colour menu next to them sets a font size or a colour (theme
+tokens, or any colour from the picker). A caret formats the word it is in. The editor
+writes the formatting into `slides.md` as bare `<strong>`, `<em>`, `<u>`, `<s>` and
+`<span style="font-size: …; color: …">` (`setup/visual-inline.ts` holds the list), and
+edits text that already holds those tags. Text holding any other markup stays locked, so a
+save never drops or rewrites a tag it does not show. Paste is plain text. Other block layouts and generated elements are unsupported.
 The deck template uses editable raw HTML for its first content slide; neither it
 nor the theme needs copied `setup/` files.
 
