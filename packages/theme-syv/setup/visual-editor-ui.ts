@@ -31,4 +31,10 @@ export const editorUi = reactive({
   format: { available: false, strong: false, em: false, u: false, s: false, fontSize: '', color: '' },
   /** Formats the selected characters of the text being edited (the word at a caret). */
   applyFormat: (_change: FormatChange) => {},
+  /**
+   * The custom colour picker, which takes focus from the text: `open` keeps the selected
+   * characters (and the slide unrepainted) while it is open, `preview` shows a colour on them
+   * without saving, and `close` saves a previewed colour that applyFormat did not commit.
+   */
+  colorPicker: { open: () => {}, preview: (_color: string) => {}, close: (_focusTo?: EventTarget | null) => {} },
 })

@@ -139,8 +139,9 @@ function onOutside(event: PointerEvent) {
 }
 
 // Formatting for the text being edited. The controls never take focus (mousedown is
-// prevented), so the text keeps its selection; the colour picker does take focus, and
-// the editor then formats the selection it last had.
+// prevented), so the text keeps its selection. The colour picker does take focus: while
+// it is open the editor keeps the selected characters, previews each colour on them as
+// it changes, and saves the colour on change (or, if the browser sent none, on close).
 const formatting = computed(() => showEditor.value && !editorLocked.value && editorUi.format.available)
 const marks = [
   { mark: 'strong', icon: 'i-carbon:text-bold', label: 'Fed (Ctrl/Cmd+B)' },
@@ -165,11 +166,16 @@ const colors = [
 const formatMenu = ref(false)
 const formatRoot = ref<HTMLElement>()
 watch(formatting, (on) => { if (!on) formatMenu.value = false })
+watch(formatMenu, (open) => { if (!open) editorUi.colorPicker.close() })
 function keepSelection(event: MouseEvent) {
   if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
 }
+const pickerColor = (event: Event) => (event.target as HTMLInputElement).value
 function onCustomColor(event: Event) {
-  editorUi.applyFormat({ color: (event.target as HTMLInputElement).value })
+  editorUi.applyFormat({ color: pickerColor(event) })
+}
+function onPickerBlur(event: FocusEvent) {
+  editorUi.colorPicker.close(event.relatedTarget)
 }
 function onFormatOutside(event: PointerEvent) {
   if (formatMenu.value && !formatRoot.value?.contains(event.target as Node)) formatMenu.value = false
@@ -317,9 +323,10 @@ function toggle() {
       <div :class="editorLocked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
     </button>
     <!-- Hidden, not removed, while locked: the bar keeps its width and the lock stays put. -->
-    <div class="syv-editor-save" :class="{ 'syv-editor-concealed': editorLocked }" :data-state="editorUi.save" role="status" :title="save.label">
-      <div :class="save.icon" />
-      <span>{{ save.label }}</span>
+    <!-- An icon of fixed width: a label that changes length would move the centred bar under the pointer. -->
+    <div class="syv-editor-save" :class="{ 'syv-editor-concealed': editorLocked }" :data-state="editorUi.save" role="status" :title="save.label" :aria-label="save.label">
+      <div :class="save.icon" aria-hidden="true" />
+      <span class="sr-only">{{ save.label }}</span>
     </div>
     <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canUndo, 'syv-editor-concealed': editorLocked }" :disabled="!editorUi.canUndo" title="Fortryd (Ctrl/Cmd+Z)" @click="run(editorUi.undo, $event)">
       <span class="sr-only">Fortryd</span>
@@ -384,7 +391,16 @@ function toggle() {
             @click="editorUi.applyFormat({ color: color.value })"
           ><span class="syv-format-swatch" :style="{ background: color.swatch }" />{{ color.label }}</button>
           <label class="syv-element-menu-item syv-format-choice" title="Vælg en anden farve">
-            <input class="syv-format-picker" type="color" :value="editorUi.format.color.startsWith('#') ? editorUi.format.color : '#0d9488'" @change="onCustomColor">
+            <input
+              class="syv-format-picker"
+              type="color"
+              :value="editorUi.format.color.startsWith('#') ? editorUi.format.color : '#0d9488'"
+              @pointerdown="editorUi.colorPicker.open()"
+              @focus="editorUi.colorPicker.open()"
+              @input="editorUi.colorPicker.preview(pickerColor($event))"
+              @change="onCustomColor"
+              @blur="onPickerBlur"
+            >
             Anden…
           </label>
         </div>
@@ -549,13 +565,16 @@ function toggle() {
   cursor: pointer;
 }
 .syv-editor-save {
-  display: flex;
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 0.35rem;
-  margin: auto 0.5rem;
-  font-size: 0.8rem;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: 0.25rem;
   opacity: 0.75;
-  white-space: nowrap;
+}
+@media (min-width: 768px) {
+  .syv-editor-save { padding: 0.5rem; }
 }
 .syv-editor-save[data-state='saved'] > div {
   color: var(--accent, currentColor);

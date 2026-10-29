@@ -1512,7 +1512,14 @@ const VisualEditor = defineComponent({
     // held, and once focus leaves the dev server sends them again (vite-plugins.ts).
     type HotUpdate = { type: string; path: string }
     const heldUpdates = new Map<string, HotUpdate>()
+    /**
+     * The custom colour picker is open for these characters. It takes focus from the text, so
+     * the text counts as still being edited: its hot updates stay held and the range is kept.
+     * `markup` is the text without the colour being previewed; `preview` the colour shown.
+     */
+    let picking: { node: HTMLElement; start: number; end: number; markup: string; preview?: string } | undefined
     const typing = () => {
+      if (picking && picking.node === selected.value && picking.node.isConnected) return true
       const active = document.activeElement
       return active instanceof HTMLElement && active.isContentEditable && !!slide()?.contains(active)
     }
@@ -1649,11 +1656,13 @@ const VisualEditor = defineComponent({
       const draft = formattingDraft()
       const format = editorUi.format
       if (!draft) { format.available = false; formatRange = undefined; return }
-      const range = !draft.node.isContentEditable
-        ? { node: draft.node, start: 0, end: inlineLength(readText(draft.node, draft.target)) }
-        : selectionOffsets(draft.node) ?? (formatRange?.node === draft.node ? formatRange : undefined)
-      formatRange = range
-      const active = range ? inlineFormatsAt(readText(draft.node, draft.target), range.start, range.end) : {}
+      const range = picking?.node === draft.node ? picking
+        : !draft.node.isContentEditable
+          ? { node: draft.node, start: 0, end: inlineLength(readText(draft.node, draft.target)) }
+          : selectionOffsets(draft.node) ?? (formatRange?.node === draft.node ? formatRange : undefined)
+      formatRange = range && { node: range.node, start: range.start, end: range.end }
+      const markup = picking?.node === draft.node ? picking.markup : readText(draft.node, draft.target)
+      const active = range ? inlineFormatsAt(markup, range.start, range.end) : {}
       Object.assign(format, { available: true, strong: !!active.strong, em: !!active.em, u: !!active.u, s: !!active.s, fontSize: active.fontSize ?? '', color: active.color ?? '' })
     }
     /** Applies a format to the selected characters, or to the word at the caret. Keeps the selection. */
@@ -1661,35 +1670,92 @@ const VisualEditor = defineComponent({
       const draft = formattingDraft()
       if (!draft || composing) return
       const node = draft.node
-      const markup = readText(node, draft.target)
+      // While the colour picker is open its characters are formatted, from the text as it was
+      // before the preview, and the change is saved even when the preview already shows it.
+      const pick = picking?.node === node ? picking : undefined
+      const markup = pick?.markup ?? readText(node, draft.target)
       // Selected but not typed into: the format applies to all of its text.
       if (!node.isContentEditable) {
         let next: string
         try { next = applyInlineFormat(markup, 0, inlineLength(markup), change) } catch { return }
-        if (next !== markup) {
-          writeText(node, draft.target, next)
-          node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'formatBold' }))
-        }
+        if (pick) Object.assign(pick, { markup: next, preview: undefined })
+        if (next !== readText(node, draft.target)) writeText(node, draft.target, next)
+        if (next !== markup) node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'formatBold' }))
         refreshFormatState()
         return
       }
-      const range = selectionOffsets(node) ?? (formatRange?.node === node ? formatRange : undefined)
+      const range = pick ?? selectionOffsets(node) ?? (formatRange?.node === node ? formatRange : undefined)
       if (!range) return
       const caret = range.start === range.end
       const [start, end] = caret ? inlineWordAt(markup, range.start) ?? [range.start, range.end] : [Math.min(range.start, range.end), Math.max(range.start, range.end)]
       let next: string
       try { next = applyInlineFormat(markup, start, end, change) } catch { return }
+      if (pick) Object.assign(pick, { markup: next, preview: undefined })
+      if (next !== readText(node, draft.target)) writeText(node, draft.target, next)
+      if (next !== markup) node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'formatBold' }))
+      // The picker keeps focus while it is open (more colours may follow); closing it selects the range again.
+      if (pick) return refreshFormatState()
       // Focus may be on a nav control; typing goes on in the text.
       if (document.activeElement !== node) node.focus()
       if (!unlockShortcuts) unlockShortcuts = lockShortcuts()
-      if (next !== markup) {
-        writeText(node, draft.target, next)
-        node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'formatBold' }))
-      }
       if (caret) selectOffsets(node, range.start, range.start)
       else selectOffsets(node, start, end)
       captureCaret()
       refreshFormatState()
+    }
+    /** The custom colour picker took focus: keep the characters it colours. */
+    const openColorPicker = () => {
+      const draft = formattingDraft()
+      if (!draft || composing || picking?.node === draft.node) return
+      const node = draft.node
+      const markup = readText(node, draft.target)
+      const range = !node.isContentEditable
+        ? { start: 0, end: inlineLength(markup) }
+        : selectionOffsets(node) ?? (formatRange?.node === node ? formatRange : undefined)
+      if (!range) return
+      const caret = range.start === range.end
+      const [start, end] = caret ? inlineWordAt(markup, range.start) ?? [range.start, range.end] : [Math.min(range.start, range.end), Math.max(range.start, range.end)]
+      picking = { node, start, end, markup }
+    }
+    /** Shows a colour on the picker's characters as it changes; nothing is saved or undoable yet. */
+    const previewColor = (color: string) => {
+      if (!picking?.node.isConnected) openColorPicker()
+      const draft = formattingDraft()
+      if (!picking || !draft || draft.node !== picking.node) return
+      let next: string
+      try { next = applyInlineFormat(picking.markup, picking.start, picking.end, { color }) } catch { return }
+      picking.preview = color
+      writeText(picking.node, draft.target, next)
+    }
+    /**
+     * The picker closed or lost focus: a colour still only previewed is saved, as it is what the
+     * slide shows. Unless focus went elsewhere, the text takes it back with its range selected.
+     */
+    const closeColorPicker = (focusTo?: EventTarget | null) => {
+      const pick = picking
+      if (!pick) return
+      picking = undefined
+      const draft = formattingDraft()
+      if (draft?.node === pick.node) {
+        const node = pick.node
+        if (pick.preview) {
+          let next: string | undefined
+          try { next = applyInlineFormat(pick.markup, pick.start, pick.end, { color: pick.preview }) } catch {}
+          if (next !== undefined && next !== pick.markup) {
+            writeText(node, draft.target, next)
+            node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'formatBold' }))
+          }
+        }
+        if (node.isContentEditable && !locked.value && (!focusTo || focusTo === document.body)) {
+          node.focus()
+          if (!unlockShortcuts) unlockShortcuts = lockShortcuts()
+          selectOffsets(node, pick.start, pick.end)
+          captureCaret()
+        }
+      }
+      refreshFormatState()
+      // Focus settles after focusout; the text may take it back.
+      setTimeout(releaseUpdates)
     }
     /** Deletes what the browser would, in the formatted-text model: its own deletion can write markup the editor cannot save. */
     const deleteFormatted = (draft: Draft, event: InputEvent) => {
@@ -1858,6 +1924,7 @@ const VisualEditor = defineComponent({
     editorUi.discard = discard
     editorUi.insert = insertElement
     editorUi.applyFormat = formatSelection
+    editorUi.colorPicker = { open: openColorPicker, preview: previewColor, close: closeColorPicker }
     watchEffect(() => {
       // Unsaved typing is undoable after its serialized save completes. A new edit
       // invalidates redo, so never offer redo while a draft is waiting to save.
