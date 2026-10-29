@@ -222,8 +222,12 @@ way: never make text look editable unless an edit to it will be saved.
   registered in `setup/main.ts`), such as `v-countup`. A directive must not rewrite its
   element's text; paint over it instead, as `countup.ts` does.
 - Components are for graphics computed from data and for stateful mockups. They take
-  text as slot content written in `slides.md` (which the editor saves), never as props or
-  script data.
+  text as slot content or as literal text props written in `slides.md`, never as script
+  data. A component that shows a text prop marks the element showing it with
+  `data-visual-prop="label"` (`steps.1` for an item of a list prop); the editor then saves
+  edits to that prop on the component's tag. A deck component that shows a `string` or
+  `string[]` prop without the marker fails to load (`setup/prop-text-check.ts`, run by the
+  `syv-editable-prop-text` Vite plugin in dev, export and build).
 
 The `syv-presentations` skill has the full rule with examples.
 

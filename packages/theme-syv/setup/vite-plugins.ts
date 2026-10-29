@@ -5,13 +5,14 @@ import type { IncomingMessage } from 'node:http'
 import { createRequire } from 'node:module'
 import { pipeline } from 'node:stream/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import type { Plugin } from 'vite'
 import type { ResolvedSlidevOptions } from '@slidev/types'
-import { VisualSyncError } from './visual-sync'
+import { VisualSyncError } from './visual-slides'
 import { createImageUploadPlugin } from './image-upload'
 import { createAudiencePlugin } from './audience-plugin'
-import { deckRevision, inspectDeckStructure, loadDeck, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck'
+import { uneditablePropText } from './prop-text-check'
+import { deckRevision, inspectDeckProp, inspectDeckStructure, loadDeck, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck'
 
 const MAX_BODY = 256 * 1024
 
@@ -38,9 +39,33 @@ function deckImportsFromTheme(options: ResolvedSlidevOptions): Plugin {
   }
 }
 
+/**
+ * A deck component that shows a text prop without marking it `data-visual-prop`
+ * fails to load, with the file and line, so the deck does not render text the
+ * visual editor cannot save. This applies to dev, export and build alike.
+ */
+function editablePropText(options: ResolvedSlidevOptions): Plugin {
+  const components = join(options.userRoot, 'components') + sep
+  return {
+    name: 'syv-editable-prop-text',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('.vue') || !id.startsWith(components)) return null
+      const problems = uneditablePropText(code, id)
+      if (!problems.length) return null
+      const file = id.slice(options.userRoot.length + 1)
+      this.error({
+        message: problems.map(problem => `${file}:${problem.line}:${problem.column} ${problem.message}`).join('\n'),
+        loc: { file: id, line: problems[0].line, column: problems[0].column },
+      })
+    },
+  }
+}
+
 export default function syvVitePlugins(options: ResolvedSlidevOptions): Plugin[] {
   return [
     deckImportsFromTheme(options),
+    editablePropText(options),
     ...[visualEditSync(options)].flat(),
     ...[deckExport(options)].flat(),
     ...(options.mode === 'dev' ? [createImageUploadPlugin(options)] : []),
@@ -206,6 +231,22 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
             res.end(JSON.stringify(await inspectDeckStructure(slidesPath, slideNumber, path, Object.keys(hint).length ? hint : undefined, roots)))
           } catch (error) {
             fail(error instanceof VisualSyncError ? error.status : 400, error instanceof Error ? error.message : 'Invalid receipt request')
+          }
+          return
+        }
+        // GET /prop-receipt?slideNumber=2&path=0,1&tag=flow&prop=steps&index=1&text=… checks that a
+        // component's prop is literal text in slides.md, so the editor may let it be typed into.
+        if (req.method === 'GET' && req.url?.startsWith('/prop-receipt?')) {
+          try {
+            const url = new URL(req.url, 'http://localhost')
+            const rawPath = url.searchParams.get('path') ?? ''
+            if (!/^(?:\d{1,3})(?:,\d{1,3}){0,19}$|^$/.test(rawPath)) return fail(400, 'Invalid source path')
+            const index = url.searchParams.get('index')
+            const target = { kind: 'prop' as const, path: rawPath === '' ? [] : rawPath.split(',').map(Number), tag: url.searchParams.get('tag') ?? '',
+              prop: url.searchParams.get('prop') ?? '', ...(index !== null && { index: Number(index) }) }
+            res.end(JSON.stringify(await inspectDeckProp(slidesPath, Number(url.searchParams.get('slideNumber')), target, url.searchParams.get('text') ?? '', roots)))
+          } catch (error) {
+            fail(error instanceof VisualSyncError ? error.status : 400, error instanceof Error ? error.message : 'Invalid prop receipt request')
           }
           return
         }

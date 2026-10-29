@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
 import { parseSync } from '@slidev/parser'
-import { type SlideResolver, VisualSyncError, visibleSlide } from './visual-sync.ts'
+import { type SlideResolver, VisualSyncError, slideLayout, visibleSlide } from './visual-slides.ts'
 import { type ElementInput, type ElementKindName, elementKinds, insertedKind } from './visual-elements.ts'
 import { freshAudienceId } from './audience-markup.ts'
 
@@ -91,10 +91,6 @@ function element(root: any, path: ElementPath) {
 function attr(node: any, name: string): string | undefined {
   return node.props.find((p: any) => p.type === NodeTypes.ATTRIBUTE && p.name === name)?.value?.content
 }
-// As Slidev's layout wrapper decides: the first slide without a layout is a cover.
-function layout(slide: any, parsed: any) {
-  return slide.frontmatter.layout ?? parsed.slides[0]?.frontmatter.defaults?.layout ?? (slide === parsed.slides[0] ? 'cover' : 'default')
-}
 function sourceContentStart(source: string, slide: any): number {
   const contentOffset = slide.content
     ? slide.raw.indexOf(slide.content)
@@ -116,7 +112,7 @@ function slideInfo(source: string, slideNumber: number, resolve: SlideResolver =
   if (!Number.isInteger(slideNumber) || slideNumber < 1) throw new VisualSyncError('Invalid slide number')
   const parsed = parseSync(source, 'slides.md'), slide = resolve(parsed.slides, slideNumber)
   if (!slide) throw new VisualSyncError('Slide no longer exists', 409)
-  if (layout(slide, parsed) !== 'default' || !allowEmpty && !slide.content) throw new VisualSyncError('Structure edits are supported only on default-layout content slides')
+  if (slideLayout(slide, parsed) !== 'default' || !allowEmpty && !slide.content) throw new VisualSyncError('Structure edits are supported only on default-layout content slides')
   return { parsed, slide, root: parseTemplate(slide.content, { comments: true }) }
 }
 

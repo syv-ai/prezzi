@@ -72,6 +72,9 @@ slide skeleton (a title zone, then a centred content pane above the footer):
   mode and the rest of the slide renders as raw text.
 - **No `<script>` in a slide**: it is ignored. Anything interactive or stateful is a Vue
   component in the deck's `components/<Name>.vue`, used as `<Name />`; Slidev picks it up by name.
+  It takes its words from the slide (slot content, or literal text props), and marks each element
+  that shows a text prop with `data-visual-prop="name"` (`name.N` for an item of a list), so the
+  editor can save edits to it; an unmarked `string` or `string[]` prop stops the deck rendering.
 - **Brand assets come from the theme**: `<SyvLogo />`, `<SyvCustomerLogo name="logo-NN" />`.
   The deck's own images go in its `public/` and are referenced as `/file.png`.
 - **Colours and fonts are tokens** (`var(--accent)`, `var(--fg)`, `var(--font-display)`), never
