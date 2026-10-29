@@ -4,10 +4,12 @@ import { parseSync } from '@slidev/parser'
 import { type SlideResolver, VisualSyncError, visibleSlide } from './visual-sync.ts'
 import { type ElementInput, type ElementKindName, elementKinds, insertedKind } from './visual-elements.ts'
 import { freshAudienceId } from './audience-markup.ts'
+import { sourceInlineMarkup } from './visual-inline-source.ts'
 
 export type ElementPath = number[]
 export type MarkdownSpan = { start: number; end: number }
-export type StructureReceipt = { kind: 'html'; slideNumber: number; path: ElementPath; tag: string; hash: string; className: string; text: string }
+/** `markup` is the element's content as formatted text (visual-inline.ts), or null when it holds other markup. */
+export type StructureReceipt = { kind: 'html'; slideNumber: number; path: ElementPath; tag: string; hash: string; className: string; text: string; markup?: string | null }
   | { kind: 'markdown'; slideNumber: number; path: []; tag: string; hash: string; className: ''; text: string; line: number; span: MarkdownSpan }
 export type DeletionReceipt = { token: string; slideNumber: number; markup: string; before: string; after: string }
 export type DeleteChange = { action: 'delete'; slideNumber: number; path: ElementPath; tag: string; hash: string }
@@ -125,8 +127,11 @@ const decodeEntities = (value: string) => value.replace(/&(#x[\da-f]+|#\d+|amp|l
   if (code[0] === '#') return String.fromCodePoint(code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10))
   return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" } as Record<string, string>)[code.toLowerCase()] ?? entity
 })
-const plainText = (current: any): string => (current.children ?? []).map((child: any) =>
-  child.type === NodeTypes.TEXT ? child.content : child.type === NodeTypes.ELEMENT ? plainText(child) : '').join('').replace(/\s+/g, ' ').trim()
+// Spaces are collapsed once, over the whole text: a space at the edge of a nested tag
+// (`<span>Hello </span><strong>…`) is a space between words, as the browser renders it.
+const joinedText = (current: any): string => (current.children ?? []).map((child: any) =>
+  child.type === NodeTypes.TEXT ? child.content : child.type === NodeTypes.ELEMENT ? joinedText(child) : '').join('')
+const plainText = (current: any): string => joinedText(current).replace(/\s+/g, ' ').trim()
 function markdownBlocks(slide: any) {
   const lines = slide.content.split('\n'), blocks: { start: number; end: number; tag: string; text: string; raw: string }[] = []
   // Vue source spans distinguish authored HTML from Markdown lines inside a
@@ -235,7 +240,7 @@ export function inspectStructureSource(source: string, slideNumber: number, path
   }
   if (!node) throw new VisualSyncError('Element path no longer exists', 409)
   return { kind: 'html' as const, slideNumber, path, tag: node.tag.toLowerCase(), hash: hash(markup(slide, node)),
-    className: attr(node, 'class') ?? '', text: plainText(node) }
+    className: attr(node, 'class') ?? '', text: plainText(node), markup: sourceInlineMarkup(node) }
 }
 
 /**
