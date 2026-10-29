@@ -123,19 +123,22 @@ export function propSource(node: any, prop: string, index: number | undefined, t
  * again by its text, and must then be the only one.
  */
 export function findPropNode(root: any, target: PropTarget, textBefore: string): { node: any; path: number[] } {
-  // A component with this tag whose prop is not literal text: the reason when nothing matches.
-  let notText: VisualSyncError | undefined
+  const sameTag = (node: any) => componentTag(node.tag) === componentTag(target.tag)
   const matches = (node: any) => {
-    if (componentTag(node.tag) !== componentTag(target.tag)) return false
+    if (!sameTag(node)) return false
     try { return propSource(node, target.prop, target.index).value === textBefore }
-    catch (error) {
-      if (error instanceof VisualSyncError && error.reason === 'not-text') notText ??= error
-      return false
-    }
+    catch { return false }
   }
   let node: any = root
   for (const index of target.path) node = node?.children?.filter((child: any) => child.type === NodeTypes.ELEMENT)[index]
   if (node && node !== root && matches(node)) return { node, path: target.path }
+  // Only the component the editor points at can say its prop is not literal text; another
+  // with the same tag (one bound to a variable, say) says nothing about this one.
+  let notText: VisualSyncError | undefined
+  if (node && node !== root && sameTag(node)) {
+    try { propSource(node, target.prop, target.index) }
+    catch (error) { if (error instanceof VisualSyncError && error.reason === 'not-text') notText = error }
+  }
   const found: { node: any; path: number[] }[] = []
   const visit = (parent: any, parentPath: number[]) => parent.children.filter((child: any) => child.type === NodeTypes.ELEMENT)
     .forEach((child: any, index: number) => {

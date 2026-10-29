@@ -76,6 +76,9 @@ test('a refused prop says why, so the editor can tell the author', () => {
   assert.equal(check('    <Label text="x" />', label, 'old'), 'changed')
   assert.equal(check('    <Label text="x" />', label, 'x', 4), 'changed')
   assert.equal(check('    <Label text="x" />', label, 'x'), 'accepted')
+  // The literal one changed; the other Label is bound to a variable, but that is not this prop's reason.
+  assert.equal(check('    <Label text="new" />\n    <Label :text="title" />', label, 'old'), 'changed')
+  assert.equal(check('    <Label :text="title" />\n    <Label text="new" />', label, 'old'), 'not-text')
   const cover = `---\ntitle: Deck\n---\n<Label text="Forside" />\n`
   assert.throws(() => inspectPropSource(cover, 1, { kind: 'prop', path: [0], tag: 'label', prop: 'text' }, 'Forside'), { reason: 'layout' })
 })
