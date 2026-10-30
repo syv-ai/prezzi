@@ -1138,7 +1138,13 @@ const VisualEditor = defineComponent({
       // Wait for it to enter history instead of silently dropping the shortcut.
       if (syncPromise) await syncPromise
       // A format saves after the typing before it, as a step of its own: save each in turn.
-      for (let i = 0; i < 8 && dirty.value && !failed.value; i++) await sync()
+      // Stop when a save enters nothing in history (refused, or nothing it can send), or
+      // the loop would spin on a draft that never saves.
+      while (dirty.value && !failed.value) {
+        const version = historyVersion.value
+        await sync()
+        if (historyVersion.value === version) break
+      }
       if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return

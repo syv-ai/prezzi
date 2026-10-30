@@ -16,7 +16,9 @@ export const createDraftTextState = (text: string): DraftTextState => ({
 /** A format (bold, a size, a colour) is its own undo step, apart from the typing before and after it. */
 export const recordDraftText = (state: DraftTextState, text: string, format = false): void => {
   if (state.latest === text) return
-  if (format) {
+  // Back at the saved text (bold, then unbold): nothing in between is left to save.
+  if (text === state.baseline) state.steps = []
+  else if (format) {
     if (state.latest !== (state.steps.at(-1)?.text ?? state.baseline)) state.steps.push({ text: state.latest, format: false })
     state.steps.push({ text, format: true })
   }

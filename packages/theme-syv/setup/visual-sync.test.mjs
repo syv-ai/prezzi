@@ -653,6 +653,16 @@ test('a format saves apart from the typing before and after it, and undoes as it
   assert.deepEqual(nextDraftSave(other), { text: '<strong><em>x</em></strong>', format: true })
 })
 
+test('a format undone back to the saved text leaves no steps to replay', () => {
+  const draft = createDraftTextState('x')
+  recordDraftText(draft, '<strong>x</strong>', true)
+  recordDraftText(draft, 'x', true)
+  assert.deepEqual(draft.steps, [])
+  assert.equal(draftTextIsDirty(draft), false)
+  recordDraftText(draft, 'xy')
+  assert.deepEqual(nextDraftSave(draft), { text: 'xy', format: false })
+})
+
 test('draft text acknowledges a save without losing newer in-flight edits', () => {
   const draft = createDraftTextState('Original')
   recordDraftText(draft, 'Snapshot')
@@ -990,7 +1000,7 @@ test('resize uses fractional local box size without applying viewport zoom twice
 })
 
 test('undo waits for autosave and updates visible transforms before HMR', () => {
-  assert.match(editorSource, /if \(syncPromise\) await syncPromise[\s\S]*?for \(let i = 0; i < 8 && dirty\.value && !failed\.value; i\+\+\) await sync\(\)/)
+  assert.match(editorSource, /if \(syncPromise\) await syncPromise[\s\S]*?while \(dirty\.value && !failed\.value\) \{\s*const version = historyVersion\.value\s*await sync\(\)\s*if \(historyVersion\.value === version\) break/)
   assert.match(editorSource, /editorUi\.canUndo = !locked\.value && !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
   assert.match(editorSource, /node\.style\.scale = dimensions\.x === 1 && dimensions\.y === 1 \? ''/)
   assert.match(editorSource, /node\.style\.translate = x \|\| y \? `\$\{x\}px \$\{y\}px` : ''/)
