@@ -1,6 +1,12 @@
 <script setup lang="ts">
+import { useSlots } from 'vue'
 import SyvLogo from '../components/SyvLogo.vue'
+import { hasSlotContent } from '../setup/slot-content'
 import { fieldHtml } from '../setup/visual-inline'
+
+const slots = useSlots()
+// Read on each render, not cached: the slot is not reactive and changes with the slide's body.
+const hasBody = () => hasSlotContent(slots.default?.())
 
 function positionStyle(offset?: { x: number; y: number }, scale: number | { x: number; y: number } = 1, rotate = 0, width?: number | { value: number }) {
   const value = typeof scale === 'number' ? String(scale) : `${scale.x} ${scale.y}`
@@ -14,9 +20,9 @@ function positionStyle(offset?: { x: number; y: number }, scale: number | { x: n
   <div class="slidev-layout cover w-full h-full bg-[var(--bg)] text-[var(--fg)]">
     <div class="h-full grid grid-cols-[1fr_auto] items-center gap-16 px-20">
       <div>
-        <!-- Slide content replaces the title, as Slidev's cover does. -->
+        <!-- Slide content replaces the title, as Slidev's cover does; a body of only comments does not. -->
         <h1
-          v-if="$slots.default"
+          v-if="hasBody()"
           class="syv-cover-title text-9xl font-light leading-[0.95] tracking-tight"
           style="color: var(--fg); font-family: var(--font-display); font-variation-settings: var(--display-variation);"
           :style="positionStyle($frontmatter.visualPos?.title, $frontmatter.visualScale?.title, $frontmatter.visualRotate?.title, $frontmatter.visualWidth?.title)"
