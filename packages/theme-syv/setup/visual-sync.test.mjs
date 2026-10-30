@@ -403,8 +403,8 @@ test('visual editor inserts multiline text as caret-safe line breaks and restore
   assert.match(editorSource, /replaceAll\(caretPlaceholder, ''\)/)
   assert.match(editorSource, /pendingText\.endsWith\('\\n'\)/)
   assert.match(editorSource, /event\.inputType === 'deleteContentBackward'[\s\S]*?before\.endsWith\('\\n'\)[\s\S]*?writeText\(selected\.value, draft\.target, after\)/)
-  assert.match(editorSource, /const logicalTextLength = \(node: Node\): number =>/)
-  assert.match(editorSource, /caretOffset = logicalTextLength\(range\.cloneContents\(\)\)/)
+  assert.match(editorSource, /caretOffset = logicalLength\(range\.cloneContents\(\)\)/)
+  assert.match(editorSource, /const position = positionAt\(node, caretOffset\)/)
   assert.match(editorSource, /node\.addEventListener\('keydown', onEditableKeyDown\)/)
   assert.match(editorSource, /if \(text\.includes\('\\n'\)\) selected\.value\.setAttribute\('data-visual-multiline', ''\)/)
 })
@@ -1230,4 +1230,14 @@ test('slide 1 without a layout is a cover to text sync too, so its title saves t
   const deck = `---\ntitle: Deck\n---\n\n---\n\n<p>Body</p>\n`
   const change = { slideNumber: 1, target: { kind: 'cover', field: 'title' }, textBefore: 'Deck', textAfter: 'Nyt deck', delta: { x: 0, y: 0 } }
   assert.match(applyVisualChanges(deck, [change]), /^---\ntitle: Nyt deck\n---/)
+})
+
+test('"- " makes a list only in an HTML element, and the list is a format of its own', () => {
+  // A cover field is formatted text too, but the server refuses a list there.
+  assert.match(editorSource, /draft\.target\.kind !== 'html' \|\| !isListHost\(node\.tagName\)\) return false/)
+  // A format inputType keeps making a list and making it text again apart from the typing around it.
+  assert.match(editorSource, /writeFormatted\(draft, list, 0, 'formatIndent'\)/)
+  // The space is typed before the list is made, so undoing the list gives "- " back, not "-".
+  assert.match(editorSource, /writeFormatted\(draft, insertInlineText\(markup, 1, 1, ' '\), 2, 'insertText'\)[\s\S]{0,240}?writeFormatted\(draft, list, 0, 'formatIndent'\)/)
+  assert.match(editorSource, /undo \? 2 : 0, 'formatOutdent'\)/)
 })

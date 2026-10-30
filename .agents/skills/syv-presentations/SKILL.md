@@ -201,6 +201,16 @@ element itself instead when the text has to stay editable.
 <p class="body-prose">Vi gik fra <strong>12</strong> til <span style="color: var(--accent)">3 dage</span>.</p>
 ```
 
+A bullet list the editor can edit is an element (a `<div>`, not a `<p>`) whose whole content is
+one bare `<ul>` of bare `<li>` items, each plain or formatted text without line breaks. That is
+what the editor writes when someone types "- " at the start of a `<div>`'s text; Enter adds an
+item and Backspace at the start of the first item turns it back into text. An `<ol>`, a class on
+the list, a nested list or text beside the list locks it.
+
+```html
+<div class="body-prose"><ul><li>Hurtigere <strong>levering</strong></li><li>Færre fejl</li></ul></div>
+```
+
 Slides are Vue templates, so an inline `<script>` in `slides.md` is ignored (see the
 pitfall below). When state really is needed, use a deck-local component in
 `presentations/<deck>/components/<Name>.vue` (auto-imported as `<Name />`), with

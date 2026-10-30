@@ -3,7 +3,7 @@ import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
 import { parseSync } from '@slidev/parser'
-import { inlineSourceHtml, parseInlineMarkup } from './visual-inline.ts'
+import { isListHost, isListMarkup, markupSourceHtml } from './visual-inline.ts'
 import { sourceInlineMarkup } from './visual-inline-source.ts'
 import { applyStructureChange, type StructureChange } from './visual-structure.ts'
 import { insertedKind } from './visual-elements.ts'
@@ -153,12 +153,15 @@ function editHTML(content: string, changes: VisualChange[]): string {
         patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: multilineMarker.loc.end.offset, text: '' })
       }
       // Formatted text (visual-inline.ts) replaces the element's whole content, compared and written as markup.
-      const formatted = change.rich ? parseInlineMarkup(change.textAfter) : null
-      if (change.rich && (!formatted || change.target.textNode !== undefined)) throw new VisualSyncError('Invalid formatted text')
+      const sourceHtml = change.rich ? markupSourceHtml(change.textAfter) : null
+      if (change.rich && (sourceHtml === null || change.target.textNode !== undefined)) throw new VisualSyncError('Invalid formatted text')
+      const formatted = sourceHtml !== null
+      // A list is block content: only a tag that may hold one gets it.
+      if (change.rich && isListMarkup(change.textAfter) && !isListHost(node.tag)) throw new VisualSyncError('This element cannot hold a list')
       const replaced = formatted ? node.children : editableNodes
       // Vue condenses literal HTML newlines, so use authored <br> nodes for display/export.
       const currentText = formatted ? sourceInlineMarkup(node) : editableNodes.map(child => isSavedBreak(child) ? '\n' : child.content).join('')
-      const plainElement = !!formatted || (change.target.textNode === undefined && editableNodes.length === node.children.length)
+      const plainElement = formatted || (change.target.textNode === undefined && editableNodes.length === node.children.length)
       const mixedHeading = change.target.textNode === 0 && (editableNodes.length > 0 || change.textBefore === '')
       if ((!plainElement && !mixedHeading) || currentText !== change.textBefore)
         throw new VisualSyncError(`Text no longer matches a ${formatted ? 'formatted' : 'plain'}-text element`, 409)
@@ -166,7 +169,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
       const end = replaced.at(-1)?.loc.end.offset ?? start
       if (!replaced.length && (content[start - 1] !== '>' || !new RegExp(`</${node.tag}\\s*>$`, 'i').test(node.loc.source)))
         throw new VisualSyncError('This element cannot contain editable text')
-      patches.push({ start, end, text: formatted ? inlineSourceHtml(formatted) : change.textAfter.split('\n').map(escapeHTML).join('<br data-visual-line-break>') })
+      patches.push({ start, end, text: sourceHtml !== null ? sourceHtml : change.textAfter.split('\n').map(escapeHTML).join('<br data-visual-line-break>') })
     }
     const scaling = change.scale && change.scale.after !== change.scale.before
     const dimensioning = change.dimensions && (change.dimensions.after.x !== change.dimensions.before.x || change.dimensions.after.y !== change.dimensions.before.y)
