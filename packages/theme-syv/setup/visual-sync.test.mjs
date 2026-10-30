@@ -8,7 +8,7 @@ import { parseSync } from '@slidev/parser'
 import { applyVisualChanges, revision, syncVisualChanges } from './visual-sync.ts'
 import { rebaseVisualPosition } from './visual-position.ts'
 import { createVisualHistory } from './visual-history.ts'
-import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text.ts'
+import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, nextDraftSave, recordDraftText } from './visual-draft-text.ts'
 import { readFile as readEditorFile } from 'node:fs/promises'
 
 const source = await readFile(new URL('../test/fixtures/visual-slides.md', import.meta.url), 'utf8')
@@ -403,8 +403,8 @@ test('visual editor inserts multiline text as caret-safe line breaks and restore
   assert.match(editorSource, /replaceAll\(caretPlaceholder, ''\)/)
   assert.match(editorSource, /pendingText\.endsWith\('\\n'\)/)
   assert.match(editorSource, /event\.inputType === 'deleteContentBackward'[\s\S]*?before\.endsWith\('\\n'\)[\s\S]*?writeText\(selected\.value, draft\.target, after\)/)
-  assert.match(editorSource, /const logicalTextLength = \(node: Node\): number =>/)
-  assert.match(editorSource, /caretOffset = logicalTextLength\(range\.cloneContents\(\)\)/)
+  assert.match(editorSource, /caretOffset = logicalLength\(range\.cloneContents\(\)\)/)
+  assert.match(editorSource, /const position = positionAt\(node, caretOffset\)/)
   assert.match(editorSource, /node\.addEventListener\('keydown', onEditableKeyDown\)/)
   assert.match(editorSource, /if \(text\.includes\('\\n'\)\) selected\.value\.setAttribute\('data-visual-multiline', ''\)/)
 })
@@ -447,13 +447,13 @@ test('side editor starts closed even if Slidev saved it open', () => {
 
 test('editable text snapshots and HMR use canonical, durable user text', () => {
   assert.match(editorSource, /textState: createDraftTextState\(readText\(node, target\)\)/)
-  assert.match(editorSource, /recordDraftText\(draft\.textState, readText\(node, draft\.target\)\)/)
+  assert.match(editorSource, /recordDraftText\(draft\.textState, readText\(node, draft\.target\), event instanceof InputEvent && event\.inputType\.startsWith\('format'\)\)/)
   assert.match(editorSource, /draftTextIsDirty\(draft\.textState\)/)
   assert.match(editorSource, /draftTextForRender\(draft\.textState\)/)
   assert.match(editorSource, /new MutationObserver\(\(\) => \{[\s\S]*?if \(!rebinding\) rebindDrafts\(\)\s*geometryVersion\.value\+\+/)
   assert.doesNotMatch(editorSource, /requestAnimationFrame\(rebindDrafts\)/)
   assert.match(editorSource, /writeText\(node, draft\.target, pendingText\)/)
-  assert.match(editorSource, /textAfter: draft\.textEditable \? draft\.textState\.latest/)
+  assert.match(editorSource, /const save = current\?\.textEditable \? nextDraftSave\(current\.textState\) : undefined[\s\S]*?textAfter: save \? save\.text : draft\.textBefore/)
   assert.doesNotMatch(editorSource, /\.innerText/)
   assert.match(editorSource, /insertPlainTextAtSelection/)
   assert.doesNotMatch(editorSource, /event\.key === 'Enter'.*preventDefault/)
@@ -614,6 +614,53 @@ test('draft text survives HMR replacement before and after a save response', () 
 
   // A replacement after response likewise cannot roll back the later keystroke.
   assert.equal(draftTextForRender(draft), 'QuickABC')
+})
+
+test('a format saves apart from the typing before and after it, and undoes as its own step', () => {
+  const draft = createDraftTextState('Hi')
+  const history = createVisualHistory()
+  const change = (before, after) => ({ slideNumber: 1, target: { kind: 'html', path: [0, 0], tag: 'p' }, textBefore: before, textAfter: after, delta: { x: 0, y: 0 }, rich: true })
+  const save = () => {
+    const next = nextDraftSave(draft)
+    history.record([change(draft.baseline, next.text)], next.format)
+    acknowledgeDraftText(draft, next.text)
+    return next
+  }
+  recordDraftText(draft, 'Hi a')
+  recordDraftText(draft, 'Hi ab')
+  recordDraftText(draft, 'Hi <strong>ab</strong>', true)
+  recordDraftText(draft, 'Hi <strong>ab</strong>!')
+  assert.deepEqual(save(), { text: 'Hi ab', format: false })
+  assert.deepEqual(save(), { text: 'Hi <strong>ab</strong>', format: true })
+  assert.deepEqual(save(), { text: 'Hi <strong>ab</strong>!', format: false })
+  assert.equal(draftTextIsDirty(draft), false)
+  recordDraftText(draft, 'Hi <strong>ab</strong>!?')
+  save()
+  assert.deepEqual(history.undo.map(entry => [entry.forward[0].textBefore, entry.forward[0].textAfter]), [
+    ['Hi', 'Hi ab'],
+    ['Hi ab', 'Hi <strong>ab</strong>'],
+    ['Hi <strong>ab</strong>', 'Hi <strong>ab</strong>!?'],
+  ])
+  history.step('undo')
+  history.step('undo')
+  assert.equal(history.redo.at(-1).forward[0].textAfter, 'Hi <strong>ab</strong>')
+  // A format on text with nothing unsaved is one save; a second format right after is another.
+  const other = createDraftTextState('x')
+  recordDraftText(other, '<em>x</em>', true)
+  recordDraftText(other, '<strong><em>x</em></strong>', true)
+  assert.deepEqual(nextDraftSave(other), { text: '<em>x</em>', format: true })
+  acknowledgeDraftText(other, '<em>x</em>')
+  assert.deepEqual(nextDraftSave(other), { text: '<strong><em>x</em></strong>', format: true })
+})
+
+test('a format undone back to the saved text leaves no steps to replay', () => {
+  const draft = createDraftTextState('x')
+  recordDraftText(draft, '<strong>x</strong>', true)
+  recordDraftText(draft, 'x', true)
+  assert.deepEqual(draft.steps, [])
+  assert.equal(draftTextIsDirty(draft), false)
+  recordDraftText(draft, 'xy')
+  assert.deepEqual(nextDraftSave(draft), { text: 'xy', format: false })
 })
 
 test('draft text acknowledges a save without losing newer in-flight edits', () => {
@@ -953,7 +1000,7 @@ test('resize uses fractional local box size without applying viewport zoom twice
 })
 
 test('undo waits for autosave and updates visible transforms before HMR', () => {
-  assert.match(editorSource, /if \(syncPromise\) await syncPromise[\s\S]*?if \(dirty\.value && !failed\.value\) await sync\(\)/)
+  assert.match(editorSource, /if \(syncPromise\) await syncPromise[\s\S]*?while \(dirty\.value && !failed\.value\) \{\s*const version = historyVersion\.value\s*await sync\(\)\s*if \(historyVersion\.value === version\) break/)
   assert.match(editorSource, /editorUi\.canUndo = !locked\.value && !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
   assert.match(editorSource, /node\.style\.scale = dimensions\.x === 1 && dimensions\.y === 1 \? ''/)
   assert.match(editorSource, /node\.style\.translate = x \|\| y \? `\$\{x\}px \$\{y\}px` : ''/)
@@ -1183,4 +1230,14 @@ test('slide 1 without a layout is a cover to text sync too, so its title saves t
   const deck = `---\ntitle: Deck\n---\n\n---\n\n<p>Body</p>\n`
   const change = { slideNumber: 1, target: { kind: 'cover', field: 'title' }, textBefore: 'Deck', textAfter: 'Nyt deck', delta: { x: 0, y: 0 } }
   assert.match(applyVisualChanges(deck, [change]), /^---\ntitle: Nyt deck\n---/)
+})
+
+test('"- " makes a list only in an HTML element, and the list is a format of its own', () => {
+  // A cover field is formatted text too, but the server refuses a list there.
+  assert.match(editorSource, /draft\.target\.kind !== 'html' \|\| !isListHost\(node\.tagName\)\) return false/)
+  // A format inputType keeps making a list and making it text again apart from the typing around it.
+  assert.match(editorSource, /writeFormatted\(draft, list, 0, 'formatIndent'\)/)
+  // The space is typed before the list is made, so undoing the list gives "- " back, not "-".
+  assert.match(editorSource, /writeFormatted\(draft, insertInlineText\(markup, 1, 1, ' '\), 2, 'insertText'\)[\s\S]{0,240}?writeFormatted\(draft, list, 0, 'formatIndent'\)/)
+  assert.match(editorSource, /undo \? 2 : 0, 'formatOutdent'\)/)
 })

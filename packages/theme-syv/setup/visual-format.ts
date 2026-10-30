@@ -1,4 +1,4 @@
-import { type InlineNode, isInlineTag, normalizeColor, normalizeFontSize, parseInlineMarkup, serializeInline } from './visual-inline'
+import { type InlineNode, isInlineTag, isListHost, normalizeColor, normalizeFontSize, parseInlineMarkup, parseListMarkup, serializeInline, serializeList } from './visual-inline'
 
 /**
  * Formatted text in the browser: reads a rendered element as markup (visual-inline.ts)
@@ -46,14 +46,40 @@ export function domInline(node: Node): InlineNode[] | null {
   return nodes
 }
 
+const blank = (child: Node) => child.nodeType === Node.TEXT_NODE && !(child.textContent ?? '').replaceAll(caretPlaceholder, '').trim()
+const bare = (child: Node, tag: string): child is HTMLElement => child instanceof HTMLElement && child.tagName.toLowerCase() === tag
+  && [...child.attributes].every(attribute => renderedOnly(attribute.name))
+
+/** A rendered list host's items: one bare `<ul>` of bare `<li>` without line breaks. Else null. */
+export function domList(node: Node): InlineNode[][] | null {
+  if (!(node instanceof HTMLElement) || !isListHost(node.tagName)) return null
+  const content = [...node.childNodes].filter(child => !blank(child))
+  if (content.length !== 1 || !bare(content[0], 'ul')) return null
+  const items: InlineNode[][] = []
+  for (const child of content[0].childNodes) {
+    if (blank(child)) continue
+    if (!bare(child, 'li') || child.querySelector('br')) return null
+    const item = domInline(child)
+    if (!item) return null
+    items.push(item)
+  }
+  return items.length ? items : null
+}
+
 export const domMarkup = (node: Node): string | null => {
+  const items = domList(node)
+  if (items) return serializeList(items)
   const nodes = domInline(node)
   return nodes ? serializeInline(nodes) : null
 }
 
+/** An item boundary in a rendered list counts as one character, as a line break does. */
+const itemBoundary = (node: Node) => node instanceof HTMLElement && node.tagName === 'LI' && node.previousElementSibling?.tagName === 'LI'
+
 /** Replaces the element's content with markup; returns false if the markup does not parse. */
 export function renderMarkup(node: HTMLElement, markup: string): boolean {
-  const nodes = parseInlineMarkup(markup)
+  const items = parseListMarkup(markup)
+  const nodes = items ? [] : parseInlineMarkup(markup)
   if (!nodes) return false
   const build = (list: InlineNode[], parent: Node) => {
     for (const item of list) {
@@ -72,6 +98,19 @@ export function renderMarkup(node: HTMLElement, markup: string): boolean {
     }
   }
   const fragment = document.createDocumentFragment()
+  if (items) {
+    const list = document.createElement('ul')
+    for (const item of items) {
+      const li = document.createElement('li')
+      build(item, li)
+      // An empty item needs a character to hold the caret.
+      if (!item.length) li.appendChild(document.createTextNode(caretPlaceholder))
+      list.appendChild(li)
+    }
+    fragment.appendChild(list)
+    node.replaceChildren(fragment)
+    return true
+  }
   build(nodes, fragment)
   node.replaceChildren(fragment)
   // A trailing line break needs a character after it to hold the caret.
@@ -92,7 +131,7 @@ export function logicalOffset(node: HTMLElement, container: Node, offset: number
 export function logicalLength(node: Node): number {
   if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? '').replaceAll(caretPlaceholder, '').length
   if (node instanceof HTMLElement && node.hasAttribute('data-visual-line-break')) return 1
-  return [...node.childNodes].reduce((length, child) => length + logicalLength(child), 0)
+  return [...node.childNodes].reduce((length, child) => length + logicalLength(child), itemBoundary(node) ? 1 : 0)
 }
 
 /** The DOM position `offset` characters into node. */
@@ -108,6 +147,8 @@ export function positionAt(node: HTMLElement, offset: number): { node: Node; off
         if (remaining === 0) return { node: parent, offset: [...parent.childNodes].indexOf(child) }
         remaining--
       } else {
+        // The end of the item before was found already when nothing remained.
+        if (itemBoundary(child)) remaining--
         const found = locate(child)
         if (found) return found
       }

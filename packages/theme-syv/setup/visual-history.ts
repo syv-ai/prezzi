@@ -6,6 +6,8 @@ type AuthoredElement = Extract<StructureChange, { action: 'author' }>
 export interface HistoryEntry {
   forward: VisualChange[]
   backward: VisualChange[]
+  /** A format (bold, a size, a colour): never merged with typing before or after it. */
+  format?: boolean
   structure?: { action: 'insert' | 'author' | 'remove'; slideNumber: number; identity: string; receipt?: unknown; parentPath?: number[]; index?: number; author?: AuthoredElement }
   deletion?: { slideNumber: number; target: { path: number[]; tag: string; hash: string }; token: string; deleted: boolean }
 }
@@ -35,17 +37,18 @@ export function createVisualHistory() {
   return {
     undo,
     redo,
-    record(changes: VisualChange[]) {
+    /** Consecutive typing in one element is one step; a format is always a step of its own. */
+    record(changes: VisualChange[], format = false) {
       const forward = changes.map(change => ({ ...change, delta: { ...change.delta } }))
       const last = undo.at(-1)
       const current = forward[0]
-      if (forward.length === 1 && last?.forward.length === 1 && textOnly(current)
+      if (!format && !last?.format && forward.length === 1 && last?.forward.length === 1 && textOnly(current)
         && textOnly(last.forward[0]) && sameTarget(last.forward[0], current)
         && last.forward[0].textAfter === current.textBefore) {
         last.forward[0].textAfter = current.textAfter
         last.backward[0].textBefore = current.textAfter
       }
-      else undo.push({ forward, backward: forward.map(reverse) })
+      else undo.push({ forward, backward: forward.map(reverse), ...(format && { format }) })
       redo.length = 0
     },
     recordStructure(structure: NonNullable<HistoryEntry['structure']>) {
