@@ -97,10 +97,10 @@ export function propSource(node: any, prop: string, index: number | undefined, t
   const props = node.props.filter((item: any) => item.type === NodeTypes.ATTRIBUTE
     ? camelProp(item.name) === name
     : item.name === 'bind' && item.arg?.isStatic && camelProp(item.arg.content) === name)
-  if (props.length !== 1) throw new VisualSyncError(`The component has no literal "${prop}" prop in slides.md`, 409)
+  if (props.length !== 1) throw new VisualSyncError(`The component has no literal "${prop}" prop in slides.md`, 409, 'not-text')
   const found = props[0]
   if (found.type === NodeTypes.ATTRIBUTE) {
-    if (index !== undefined || !found.value) throw new VisualSyncError(`"${prop}" is not a list in slides.md`, 409)
+    if (index !== undefined || !found.value) throw new VisualSyncError(`"${prop}" is not a list in slides.md`, 409, 'not-text')
     const quote = found.value.loc.source[0] === '\'' || found.value.loc.source[0] === '"' ? found.value.loc.source[0] : '"'
     return { value: found.value.content, start: found.value.loc.start.offset, end: found.value.loc.end.offset,
       text: text === undefined ? '' : `${quote}${escapeAttribute(text, quote)}${quote}` }
@@ -108,10 +108,10 @@ export function propSource(node: any, prop: string, index: number | undefined, t
   const expression = found.exp
   // Entities in an expression move its offsets, so such a prop is not written back.
   if (!expression || expression.loc.source !== expression.content || !['\'', '"'].includes(found.loc.source[expression.loc.start.offset - found.loc.start.offset - 1]))
-    throw new VisualSyncError(`"${prop}" is not literal text in slides.md`, 409)
+    throw new VisualSyncError(`"${prop}" is not literal text in slides.md`, 409, 'not-text')
   const literals = stringLiterals(expression.content)
   const item = literals && literals.array === (index !== undefined) ? literals.items[index ?? 0] : undefined
-  if (!item) throw new VisualSyncError(`"${prop}" is not literal text in slides.md`, 409)
+  if (!item) throw new VisualSyncError(`"${prop}" is not literal text in slides.md`, 409, 'not-text')
   return { value: item.value, start: expression.loc.start.offset + item.start, end: expression.loc.start.offset + item.end,
     text: text === undefined ? '' : `${item.quote}${escapeLiteral(text, item.quote)}${item.quote}` }
 }
@@ -123,14 +123,22 @@ export function propSource(node: any, prop: string, index: number | undefined, t
  * again by its text, and must then be the only one.
  */
 export function findPropNode(root: any, target: PropTarget, textBefore: string): { node: any; path: number[] } {
+  const sameTag = (node: any) => componentTag(node.tag) === componentTag(target.tag)
   const matches = (node: any) => {
-    if (componentTag(node.tag) !== componentTag(target.tag)) return false
+    if (!sameTag(node)) return false
     try { return propSource(node, target.prop, target.index).value === textBefore }
     catch { return false }
   }
   let node: any = root
   for (const index of target.path) node = node?.children?.filter((child: any) => child.type === NodeTypes.ELEMENT)[index]
   if (node && node !== root && matches(node)) return { node, path: target.path }
+  // Only the component the editor points at can say its prop is not literal text; another
+  // with the same tag (one bound to a variable, say) says nothing about this one.
+  let notText: VisualSyncError | undefined
+  if (node && node !== root && sameTag(node)) {
+    try { propSource(node, target.prop, target.index) }
+    catch (error) { if (error instanceof VisualSyncError && error.reason === 'not-text') notText = error }
+  }
   const found: { node: any; path: number[] }[] = []
   const visit = (parent: any, parentPath: number[]) => parent.children.filter((child: any) => child.type === NodeTypes.ELEMENT)
     .forEach((child: any, index: number) => {
@@ -139,6 +147,7 @@ export function findPropNode(root: any, target: PropTarget, textBefore: string):
       visit(child, childPath)
     })
   visit(root, [])
-  if (found.length !== 1) throw new VisualSyncError(found.length ? 'The prop text is ambiguous in slides.md' : 'The prop text no longer matches slides.md', 409)
+  if (found.length > 1) throw new VisualSyncError('The prop text is ambiguous in slides.md', 409, 'ambiguous')
+  if (!found.length) throw notText ?? new VisualSyncError('The prop text no longer matches slides.md', 409, 'changed')
   return found[0]
 }

@@ -8,8 +8,13 @@ export type PropMarker = { prop: string; index?: number }
 
 export const camelProp = (name: string) => name.replace(/-([a-z\d])/g, (_, char: string) => char.toUpperCase())
 
+/** A prop's name as a marker writes it, for patterns that read a marker (prop-text-check.ts). */
+export const propName = String.raw`[a-z_$][\w$-]*`
+
+const marker = new RegExp(String.raw`^(${propName})(?:\.(\d+))?$`, 'i')
+
 export function parseMarker(value: string): PropMarker | undefined {
-  const parsed = value.match(/^([a-z_$][\w$-]*)(?:\.(\d+))?$/i)
+  const parsed = value.match(marker)
   return parsed ? { prop: camelProp(parsed[1]), ...(parsed[2] !== undefined && { index: Number(parsed[2]) }) } : undefined
 }
 

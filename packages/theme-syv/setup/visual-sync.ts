@@ -398,9 +398,9 @@ export function inspectPropSource(source: string, slideNumber: number, target: P
   assertChange({ slideNumber, target, textBefore: text, textAfter: text, delta: { x: 0, y: 0 } })
   const parsed = parseSync(source, filepath)
   const slide = resolve(parsed.slides, slideNumber)
-  if (!slide) throw new VisualSyncError('Slide no longer exists', 409)
+  if (!slide) throw new VisualSyncError('Slide no longer exists', 409, 'changed')
   if (slideLayout(slide, parsed) !== 'default' || !slide.content)
-    throw new VisualSyncError('Props are editable only on default-layout slides')
+    throw new VisualSyncError('Props are editable only on default-layout slides', 400, 'layout')
   const { path } = findPropNode(parseTemplate(slide.content, { comments: true }), target, text)
   return { kind: 'prop' as const, slideNumber, path }
 }
