@@ -3,7 +3,13 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { deckAt, findDeck, listDecks, parseHeadmatter } from '../lib/decks.mjs'
+import { deckAt, findDeck, listDecks, parseHeadmatter, plainTitle } from '../lib/decks.mjs'
+
+test('a title the visual editor formatted shows as its text', () => {
+  assert.equal(plainTitle('<strong>Big</strong> R&amp;D <span style="color: #ff0000">day</span>'), 'Big R&D day')
+  assert.equal(plainTitle('R&amp;D plain'), 'R&amp;D plain')
+  assert.equal(plainTitle('<b>not ours</b>'), '<b>not ours</b>')
+})
 
 test('headmatter yields title, author, color schema and the nested preset', () => {
   const source = `---

@@ -49,7 +49,9 @@ last touched it: this list is what an upstream sync merges against.
 
 ### packages/parser
 
-- `src/core.ts` — a slide's `title` (and `name`) from frontmatter is used only when it is a string; otherwise the slide takes its heading as a title, as one without a title does. An unquoted `title: Øvelse: x` is a YAML mapping, and the dev server's HMR crashed on `title.trim()`
+- `src/config.ts` — the deck's `title` from headmatter passes through `plainTitle` (`src/utils.ts`), so a cover title formatted in the visual editor gives a plain deck title (PDF download name, presenter notes print)
+- `src/core.ts` — a slide's `title` (and `name`) from frontmatter is used only when it is a string; otherwise the slide takes its heading as a title, as one without a title does. An unquoted `title: Øvelse: x` is a YAML mapping, and the dev server's HMR crashed on `title.trim()`. A frontmatter title passes through `plainTitle` (`src/utils.ts`), so the overview, table of contents and export outline show a formatted cover title as text
+- `src/utils.ts` — adds `plainTitle`: drops the inline formatting tags the Syv visual editor writes in frontmatter (`<strong>`, `<em>`, `<u>`, `<s>`, `<span style>`) and decodes `&amp;`/`&lt;`/`&gt;`; a title without them is returned as written
 
 ### packages/types
 

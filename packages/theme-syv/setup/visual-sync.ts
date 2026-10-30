@@ -3,7 +3,7 @@ import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
 import { parseSync } from '@slidev/parser'
-import { inlineSourceHtml, parseInlineMarkup } from './visual-inline.ts'
+import { fieldMarkup, fieldValue, inlineSourceHtml, parseInlineMarkup, serializeInline } from './visual-inline.ts'
 import { sourceInlineMarkup } from './visual-inline-source.ts'
 import { applyStructureChange, type StructureChange } from './visual-structure.ts'
 import { insertedKind } from './visual-elements.ts'
@@ -330,8 +330,14 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
         if (layout === 'cover' && field === 'chip') throw new VisualSyncError('This cover has no chip')
         if (fields.has(field)) throw new VisualSyncError('Duplicate cover field')
         fields.add(field)
-        if (String(slide.frontmatter[field] ?? '') !== change.textBefore) throw new VisualSyncError('Cover text changed', 409)
-        if (change.textAfter !== change.textBefore) doc.set(field, change.textAfter)
+        // Formatted cover text is markup (visual-inline.ts); the field stores only markup parsed here.
+        const current = change.rich ? fieldMarkup(slide.frontmatter[field]) : String(slide.frontmatter[field] ?? '')
+        if (current !== change.textBefore) throw new VisualSyncError('Cover text changed', 409)
+        if (change.textAfter !== change.textBefore) {
+          const nodes = change.rich ? parseInlineMarkup(change.textAfter) : null
+          if (change.rich && !nodes) throw new VisualSyncError('Invalid formatted text')
+          doc.set(field, nodes ? fieldValue(serializeInline(nodes)) : change.textAfter)
+        }
         if (change.delta.x || change.delta.y) {
           const old = positions[field] ?? { x: 0, y: 0 }
           positions[field] = { x: rounded(old.x + change.delta.x), y: rounded(old.y + change.delta.y) }
@@ -378,7 +384,8 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
       else doc.delete('visualRotate')
       const frontmatter = slide.raw.match(/^---[^\n]*\n[\s\S]*?\n---/)
       if (!frontmatter) throw new VisualSyncError('Cover frontmatter not found')
-      changedRaw = `---\n${doc.toString().trimEnd()}\n---${slide.raw.slice(frontmatter[0].length)}`
+      // One line per field: formatted text is long, and a folded quoted value is hard to read.
+      changedRaw = `---\n${doc.toString({ lineWidth: 0 }).trimEnd()}\n---${slide.raw.slice(frontmatter[0].length)}`
     }
     else if (group.every(change => change.target.kind === 'html' || change.target.kind === 'prop') && layout === 'default') {
       if (!slide.content) throw new VisualSyncError('No slide HTML to edit')

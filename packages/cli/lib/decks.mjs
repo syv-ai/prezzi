@@ -39,6 +39,14 @@ function unquote(value) {
   return quoted ? quoted[2] : value
 }
 
+// A title the visual editor formatted holds inline tags; the picker shows its text.
+export function plainTitle(title) {
+  const tags = /<\/?(?:strong|em|u|s)>|<span style="[^"<>]*">|<\/span>/g
+  if (title.search(tags) < 0)
+    return title
+  return title.replace(tags, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+}
+
 export function deckDate(name) {
   const match = name.match(DECK_DIR)
   return match ? `${match[3]}-${match[2]}-${match[1]}` : ''
@@ -52,7 +60,7 @@ function readDeck(dir, name) {
   return {
     name,
     dir,
-    title: meta.title || name,
+    title: (meta.title && plainTitle(meta.title)) || name,
     preset: meta.preset ?? null,
     author: meta.author ?? null,
     date: deckDate(name),

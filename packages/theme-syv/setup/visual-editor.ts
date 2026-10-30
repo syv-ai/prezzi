@@ -181,10 +181,10 @@ const VisualEditor = defineComponent({
         && (leading?.nodeType === Node.ELEMENT_NODE || (leading?.nodeType === Node.TEXT_NODE && leading.textContent?.trim())) ? 0 : undefined
       return { kind: 'html', path, tag: sourceElement(node).tag, ...(textNode !== undefined && { textNode }) }
     }
-    // An HTML element's whole text is formatted text: plain text, saved line breaks and the
-    // inline tags of visual-inline.ts, read and saved as markup. (Cover fields and a mixed
-    // heading's text run stay plain.)
-    const formattedText = (target: Target) => target.kind === 'html' && target.textNode === undefined
+    // An HTML element's whole text and a cover field are formatted text: plain text, saved line
+    // breaks and the inline tags of visual-inline.ts, read and saved as markup. (A mixed
+    // heading's text run stays plain.)
+    const formattedText = (target: Target) => target.kind === 'cover' || (target.kind === 'html' && target.textNode === undefined)
     const readText = (node: HTMLElement, target: Target) => {
       const markup = formattedText(target) ? domMarkup(node) : null
       if (markup !== null) return markup
@@ -470,7 +470,7 @@ const VisualEditor = defineComponent({
       // A component's prop text wins over the paragraph or heading the component wraps it in.
       const prop = target.closest<HTMLElement>('.slidev-layout.default [data-visual-prop]')
       if (prop && identify(prop)) return prop
-      const node = target.closest<HTMLElement>('.cover-classic-title,.cover-classic-chip,.cover-classic-sub')
+      const node = target.closest<HTMLElement>('.cover-classic-title,.cover-classic-chip,.cover-classic-sub,.syv-cover-title,.syv-cover-subtitle')
         ?? target.closest<HTMLElement>('.slidev-layout.default p,.slidev-layout.default h1,.slidev-layout.default h2,.slidev-layout.default h3,.slidev-layout.default h4,.slidev-layout.default h5,.slidev-layout.default h6')
         ?? (target === layout?.firstElementChild ? null : target)
       return node && identify(node) ? node : null
@@ -552,7 +552,9 @@ const VisualEditor = defineComponent({
         // Text with inline formatting tags is text too, when every tag is one the editor can save.
         if (!textCandidate && formattedText(target) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName) && domMarkup(node) !== null) {
           draft.textCandidate = true
-          draft.textBox = !!inlinePlainText(draft.textBefore).trim()
+          draft.textBox = target.kind === 'cover' || !!inlinePlainText(draft.textBefore).trim()
+          // A cover field is saved to frontmatter, which takes any markup the slide shows.
+          if (target.kind === 'cover') draft.textEditable = true
         }
         const owner = target.kind === 'html' ? classifyOwner(renderOwnerFile(node)) : undefined
         if (owner?.kind === 'component') draft.sourceKind = 'component'
