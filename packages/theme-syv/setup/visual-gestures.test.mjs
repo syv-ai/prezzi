@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { anchoredResizeDelta, anchoredResizeDimensions, centeredResizeCompensation, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
+import { anchoredResizeDelta, anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
 
 test('visual translate parses CSSOM and whitespace-formatted inline source', () => {
   assert.deepEqual(visualTranslate('10px'), { x: 10, y: 0 })
@@ -222,4 +222,18 @@ test('text width resize projects pointer movement onto rotated local horizontal 
     assert.equal(resizedWidth({ x: 0, y: 0 }, delta, width, 'e', angle), 204)
     assert.equal(resizedWidth({ x: 0, y: 0 }, delta, width, 'w', angle), 156)
   }
+})
+
+test('a press in text being edited selects text; other presses move, and modifiers rotate the selection', () => {
+  const press = (over = {}) => pressGesture({ wasSelected: false, inEditedText: false, alt: false, rotate: false, ...over })
+  assert.equal(press({ wasSelected: true, inEditedText: true }), 'text')
+  // Grab-and-move: an element not yet selected moves in the same gesture.
+  assert.equal(press(), 'move')
+  // Selected but not yet being typed into: the second click starts typing, a drag moves it.
+  assert.equal(press({ wasSelected: true }), 'move')
+  assert.equal(press({ wasSelected: true, inEditedText: true, alt: true }), 'rotate')
+  assert.equal(press({ wasSelected: true, inEditedText: true, rotate: true }), 'rotate')
+  assert.equal(press({ wasSelected: true, rotate: true }), 'rotate')
+  // Modifiers on an element not yet selected only select and move it.
+  assert.equal(press({ alt: true }), 'move')
 })

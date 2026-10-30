@@ -119,3 +119,14 @@ export function rotationDegrees(center: Point, start: Point, current: Point, ini
 export function slidePoint(client: Point, bounds: { left: number; top: number; width: number; height: number }): Point {
   return { x: (client.x - bounds.left) * 1280 / bounds.width, y: (client.y - bounds.top) * 720 / bounds.height }
 }
+
+/**
+ * What a primary press on an element starts. Text being edited is a text field:
+ * a press places the caret and a drag selects, so it moves only by its border.
+ * Any other element moves with the press, selected or not.
+ */
+export function pressGesture(press: { wasSelected: boolean; inEditedText: boolean; alt: boolean; rotate: boolean }): 'text' | 'rotate' | 'move' {
+  if (press.wasSelected && (press.alt || press.rotate)) return 'rotate'
+  if (press.wasSelected && press.inEditedText) return 'text'
+  return 'move'
+}

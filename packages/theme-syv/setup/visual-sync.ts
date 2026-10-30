@@ -3,6 +3,8 @@ import { readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
 import { parseSync } from '@slidev/parser'
+import { inlineSourceHtml, parseInlineMarkup } from './visual-inline.ts'
+import { sourceInlineMarkup } from './visual-inline-source.ts'
 import { applyStructureChange, type StructureChange } from './visual-structure.ts'
 import { insertedKind } from './visual-elements.ts'
 import { findPropNode, propSource, type PropTarget } from './visual-props.ts'
@@ -22,6 +24,8 @@ export interface VisualChange {
   dimensions?: { before: { x: number; y: number }; after: { x: number; y: number } }
   /** CSS width in pixels, owned by data-visual-width rather than element scale. */
   width?: { before: number; after: number }
+  /** textBefore/textAfter are formatted-text markup (visual-inline.ts), not plain text. */
+  rich?: boolean
 }
 
 
@@ -32,7 +36,7 @@ export function revision(source: string): string {
 function assertChange(change: VisualChange) {
   if (!Number.isInteger(change.slideNumber) || change.slideNumber < 1 || change.slideNumber > 1000)
     throw new VisualSyncError('Invalid slide number')
-  if (typeof change.textBefore !== 'string' || typeof change.textAfter !== 'string' || change.textAfter.length > 4000
+  if (typeof change.textBefore !== 'string' || typeof change.textAfter !== 'string' || change.textAfter.length > (change.rich ? 16000 : 4000)
     || change.textAfter.includes('\r'))
     throw new VisualSyncError('Invalid plain text')
   if (!change.delta || !Number.isFinite(change.delta.x) || !Number.isFinite(change.delta.y) || Math.abs(change.delta.x) > 1280 || Math.abs(change.delta.y) > 720)
@@ -148,17 +152,21 @@ function editHTML(content: string, changes: VisualChange[]): string {
         const start = multilineMarker.loc.start.offset
         patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: multilineMarker.loc.end.offset, text: '' })
       }
+      // Formatted text (visual-inline.ts) replaces the element's whole content, compared and written as markup.
+      const formatted = change.rich ? parseInlineMarkup(change.textAfter) : null
+      if (change.rich && (!formatted || change.target.textNode !== undefined)) throw new VisualSyncError('Invalid formatted text')
+      const replaced = formatted ? node.children : editableNodes
       // Vue condenses literal HTML newlines, so use authored <br> nodes for display/export.
-      const currentText = editableNodes.map(child => isSavedBreak(child) ? '\n' : child.content).join('')
-      const plainElement = change.target.textNode === undefined && editableNodes.length === node.children.length
+      const currentText = formatted ? sourceInlineMarkup(node) : editableNodes.map(child => isSavedBreak(child) ? '\n' : child.content).join('')
+      const plainElement = !!formatted || (change.target.textNode === undefined && editableNodes.length === node.children.length)
       const mixedHeading = change.target.textNode === 0 && (editableNodes.length > 0 || change.textBefore === '')
       if ((!plainElement && !mixedHeading) || currentText !== change.textBefore)
-        throw new VisualSyncError('Text no longer matches a plain-text element', 409)
-      const start = editableNodes[0]?.loc.start.offset ?? openingTagInsertion(content, node.loc.start.offset) + 1
-      const end = editableNodes.at(-1)?.loc.end.offset ?? start
-      if (!editableNodes.length && (content[start - 1] !== '>' || !new RegExp(`</${node.tag}\\s*>$`, 'i').test(node.loc.source)))
+        throw new VisualSyncError(`Text no longer matches a ${formatted ? 'formatted' : 'plain'}-text element`, 409)
+      const start = replaced[0]?.loc.start.offset ?? openingTagInsertion(content, node.loc.start.offset) + 1
+      const end = replaced.at(-1)?.loc.end.offset ?? start
+      if (!replaced.length && (content[start - 1] !== '>' || !new RegExp(`</${node.tag}\\s*>$`, 'i').test(node.loc.source)))
         throw new VisualSyncError('This element cannot contain editable text')
-      patches.push({ start, end, text: change.textAfter.split('\n').map(escapeHTML).join('<br data-visual-line-break>') })
+      patches.push({ start, end, text: formatted ? inlineSourceHtml(formatted) : change.textAfter.split('\n').map(escapeHTML).join('<br data-visual-line-break>') })
     }
     const scaling = change.scale && change.scale.after !== change.scale.before
     const dimensioning = change.dimensions && (change.dimensions.after.x !== change.dimensions.before.x || change.dimensions.after.y !== change.dimensions.before.y)

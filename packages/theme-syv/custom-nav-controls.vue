@@ -138,9 +138,53 @@ function onOutside(event: PointerEvent) {
   if (menuOpen.value && !menuRoot.value?.contains(event.target as Node)) closeMenu()
 }
 
-// Routine autosave stays in the hoverable nav; failures, notices, the + menu and exports remain visible.
+// Formatting for the text being edited. The controls never take focus (mousedown is
+// prevented), so the text keeps its selection. The colour picker does take focus: while
+// it is open the editor keeps the selected characters, previews each colour on them as
+// it changes, and saves the colour on change (or, if the browser sent none, on close).
+const formatting = computed(() => showEditor.value && !editorLocked.value && editorUi.format.available)
+const marks = [
+  { mark: 'strong', icon: 'i-carbon:text-bold', label: 'Fed (Ctrl/Cmd+B)' },
+  { mark: 'em', icon: 'i-carbon:text-italic', label: 'Kursiv (Ctrl/Cmd+I)' },
+  { mark: 'u', icon: 'i-carbon:text-underline', label: 'Understreget (Ctrl/Cmd+U)' },
+  { mark: 's', icon: 'i-carbon:text-strikethrough', label: 'Gennemstreget (Ctrl/Cmd+Shift+X)' },
+] as const
+const sizes = [
+  { label: 'Lille', value: '0.75em' },
+  { label: 'Normal', value: null },
+  { label: 'Stor', value: '1.25em' },
+  { label: 'Større', value: '1.5em' },
+  { label: 'Størst', value: '2em' },
+] as const
+// Theme tokens, so a coloured word follows the night/paper preset.
+const colors = [
+  { label: 'Standard', value: null, swatch: 'var(--fg)' },
+  { label: 'Accent', value: 'var(--accent)', swatch: 'var(--accent)' },
+  { label: 'Undertekst', value: 'var(--subtitle)', swatch: 'var(--subtitle)' },
+  { label: 'Dæmpet', value: 'var(--muted)', swatch: 'var(--muted)' },
+] as const
+const formatMenu = ref(false)
+const formatRoot = ref<HTMLElement>()
+watch(formatting, (on) => { if (!on) formatMenu.value = false })
+watch(formatMenu, (open) => { if (!open) editorUi.colorPicker.close() })
+function keepSelection(event: MouseEvent) {
+  if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
+}
+const pickerColor = (event: Event) => (event.target as HTMLInputElement).value
+function onCustomColor(event: Event) {
+  editorUi.applyFormat({ color: pickerColor(event) })
+}
+function onPickerBlur(event: FocusEvent) {
+  editorUi.colorPicker.close(event.relatedTarget)
+}
+function onFormatOutside(event: PointerEvent) {
+  if (formatMenu.value && !formatRoot.value?.contains(event.target as Node)) formatMenu.value = false
+}
+
+// Routine autosave stays in the hoverable nav; failures, notices, the + menu, the
+// formatting controls and exports remain visible.
 watchEffect(() => {
-  navPinned.value = showEditor.value && !editorLocked.value && (editorUi.save === 'failed' || !!message.value || menuOpen.value)
+  navPinned.value = showEditor.value && !editorLocked.value && (editorUi.save === 'failed' || !!message.value || menuOpen.value || formatting.value)
     || !!exportMessage.value
 })
 
@@ -157,12 +201,14 @@ onMounted(() => {
   document.addEventListener('syv-visual-editor-lock-change', syncEditorLock)
   document.addEventListener('keydown', onMenuKeydown)
   document.addEventListener('pointerdown', onOutside)
+  document.addEventListener('pointerdown', onFormatOutside)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('syv-visual-editor-lock-change', syncEditorLock)
   document.removeEventListener('keydown', onMenuKeydown)
   document.removeEventListener('pointerdown', onOutside)
+  document.removeEventListener('pointerdown', onFormatOutside)
   navPinned.value = false
 })
 
@@ -277,9 +323,10 @@ function toggle() {
       <div :class="editorLocked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
     </button>
     <!-- Hidden, not removed, while locked: the bar keeps its width and the lock stays put. -->
-    <div class="syv-editor-save" :class="{ 'syv-editor-concealed': editorLocked }" :data-state="editorUi.save" role="status" :title="save.label">
-      <div :class="save.icon" />
-      <span>{{ save.label }}</span>
+    <!-- An icon of fixed width: a label that changes length would move the centred bar under the pointer. -->
+    <div class="syv-editor-save" :class="{ 'syv-editor-concealed': editorLocked }" :data-state="editorUi.save" role="status" :title="save.label" :aria-label="save.label">
+      <div :class="save.icon" aria-hidden="true" />
+      <span class="sr-only">{{ save.label }}</span>
     </div>
     <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canUndo, 'syv-editor-concealed': editorLocked }" :disabled="!editorUi.canUndo" title="Fortryd (Ctrl/Cmd+Z)" @click="run(editorUi.undo, $event)">
       <span class="sr-only">Fortryd</span>
@@ -289,6 +336,76 @@ function toggle() {
       <span class="sr-only">Gendan</span>
       <div class="i-carbon:redo" />
     </button>
+    <!-- Shown only while text is being edited; the controls format its selected characters. -->
+    <div v-if="formatting" ref="formatRoot" class="syv-format-controls relative" data-visual-editor role="toolbar" aria-label="Tekstformat" @mousedown="keepSelection">
+      <VerticalDivider />
+      <button
+        v-for="item in marks"
+        :key="item.mark"
+        class="slidev-icon-btn"
+        :class="{ 'syv-format-active': editorUi.format[item.mark] }"
+        :aria-pressed="editorUi.format[item.mark]"
+        :title="item.label"
+        :data-format="item.mark"
+        @click="editorUi.applyFormat({ mark: item.mark })"
+      >
+        <span class="sr-only">{{ item.label }}</span>
+        <div :class="item.icon" />
+      </button>
+      <button
+        class="slidev-icon-btn"
+        :class="{ 'syv-format-active': editorUi.format.fontSize || editorUi.format.color }"
+        title="Størrelse og farve"
+        aria-haspopup="menu"
+        :aria-expanded="formatMenu"
+        data-format="menu"
+        @click="formatMenu = !formatMenu"
+      >
+        <span class="sr-only">Størrelse og farve</span>
+        <div class="i-carbon:text-color" />
+      </button>
+      <div v-if="formatMenu" class="syv-element-menu syv-format-menu absolute bottom-full right-0 mb-2 rounded p-2 shadow-xl" role="menu" aria-label="Størrelse og farve">
+        <p class="syv-format-heading">Størrelse</p>
+        <div class="syv-format-row">
+          <button
+            v-for="size in sizes"
+            :key="size.label"
+            class="syv-element-menu-item syv-format-choice"
+            :class="{ 'syv-format-active': (editorUi.format.fontSize || null) === size.value }"
+            role="menuitemradio"
+            :aria-checked="(editorUi.format.fontSize || null) === size.value"
+            :data-font-size="size.value ?? ''"
+            @click="editorUi.applyFormat({ fontSize: size.value })"
+          >{{ size.label }}</button>
+        </div>
+        <p class="syv-format-heading">Farve</p>
+        <div class="syv-format-row">
+          <button
+            v-for="color in colors"
+            :key="color.label"
+            class="syv-element-menu-item syv-format-choice"
+            :class="{ 'syv-format-active': (editorUi.format.color || null) === color.value }"
+            role="menuitemradio"
+            :aria-checked="(editorUi.format.color || null) === color.value"
+            :data-color="color.value ?? ''"
+            @click="editorUi.applyFormat({ color: color.value })"
+          ><span class="syv-format-swatch" :style="{ background: color.swatch }" />{{ color.label }}</button>
+          <label class="syv-element-menu-item syv-format-choice" title="Vælg en anden farve">
+            <input
+              class="syv-format-picker"
+              type="color"
+              :value="editorUi.format.color.startsWith('#') ? editorUi.format.color : '#0d9488'"
+              @pointerdown="editorUi.colorPicker.open()"
+              @focus="editorUi.colorPicker.open()"
+              @input="editorUi.colorPicker.preview(pickerColor($event))"
+              @change="onCustomColor"
+              @blur="onPickerBlur"
+            >
+            Anden…
+          </label>
+        </div>
+      </div>
+    </div>
     <div ref="menuRoot" class="relative" :class="{ 'syv-editor-concealed': editorLocked }" data-visual-editor>
       <button
         ref="menuButton"
@@ -402,14 +519,62 @@ function toggle() {
 .syv-editor-concealed {
   visibility: hidden;
 }
-.syv-editor-save {
+.syv-format-controls {
   display: flex;
   align-items: center;
+}
+.syv-format-active {
+  color: var(--accent, currentColor);
+  background: var(--surface-strong, rgba(127, 127, 127, 0.15));
+}
+.syv-format-menu {
+  width: 19rem;
+}
+.syv-format-heading {
+  margin: 0.2rem 0.3rem;
+  font: 600 11px/1.4 system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+.syv-format-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  margin-bottom: 0.3rem;
+}
+.syv-format-choice {
+  display: inline-flex;
+  align-items: center;
   gap: 0.35rem;
-  margin: auto 0.5rem;
-  font-size: 0.8rem;
+  padding: 0.25rem 0.5rem;
+  font: 13px/1.4 system-ui, sans-serif;
+}
+.syv-format-swatch {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
+}
+.syv-format-picker {
+  width: 1.1rem;
+  height: 1.1rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.syv-editor-save {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: 0.25rem;
   opacity: 0.75;
-  white-space: nowrap;
+}
+@media (min-width: 768px) {
+  .syv-editor-save { padding: 0.5rem; }
 }
 .syv-editor-save[data-state='saved'] > div {
   color: var(--accent, currentColor);
