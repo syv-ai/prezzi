@@ -152,7 +152,7 @@ test('selected text not yet being typed into drags its box without selecting tex
   assert.match(editor, /if \(suppressDragClick\) \{[\s\S]*?event\.preventDefault\(\); event\.stopPropagation\(\)/)
   assert.match(editor, /if \(didMove && movedDraft\.textEditable && movedDraft\.node\.isContentEditable\)[\s\S]*?restoreCaret\(movedDraft\.node\)/)
   assert.match(editor, /træk i kanten for at flytte/)
-  assert.equal((editor.match(/if \(dragging\?\.draft === draft\) \{ dragging = undefined; restoreUserSelect\(\) \}/g) ?? []).length, 2)
+  assert.equal((editor.match(/if \(dragging\?\.draft === draft\) \{ dragging = undefined; guides\.value = \[\]; restoreUserSelect\(\) \}/g) ?? []).length, 2)
   assert.match(editor, /const onPointerCancel[\s\S]*?restoreUserSelect\(\)/)
 })
 
