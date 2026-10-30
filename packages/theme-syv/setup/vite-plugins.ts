@@ -246,7 +246,9 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
               prop: url.searchParams.get('prop') ?? '', ...(index !== null && { index: Number(index) }) }
             res.end(JSON.stringify(await inspectDeckProp(slidesPath, Number(url.searchParams.get('slideNumber')), target, url.searchParams.get('text') ?? '', roots)))
           } catch (error) {
-            fail(error instanceof VisualSyncError ? error.status : 400, error instanceof Error ? error.message : 'Invalid prop receipt request')
+            // A refusal says why, so the editor can tell the author; anything else is the server's own failure.
+            res.statusCode = error instanceof VisualSyncError ? error.status : 500
+            res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'Prop receipt failed', ...(error instanceof VisualSyncError && error.reason && { reason: error.reason }) }))
           }
           return
         }

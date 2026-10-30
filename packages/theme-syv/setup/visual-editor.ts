@@ -496,6 +496,9 @@ const VisualEditor = defineComponent({
       if (debounce !== undefined) clearTimeout(debounce)
       debounce = window.setTimeout(() => { debounce = undefined; void sync() }, delay)
     }
+    // A prop's text sits inside a component: it is typed into where the component puts
+    // it, never moved, deleted, copied or duplicated as an element of its own.
+    const standsAlone = (target: Target | null | undefined): target is Exclude<Target, { kind: 'prop' }> => !!target && target.kind !== 'prop'
     const refused = (draft: Draft) => draft.target.kind === 'html' && ['markdown', 'unsupported', 'component'].includes(draft.sourceKind ?? '')
     // Text the editor cannot save is never made editable: it is outlined as locked
     // and the notice says where the text lives instead.
@@ -567,10 +570,10 @@ const VisualEditor = defineComponent({
             })
             .catch((error) => {
               draft!.sourceKind = 'unsupported'
-              // A failed check is not an answer: the next selection asks again.
-              if (!(error instanceof PropRefused)) drafts.delete(key)
+              // A failed check, or a prop that changed, is not a lasting answer: the next selection asks again.
+              if (!(error instanceof PropRefused) || error.reason === 'changed') drafts.delete(key)
               lockAsReadOnly(draft!, error instanceof PropRefused
-                ? `Låst: prop'en "${marker}" er ikke skrevet som tekst i slides.md, så en ændring her ville ikke blive gemt.`
+                ? propRefusals[error.reason](marker ?? '')
                 : `Låst: kunne ikke tjekke prop'en "${marker}" i slides.md. Vælg teksten igen for at prøve igen.`)
             })
         }
@@ -624,7 +627,9 @@ const VisualEditor = defineComponent({
         // Keep navigation shortcuts suppressed while an asynchronous source check runs.
         unlockShortcuts = lockShortcuts()
       }
-      status.value = 'Klik igen for at skrive; Delete/Backspace sletter det valgte element. Shift-træk markerer tekst.'
+      status.value = standsAlone(draft.target)
+        ? 'Klik igen for at skrive; Delete/Backspace sletter det valgte element. Shift-træk markerer tekst.'
+        : 'Klik igen for at skrive.'
     }
     const onClick = (event: MouseEvent) => {
       if (locked.value) return
@@ -802,8 +807,7 @@ const VisualEditor = defineComponent({
       if (!target) return
       const draft = drafts.get(draftKey(slideNumber(), target))
       if (!draft || refused(draft)) return
-      // A prop's text is typed into where the component put it, never dragged.
-      if (draft.target.kind === 'prop') { if (!wasSelected) event.stopPropagation(); return }
+      if (!standsAlone(draft.target)) { if (!wasSelected) event.stopPropagation(); return }
       // Shift-drag on an already selected editable text component remains a native
       // text-selection gesture; ordinary drag is reserved for moving its box.
       if (wasSelected && draft.textEditable && event.shiftKey) return
@@ -972,7 +976,17 @@ const VisualEditor = defineComponent({
     // when next selected; one still to be saved, or being typed in, is found again in
     // the new file by its text, and keeps its changes and fails if it can't be.
     class OutsideChange extends Error {}
-    class PropRefused extends Error {}
+    // Why the server cannot save a prop (visual-props.ts, visual-sync.ts), as the author is told.
+    // A changed prop may match again once the slide has reloaded; the others stay as they are.
+    const propRefusals: Record<string, (marker: string) => string> = {
+      'not-text': marker => `Låst: prop'en "${marker}" er ikke skrevet som tekst i slides.md, så en ændring her ville ikke blive gemt.`,
+      'ambiguous': marker => `Låst: prop'en "${marker}" har samme tekst i flere komponenter på slidet, så editoren kan ikke se, hvilken den skal gemme i. Ret den i slides.md.`,
+      'layout': () => 'Låst: props kan kun redigeres på slides med standard-layoutet. Ret teksten i slides.md.',
+      'changed': marker => `Låst: prop'en "${marker}" passer ikke længere med slides.md. Vælg teksten igen.`,
+    }
+    class PropRefused extends Error {
+      constructor(readonly reason: string) { super(reason) }
+    }
     const relocate = async (draft: Draft) => {
       if (draft.target.kind !== 'html' || draft.sourceKind !== 'html') return
       const params = new URLSearchParams({
@@ -1308,10 +1322,11 @@ const VisualEditor = defineComponent({
       const query = new URLSearchParams({ slideNumber: String(slideNo), path: target.path.join(','), tag: target.tag, prop: target.prop, text,
         ...(target.index !== undefined && { index: String(target.index) }) })
       const response = await fetch(`/__pi_visual_edit/prop-receipt?${query}`)
-      // The server read slides.md and refused: the prop is not literal text there.
-      if (response.status === 400 || response.status === 409) throw new PropRefused()
-      if (!response.ok) throw new Error(`Prop receipt failed (${response.status})`)
-      return (await response.json()).receipt as { kind: 'prop'; path: number[] }
+      const result = await response.json().catch(() => ({}))
+      // The server read slides.md and said why it cannot save this prop.
+      if (!response.ok && result.reason in propRefusals) throw new PropRefused(result.reason)
+      if (!response.ok) throw new Error(result.error ?? `Prop receipt failed (${response.status})`)
+      return result.receipt as { kind: 'prop'; path: number[] }
     }
     // An insert, delete or paste checks its own target, so after slides.md changed
     // elsewhere it is sent again against the new file; an undo step is not.
@@ -1332,7 +1347,7 @@ const VisualEditor = defineComponent({
       const slideNo = slideNumber()
       const node = selected.value
       const target = node && identify(node)
-      if (!target || target.kind === 'cover' || target.kind === 'prop' || !node?.isConnected || node?.isContentEditable) return
+      if (!standsAlone(target) || target.kind === 'cover' || !node?.isConnected || node?.isContentEditable) return
       const draft = node && [...drafts.values()].find(item => item.node === node)
       if (target.kind === 'html' && draft?.sourceKind && draft.sourceKind !== 'html') return
       structuring = true
@@ -1431,7 +1446,7 @@ const VisualEditor = defineComponent({
     const copyComponent = () => {
       if (locked.value) return
       const path = selectedHtmlPath() ?? []
-      if (!selected.value || !identify(selected.value) || identify(selected.value)?.kind === 'prop' || structuring || failed.value || composing || dragging) return
+      if (!selected.value || !standsAlone(identify(selected.value)) || structuring || failed.value || composing || dragging) return
       const sourceSlide = slideNumber()
       const sourceNode = selected.value ?? undefined
       clipboardReceipt = undefined
@@ -1595,7 +1610,7 @@ const VisualEditor = defineComponent({
         }
         return
       }
-      if (key === 'd' && selected.value && identify(selected.value) && identify(selected.value)?.kind !== 'prop') { event.preventDefault(); event.stopPropagation(); void insertComponent(true); return }
+      if (key === 'd' && selected.value && standsAlone(identify(selected.value))) { event.preventDefault(); event.stopPropagation(); void insertComponent(true); return }
       const direction = key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null
       if (!direction || (direction === 'undo' ? !dirty.value && !history.undo.length : dirty.value || !history.redo.length)) return
       const target = event.target
@@ -1763,8 +1778,7 @@ const VisualEditor = defineComponent({
       void geometryVersion.value
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
       const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
-      // A prop's text sits inside a component: it is typed into, never moved.
-      const movable = selectionDraft?.target.kind !== 'prop'
+      const movable = !selectionDraft || standsAlone(selectionDraft.target)
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
       const rotateMode = canTransform && modifiers.value.rotate
       return [
