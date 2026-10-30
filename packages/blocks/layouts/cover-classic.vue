@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import SyvLogo from 'slidev-theme-syv/components/SyvLogo.vue'
+import { fieldHtml, fieldText } from 'slidev-theme-syv/setup/visual-inline'
 import BlockError from '../components/BlockError.vue'
 import { validateMaxLength } from '../utils/assert-count'
 import { fieldMax } from '../editor/schema'
@@ -11,9 +12,9 @@ const props = defineProps<{
 }>()
 
 const validationError =
-  validateMaxLength('cover-classic', 'chip', props.chip, fieldMax('cover-classic', 'chip')) ??
-  validateMaxLength('cover-classic', 'title', props.title, fieldMax('cover-classic', 'title')) ??
-  validateMaxLength('cover-classic', 'subtitle', props.subtitle, fieldMax('cover-classic', 'subtitle'))
+  validateMaxLength('cover-classic', 'chip', props.chip && fieldText(props.chip), fieldMax('cover-classic', 'chip')) ??
+  validateMaxLength('cover-classic', 'title', props.title && fieldText(props.title), fieldMax('cover-classic', 'title')) ??
+  validateMaxLength('cover-classic', 'subtitle', props.subtitle && fieldText(props.subtitle), fieldMax('cover-classic', 'subtitle'))
 
 function positionStyle(offset?: { x: number, y: number }, scale: number | { x: number, y: number } = 1, rotate = 0, width?: number | { value: number }) {
   const value = typeof scale === 'number' ? String(scale) : `${scale.x} ${scale.y}`
@@ -26,10 +27,12 @@ function positionStyle(offset?: { x: number, y: number }, scale: number | { x: n
   <div class="slidev-layout cover-classic">
     <BlockError v-if="validationError" :message="validationError" />
     <div v-else class="cover-classic-grid">
+      <!-- Only escaped text and the inline formatting tags (slidev-theme-syv/setup/visual-inline.ts) reach v-html. -->
+      <!-- eslint-disable vue/no-v-html -->
       <div class="cover-classic-left">
-        <div v-if="$frontmatter.chip" class="chip-tag cover-classic-chip" :style="positionStyle($frontmatter.visualPos?.chip, $frontmatter.visualScale?.chip, $frontmatter.visualRotate?.chip, $frontmatter.visualWidth?.chip)">{{ $frontmatter.chip }}</div>
-        <h1 class="cover-classic-title" :style="positionStyle($frontmatter.visualPos?.title, $frontmatter.visualScale?.title, $frontmatter.visualRotate?.title, $frontmatter.visualWidth?.title)">{{ $frontmatter.title }}</h1>
-        <div v-if="$frontmatter.subtitle" class="cover-classic-sub" :style="positionStyle($frontmatter.visualPos?.subtitle, $frontmatter.visualScale?.subtitle, $frontmatter.visualRotate?.subtitle, $frontmatter.visualWidth?.subtitle)">{{ $frontmatter.subtitle }}</div>
+        <div v-if="$frontmatter.chip" class="chip-tag cover-classic-chip" :style="positionStyle($frontmatter.visualPos?.chip, $frontmatter.visualScale?.chip, $frontmatter.visualRotate?.chip, $frontmatter.visualWidth?.chip)" v-html="fieldHtml($frontmatter.chip)" />
+        <h1 class="cover-classic-title" :style="positionStyle($frontmatter.visualPos?.title, $frontmatter.visualScale?.title, $frontmatter.visualRotate?.title, $frontmatter.visualWidth?.title)" v-html="fieldHtml($frontmatter.title)" />
+        <div v-if="$frontmatter.subtitle" class="cover-classic-sub" :style="positionStyle($frontmatter.visualPos?.subtitle, $frontmatter.visualScale?.subtitle, $frontmatter.visualRotate?.subtitle, $frontmatter.visualWidth?.subtitle)" v-html="fieldHtml($frontmatter.subtitle)" />
       </div>
       <div class="cover-classic-right">
         <SyvLogo class="cover-classic-logo" />

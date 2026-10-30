@@ -369,3 +369,26 @@ export function inlineWordAt(markup: string, offset: number): [number, number] |
   while (end < text.length && word(text[end])) end++
   return [start, end]
 }
+
+// ---- Text fields in frontmatter (a cover's title, chip and subtitle) ----
+// A field holds plain text or markup. It reads as markup when it parses as markup, else as
+// its plain text, so "R&D" and "a < b" stay what they were. It is stored as plain text
+// whenever that reads back the same, so an unformatted field stays as its author wrote it.
+
+/** A frontmatter text field as markup. */
+export function fieldMarkup(value: unknown): string {
+  const text = (value === undefined || value === null ? '' : String(value)).replace(/\r\n?/g, '\n')
+  return serializeInline(parseInlineMarkup(text) ?? [{ type: 'text', text }])
+}
+
+/** What a frontmatter field stores for markup: its plain text when that reads back the same, else the markup. */
+export function fieldValue(markup: string): string {
+  const plain = inlinePlainText(markup)
+  return fieldMarkup(plain) === markup ? plain : markup
+}
+
+/** The HTML a layout renders for a frontmatter field: escaped text and only the inline formatting tags. */
+export const fieldHtml = (value: unknown): string => inlineSourceHtml(parseInlineMarkup(fieldMarkup(value)) ?? [])
+
+/** A frontmatter field's text without its formatting, for length checks. */
+export const fieldText = (value: unknown): string => inlinePlainText(fieldMarkup(value))
