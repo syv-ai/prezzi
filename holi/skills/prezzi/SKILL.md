@@ -83,6 +83,9 @@ slide skeleton (a title zone, then a centred content pane above the footer):
   and `<span style="font-size: …; color: …">`, written bare (no class or other attribute on
   them). The visual editor can edit and format that text (nav bar controls, Ctrl/Cmd+B/I/U,
   Ctrl/Cmd+Shift+X); any other child markup, such as a link or `<b>`, locks the element's text.
+  A bullet list stays editable when it is a `<div>`'s whole content as one bare `<ul>` of bare
+  `<li>` items without line breaks (`<div class="body-prose"><ul><li>…</li><li>…</li></ul></div>`);
+  typing "- " at the start of a `<div>`'s text makes one.
 - **A component that animates in JS** (`requestAnimationFrame`, timers) shows its end state
   when `useNav().isPrintMode` is true (import `useNav` from `@slidev/client`), so exports
   catch it finished. CSS animations and transitions need nothing: exports finish them.

@@ -47,3 +47,15 @@ export function parseAspectRatio(str: string | number) {
 
   return w / h
 }
+
+/**
+ * A frontmatter title without the inline formatting tags the Syv visual editor writes
+ * (`<strong>`, `<em>`, `<u>`, `<s>`, `<span style>`), so the overview, the table of contents
+ * and exports show its text. A title without those tags is returned as written.
+ */
+export function plainTitle(title: string): string {
+  const tags = /<\/?(?:strong|em|u|s)>|<span style="[^"<>]*">|<\/span>/g
+  if (title.search(tags) < 0)
+    return title
+  return title.replace(tags, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s*\n\s*/g, ' ')
+}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { fieldHtml, fieldText } from 'slidev-theme-syv/setup/visual-inline'
 import BlockError from '../components/BlockError.vue'
 import { validateMaxLength } from '../utils/assert-count'
 import { fieldMax } from '../editor/schema'
@@ -11,9 +12,9 @@ const props = defineProps<{
 }>()
 
 const validationError =
-  validateMaxLength('cover-centered', 'chip', props.chip, fieldMax('cover-centered', 'chip')) ??
-  validateMaxLength('cover-centered', 'title', props.title, fieldMax('cover-centered', 'title')) ??
-  validateMaxLength('cover-centered', 'subtitle', props.subtitle, fieldMax('cover-centered', 'subtitle')) ??
+  validateMaxLength('cover-centered', 'chip', props.chip && fieldText(props.chip), fieldMax('cover-centered', 'chip')) ??
+  validateMaxLength('cover-centered', 'title', props.title && fieldText(props.title), fieldMax('cover-centered', 'title')) ??
+  validateMaxLength('cover-centered', 'subtitle', props.subtitle && fieldText(props.subtitle), fieldMax('cover-centered', 'subtitle')) ??
   validateMaxLength('cover-centered', 'author', props.author, fieldMax('cover-centered', 'author'))
 </script>
 
@@ -21,11 +22,15 @@ const validationError =
   <div class="slidev-layout cover-centered">
     <BlockError v-if="validationError" :message="validationError" />
     <template v-else>
+      <!-- A cover's text fields may hold formatting (a cover layout saves it). Only escaped text and
+           the inline formatting tags (slidev-theme-syv/setup/visual-inline.ts) reach v-html. -->
+      <!-- eslint-disable vue/no-v-html -->
       <div class="cover-centered-stack">
-        <div v-if="$frontmatter.chip" class="chip-tag cover-centered-chip">{{ $frontmatter.chip }}</div>
-        <h1 class="cover-centered-title">{{ $frontmatter.title }}</h1>
-        <div v-if="$frontmatter.subtitle" class="cover-centered-sub">{{ $frontmatter.subtitle }}</div>
+        <div v-if="$frontmatter.chip" class="chip-tag cover-centered-chip" v-html="fieldHtml($frontmatter.chip)" />
+        <h1 class="cover-centered-title" v-html="fieldHtml($frontmatter.title)" />
+        <div v-if="$frontmatter.subtitle" class="cover-centered-sub" v-html="fieldHtml($frontmatter.subtitle)" />
       </div>
+      <!-- eslint-enable vue/no-v-html -->
       <div class="cover-centered-mark">
         Syv.ai<span v-if="$frontmatter.author"> · {{ $frontmatter.author }}</span>
       </div>

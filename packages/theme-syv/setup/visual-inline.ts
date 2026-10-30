@@ -11,6 +11,9 @@
  * An element holding anything else (another tag, a class, a comment) is not formatted
  * text, and the editor leaves it locked rather than flatten it.
  *
+ * An element's whole content may instead be one bullet list, `<ul><li>…</li>…</ul>`,
+ * each item formatted text without line breaks (see "A list" below).
+ *
  * Pure: no DOM and no Node APIs, so both sides and the tests import it.
  */
 
@@ -160,11 +163,54 @@ export function parseInlineMarkup(markup: string): InlineNode[] | null {
   return stack.length ? null : root
 }
 
+// ---- A list: an element's whole content as one <ul>, each <li> formatted text ----
+
+/**
+ * Tags whose content may be a list. A list is block content, which `<p>`, headings and
+ * inline tags may not hold, so typing "- " there stays text.
+ */
+export const listHostTags = ['div', 'section', 'article', 'aside', 'header', 'footer', 'main', 'blockquote', 'figure', 'figcaption', 'td', 'th', 'dd'] as const
+export const isListHost = (tag: string) => (listHostTags as readonly string[]).includes(tag.toLowerCase())
+
+/** The items of list markup, or null unless it is exactly `<ul>` holding `<li>` items without line breaks. */
+export function parseListMarkup(markup: string): InlineNode[][] | null {
+  const list = markup.match(/^<ul>([\s\S]*)<\/ul>$/)
+  if (!list) return null
+  const items: InlineNode[][] = []
+  let rest = list[1]
+  while (rest) {
+    // An item cannot hold `</li>`: text escapes `<` and no inline tag is named li.
+    const item = rest.match(/^<li>([\s\S]*?)<\/li>/)
+    if (!item || item[1].includes('\n')) return null
+    const nodes = parseInlineMarkup(item[1])
+    if (!nodes) return null
+    items.push(nodes)
+    rest = rest.slice(item[0].length)
+  }
+  return items.length ? items : null
+}
+
+export const isListMarkup = (markup: string) => parseListMarkup(markup) !== null
+
+/** The canonical markup of a list. */
+export const serializeList = (items: InlineNode[][]) => `<ul>${items.map(item => `<li>${serializeInline(item)}</li>`).join('')}</ul>`
+
+/** The HTML written into slides.md for markup of either form, or null when it does not parse. */
+export function markupSourceHtml(markup: string): string | null {
+  const items = parseListMarkup(markup)
+  if (items) return serializeList(items)
+  const nodes = parseInlineMarkup(markup)
+  return nodes ? inlineSourceHtml(nodes) : null
+}
+
 /** The text of markup without its tags; markup that does not parse is returned as it is. */
 export function inlinePlainText(markup: string): string {
+  const text = (list: InlineNode[]): string => list.map(n => n.type === 'text' ? n.text : n.type === 'br' ? '\n' : text(n.children)).join('')
+  // Items run together, as the rendered list's text and the server's reading of it do.
+  const items = parseListMarkup(markup)
+  if (items) return items.map(text).join('')
   const nodes = parseInlineMarkup(markup)
   if (!nodes) return markup
-  const text = (list: InlineNode[]): string => list.map(n => n.type === 'text' ? n.text : n.type === 'br' ? '\n' : text(n.children)).join('')
   return text(nodes)
 }
 
@@ -203,8 +249,53 @@ function fromChars(chars: Char[]): InlineNode[] {
   return normalizeInline(nodes)
 }
 
+/**
+ * Markup of either form as characters. In a list, the boundary between two items is one
+ * `\n` character, as a line break is in other text: the editor counts caret offsets that
+ * way, Enter inserts it (a new item) and deleting it joins two items.
+ */
+function markupChars(markup: string): { list: boolean; chars: Char[] } | null {
+  const items = parseListMarkup(markup)
+  if (items) return { list: true, chars: items.flatMap((item, i) => [...(i ? [{ char: '\n', formats: {} }] : []), ...toChars(item)]) }
+  const nodes = parseInlineMarkup(markup)
+  return nodes ? { list: false, chars: toChars(nodes) } : null
+}
+
+function charsMarkup(chars: Char[], list: boolean): string {
+  if (!list) return serializeInline(fromChars(chars))
+  const items: Char[][] = [[]]
+  for (const c of chars) c.char === '\n' ? items.push([]) : items.at(-1)!.push(c)
+  return serializeList(items.map(fromChars))
+}
+
+const charsOf = (markup: string) => {
+  const parsed = markupChars(markup)
+  if (!parsed) throw new Error('Not formatted text')
+  return parsed
+}
+
 /** Characters of markup, counting a line break as one, as the editor counts caret offsets. */
-export const inlineLength = (markup: string) => toChars(parseInlineMarkup(markup) ?? []).length
+export const inlineLength = (markup: string) => markupChars(markup)?.chars.length ?? 0
+
+/** Text markup as a list: each line becomes an item, keeping every character and format. */
+export const markupToList = (markup: string) => charsMarkup(charsOf(markup).chars, true)
+/** A list as text: each item becomes a line, keeping every character and format. */
+export const listToMarkup = (markup: string) => charsMarkup(charsOf(markup).chars, false)
+
+/**
+ * Replaces characters [start, end) of markup with text, which takes the formats of the
+ * character before it (as typing after a bold word continues it); `\n` is a line break,
+ * or a new item in a list.
+ */
+export function insertInlineText(markup: string, start: number, end: number, text: string): string {
+  const { list, chars } = charsOf(markup)
+  const from = Math.max(0, Math.min(start, end, chars.length)), to = Math.min(chars.length, Math.max(start, end))
+  const before = chars[from - 1]
+  const formats = before && before.char !== '\n' ? before.formats : {}
+  // UTF-16 units, as DOM offsets count them.
+  chars.splice(from, to - from, ...text.split('').map(char => ({ char, formats })))
+  return charsMarkup(chars, list)
+}
 
 export type FormatChange = { mark: Mark } | { fontSize: string | null } | { color: string | null }
 
@@ -225,9 +316,7 @@ function deciding(range: Char[]): Char[] {
  * (null removes it). Returns the new markup, or the same markup when nothing changes.
  */
 export function applyInlineFormat(markup: string, start: number, end: number, change: FormatChange): string {
-  const nodes = parseInlineMarkup(markup)
-  if (!nodes) throw new Error('Not formatted text')
-  const chars = toChars(nodes)
+  const { list, chars } = charsOf(markup)
   const from = Math.max(0, Math.min(start, end)), to = Math.min(chars.length, Math.max(start, end))
   if (from >= to) return markup
   const range = chars.slice(from, to)
@@ -243,21 +332,19 @@ export function applyInlineFormat(markup: string, start: number, end: number, ch
     update = (formats) => { const next = { ...formats }; if (value) next[key] = value; else delete next[key]; return next }
   }
   for (let i = from; i < to; i++) chars[i] = { char: chars[i].char, formats: update(chars[i].formats) }
-  return serializeInline(fromChars(chars))
+  return charsMarkup(chars, list)
 }
 
 /** Removes characters [start, end) of markup, keeping every other character's formats. */
 export function deleteInlineRange(markup: string, start: number, end: number): string {
-  const nodes = parseInlineMarkup(markup)
-  if (!nodes) throw new Error('Not formatted text')
-  const chars = toChars(nodes)
+  const { list, chars } = charsOf(markup)
   chars.splice(Math.max(0, start), Math.max(0, end - start))
-  return serializeInline(fromChars(chars))
+  return charsMarkup(chars, list)
 }
 
 /** What the nav bar shows as active for characters [start, end): marks every one has, a shared size and colour. */
 export function inlineFormatsAt(markup: string, start: number, end: number): Formats {
-  const all = toChars(parseInlineMarkup(markup) ?? [])
+  const all = markupChars(markup)?.chars ?? []
   const from = Math.max(0, Math.min(start, end)), to = Math.min(all.length, Math.max(start, end))
   // A caret reports the character before it, as typing there would continue it.
   const range = from < to ? all.slice(from, to) : all.slice(Math.max(0, from - 1), Math.max(1, from)).filter(Boolean)
@@ -274,7 +361,7 @@ export function inlineFormatsAt(markup: string, start: number, end: number): For
 
 /** The word around a caret at `offset` in markup, as [start, end), or null between words. */
 export function inlineWordAt(markup: string, offset: number): [number, number] | null {
-  const text = toChars(parseInlineMarkup(markup) ?? []).map(c => c.char)
+  const text = (markupChars(markup)?.chars ?? []).map(c => c.char)
   const word = (c?: string) => !!c && !/\s/.test(c)
   if (!word(text[offset]) && !word(text[offset - 1])) return null
   let start = offset, end = offset
@@ -282,3 +369,26 @@ export function inlineWordAt(markup: string, offset: number): [number, number] |
   while (end < text.length && word(text[end])) end++
   return [start, end]
 }
+
+// ---- Text fields in frontmatter (a cover's title, chip and subtitle) ----
+// A field holds plain text or markup. It reads as markup when it parses as markup, else as
+// its plain text, so "R&D" and "a < b" stay what they were. It is stored as plain text
+// whenever that reads back the same, so an unformatted field stays as its author wrote it.
+
+/** A frontmatter text field as markup. */
+export function fieldMarkup(value: unknown): string {
+  const text = (value === undefined || value === null ? '' : String(value)).replace(/\r\n?/g, '\n')
+  return serializeInline(parseInlineMarkup(text) ?? [{ type: 'text', text }])
+}
+
+/** What a frontmatter field stores for markup: its plain text when that reads back the same, else the markup. */
+export function fieldValue(markup: string): string {
+  const plain = inlinePlainText(markup)
+  return fieldMarkup(plain) === markup ? plain : markup
+}
+
+/** The HTML a layout renders for a frontmatter field: escaped text and only the inline formatting tags. */
+export const fieldHtml = (value: unknown): string => inlineSourceHtml(parseInlineMarkup(fieldMarkup(value)) ?? [])
+
+/** A frontmatter field's text without its formatting, for length checks. */
+export const fieldText = (value: unknown): string => inlinePlainText(fieldMarkup(value))

@@ -1,6 +1,7 @@
 import type { FrontmatterStyle, SlidevDetectedFeatures, SlidevMarkdown, SlidevPreparserExtension, SourceSlideInfo } from '@slidev/types'
 import { ensurePrefix } from '@antfu/utils'
 import YAML from 'yaml'
+import { plainTitle } from './utils'
 
 const RE_FRONTMATTER = /^---.*\r?\n([\s\S]*?)---/
 const RE_YAML_CODEBLOCK = /^\s*```ya?ml([\s\S]*?)```/
@@ -190,7 +191,7 @@ export function parseSlide(raw: string, options: SlidevParserOptions = {}): Omit
   // to its heading as one without a title does.
   const named = [frontmatter.title, frontmatter.name].find(value => typeof value === 'string' && value)
   if (named) {
-    title = named
+    title = plainTitle(named)
   }
   else {
     const match = content.match(RE_HEADING)
@@ -250,7 +251,7 @@ export async function parse(
           if (newContent !== undefined)
             slide.content = newContent
           if (typeof slide.frontmatter.title === 'string') {
-            slide.title = slide.frontmatter.title
+            slide.title = plainTitle(slide.frontmatter.title)
           }
           if (typeof slide.frontmatter.level === 'number') {
             slide.level = slide.frontmatter.level

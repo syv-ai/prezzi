@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyInlineFormat, deleteInlineRange, inlineFormatsAt, inlineLength, inlinePlainText, inlineSourceHtml, inlineWordAt, normalizeColor, normalizeFontSize, parseInlineMarkup, serializeInline } from './visual-inline.ts'
+import { applyInlineFormat, deleteInlineRange, inlineFormatsAt, inlineLength, inlinePlainText, inlineSourceHtml, inlineWordAt, insertInlineText, isListMarkup, listToMarkup, markupSourceHtml, markupToList, normalizeColor, normalizeFontSize, parseInlineMarkup, parseListMarkup, serializeInline } from './visual-inline.ts'
 import { applyVisualChanges } from './visual-sync.ts'
 import { inspectStructureSource } from './visual-structure.ts'
 import { createVisualHistory } from './visual-history.ts'
@@ -134,7 +134,7 @@ test('formatting undoes and redoes through history like typing', () => {
   step('Hello big world', bold)
   const typed = 'Hello <strong>big</strong> world!'
   step(bold, typed)
-  // Consecutive text edits of one element merge into one step, formatting included.
+  // Consecutive text saves of one element merge into one step unless one is marked a format.
   assert.equal(history.undo.length, 1)
   const [entry] = history.undo
   assert.equal(entry.backward[0].rich, true)
@@ -164,4 +164,79 @@ test('spaces and punctuation in a selection do not decide its format', () => {
   assert.equal(applyInlineFormat('<strong>fe</strong>d, x', 0, 4, { mark: 'strong' }), '<strong>fed,</strong> x')
   // Only punctuation selected: it decides by itself.
   assert.deepEqual(inlineFormatsAt('a<strong>,</strong> b', 1, 2), { strong: true })
+})
+
+test('list markup is one bare <ul> of <li> items holding formatted text without line breaks', () => {
+  for (const markup of ['<ul><li>a</li></ul>', '<ul><li>a <strong>b</strong></li><li></li><li>&amp;</li></ul>'])
+    assert.equal(markupSourceHtml(markup), markup)
+  for (const markup of ['<ul></ul>', '<ul><li>a\nb</li></ul>', '<ul class="x"><li>a</li></ul>', '<ul><li class="x">a</li></ul>', '<ol><li>a</li></ol>', 'x<ul><li>a</li></ul>', '<ul><li>a</li></ul>x', '<ul> <li>a</li></ul>', '<ul><li><ul><li>a</li></ul></li></ul>', '<ul><li><b>a</b></li></ul>', '<ul><li>a</ul>'])
+    assert.equal(parseListMarkup(markup), null, markup)
+  assert.equal(isListMarkup('a'), false)
+  // Items count one boundary character between them, as a line break counts.
+  assert.equal(inlineLength('<ul><li>ab</li><li>c</li></ul>'), 4)
+  // Items run together in the plain text, as the rendered list's textContent does.
+  assert.equal(inlinePlainText('<ul><li>a</li><li>b</li></ul>'), 'ab')
+})
+
+test('a text becomes a list line by line and back, keeping every character and format', () => {
+  const text = 'one <strong>two\nthree</strong>\nfour'
+  const list = markupToList(text)
+  assert.equal(list, '<ul><li>one <strong>two</strong></li><li><strong>three</strong></li><li>four</li></ul>')
+  // Back as text, a line break sits between the tags; it renders the same.
+  assert.equal(listToMarkup(list), 'one <strong>two</strong>\n<strong>three</strong>\nfour')
+  assert.equal(inlinePlainText(listToMarkup(list)), inlinePlainText(text))
+  assert.equal(markupToList(''), '<ul><li></li></ul>')
+  assert.equal(listToMarkup('<ul><li></li></ul>'), '')
+})
+
+test('typing in a list: a new line is a new item, deleting a boundary joins items', () => {
+  const list = '<ul><li>ab</li><li>cd</li></ul>'
+  assert.equal(insertInlineText(list, 1, 1, '\n'), '<ul><li>a</li><li>b</li><li>cd</li></ul>')
+  assert.equal(insertInlineText(list, 5, 5, '\n'), '<ul><li>ab</li><li>cd</li><li></li></ul>')
+  assert.equal(deleteInlineRange(list, 2, 3), '<ul><li>abcd</li></ul>')
+  assert.equal(deleteInlineRange(list, 0, 5), '<ul><li></li></ul>')
+  // Typed text continues the format before it, and a pasted line break splits the item.
+  assert.equal(insertInlineText('<ul><li><strong>a</strong></li></ul>', 1, 1, 'b\nc'), '<ul><li><strong>ab</strong></li><li><strong>c</strong></li></ul>')
+  // At the start of an item it starts plain, whatever ended the item before.
+  assert.equal(insertInlineText('<ul><li><em>a</em></li><li>b</li></ul>', 2, 2, 'x'), '<ul><li><em>a</em></li><li>xb</li></ul>')
+  // Formatting across items formats each item's part.
+  assert.equal(applyInlineFormat(list, 1, 4, { mark: 'strong' }), '<ul><li>a<strong>b</strong></li><li><strong>c</strong>d</li></ul>')
+  assert.deepEqual(inlineFormatsAt('<ul><li><em>a</em></li><li>b</li></ul>', 0, 3), {})
+  assert.deepEqual(inlineWordAt(list, 4), [3, 5])
+  // Outside lists, inserting works on the same model.
+  assert.equal(insertInlineText('a <strong>b</strong>', 3, 3, 'c\nd'), 'a <strong>bc\nd</strong>')
+})
+
+test('a list round-trips through slides.md in a list host, and back to a paragraph', () => {
+  const source = deck('<div class="body">- one<br data-visual-line-break>two</div>')
+  assert.equal(markupOf(source), '- one\ntwo')
+  const list = markupToList(deleteInlineRange('- one\ntwo', 0, 2))
+  const saved = edit(source, '- one\ntwo', list, [0, 0], 'div')
+  assert.match(saved, /<div class="body"><ul><li>one<\/li><li>two<\/li><\/ul><\/div>/)
+  assert.equal(markupOf(saved), list)
+  const formatted = applyInlineFormat(list, 0, 3, { mark: 'em' })
+  const twice = edit(saved, list, formatted, [0, 0], 'div')
+  assert.match(twice, /<ul><li><em>one<\/em><\/li><li>two<\/li><\/ul>/)
+  assert.equal(markupOf(twice), formatted)
+  const text = listToMarkup(formatted)
+  const back = edit(twice, formatted, text, [0, 0], 'div')
+  assert.match(back, /<div class="body" data-visual-multiline="">/)
+  assert.equal(markupOf(back), '<em>one</em>\ntwo')
+})
+
+test('an authored list reads as list markup; one with other markup stays locked', () => {
+  const authored = deck('<div>\n    <ul>\n      <li>a <strong>b</strong></li>\n      <li>c</li>\n    </ul>\n  </div>')
+  assert.equal(markupOf(authored), '<ul><li>a <strong>b</strong></li><li>c</li></ul>')
+  const saved = edit(authored, '<ul><li>a <strong>b</strong></li><li>c</li></ul>', '<ul><li>a <strong>b</strong></li><li>c</li><li>d</li></ul>', [0, 0], 'div')
+  // The list is rewritten in place; the authored indentation around it stays.
+  assert.match(saved, /<div>\n    <ul><li>a <strong>b<\/strong><\/li><li>c<\/li><li>d<\/li><\/ul>\n  <\/div>/)
+  for (const body of ['<div><ul class="x"><li>a</li></ul></div>', '<div><ul><li>a</li></ul><p>b</p></div>', '<div><ol><li>a</li></ol></div>', '<div><ul><li>a<br data-visual-line-break>b</li></ul></div>'])
+    assert.equal(markupOf(deck(body)), null, body)
+})
+
+test('a list is refused in an element that may not hold one', () => {
+  const source = deck('<p>- one</p>')
+  assert.throws(() => edit(source, '- one', '<ul><li>one</li></ul>'), /cannot hold a list/)
+  // A <ul> inside a <p> is not read as a list either.
+  assert.equal(markupOf(deck('<p><ul><li>a</li></ul></p>')), null)
 })

@@ -2,7 +2,7 @@ import { lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
 import { createApp, defineComponent, h, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import type { Position } from './visual-position'
 import { rebaseVisualPosition } from './visual-position'
-import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
+import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, nextDraftSave, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
 import type { AuthorChange } from './visual-structure'
 import { elementKinds, freePlacement, insertedKind, type ElementKindName, type Placed } from './visual-elements'
@@ -13,8 +13,8 @@ import { audienceKinds } from './audience-markup'
 import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 import { snapMove, snapResize, type Box, type Guide } from './visual-snap'
-import { caretPlaceholder, domMarkup, formattingLockedMessage, logicalOffset, renderMarkup, selectOffsets } from './visual-format'
-import { applyInlineFormat, deleteInlineRange, type FormatChange, type Mark, inlineFormatsAt, inlineLength, inlinePlainText, inlineSourceHtml, inlineWordAt, parseInlineMarkup } from './visual-inline'
+import { caretPlaceholder, domMarkup, formattingLockedMessage, logicalLength, logicalOffset, positionAt, renderMarkup, selectOffsets } from './visual-format'
+import { applyInlineFormat, deleteInlineRange, type FormatChange, type Mark, inlineFormatsAt, inlineLength, inlinePlainText, inlineWordAt, insertInlineText, isListHost, isListMarkup, listToMarkup, markupSourceHtml, markupToList } from './visual-inline'
 
 declare const __DEV__: boolean
 type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
@@ -184,10 +184,10 @@ const VisualEditor = defineComponent({
         && (leading?.nodeType === Node.ELEMENT_NODE || (leading?.nodeType === Node.TEXT_NODE && leading.textContent?.trim())) ? 0 : undefined
       return { kind: 'html', path, tag: sourceElement(node).tag, ...(textNode !== undefined && { textNode }) }
     }
-    // An HTML element's whole text is formatted text: plain text, saved line breaks and the
-    // inline tags of visual-inline.ts, read and saved as markup. (Cover fields and a mixed
-    // heading's text run stay plain.)
-    const formattedText = (target: Target) => target.kind === 'html' && target.textNode === undefined
+    // An HTML element's whole text and a cover field are formatted text: plain text, saved line
+    // breaks and the inline tags of visual-inline.ts, read and saved as markup. (A mixed
+    // heading's text run stays plain.)
+    const formattedText = (target: Target) => target.kind === 'cover' || (target.kind === 'html' && target.textNode === undefined)
     const readText = (node: HTMLElement, target: Target) => {
       const markup = formattedText(target) ? domMarkup(node) : null
       if (markup !== null) return markup
@@ -285,11 +285,6 @@ const VisualEditor = defineComponent({
       selected.value.dataset.visualRotateMode = String(modifiers.value.rotate && !!canTransform)
       selected.value.dataset.visualScaleMode = String(modifiers.value.alt && !modifiers.value.rotate && !!canTransform)
     }
-    const logicalTextLength = (node: Node): number => {
-      if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? '').replaceAll(caretPlaceholder, '').length
-      if (node instanceof HTMLElement && node.hasAttribute('data-visual-line-break')) return 1
-      return [...node.childNodes].reduce((length, child) => length + logicalTextLength(child), 0)
-    }
     const captureCaret = () => {
       const node = selected.value
       const selection = window.getSelection()
@@ -297,27 +292,10 @@ const VisualEditor = defineComponent({
       const range = document.createRange()
       range.selectNodeContents(node)
       range.setEnd(selection.anchorNode, selection.anchorOffset)
-      caretOffset = logicalTextLength(range.cloneContents())
+      caretOffset = logicalLength(range.cloneContents())
     }
     const restoreCaret = (node: HTMLElement) => {
-      let remaining = caretOffset
-      const locate = (parent: Node): { node: Node; offset: number } | null => {
-        for (const child of parent.childNodes) {
-          if (child.nodeType === Node.TEXT_NODE) {
-            const length = (child.textContent ?? '').replaceAll(caretPlaceholder, '').length
-            if (remaining <= length) return { node: child, offset: remaining }
-            remaining -= length
-          } else if (child instanceof HTMLElement && child.hasAttribute('data-visual-line-break')) {
-            if (remaining === 0) return { node: parent, offset: [...parent.childNodes].indexOf(child) }
-            remaining--
-          } else {
-            const found = locate(child)
-            if (found) return found
-          }
-        }
-        return remaining === 0 ? { node: parent, offset: parent.childNodes.length } : null
-      }
-      const position = locate(node)
+      const position = positionAt(node, caretOffset)
       if (!position) return
       const range = document.createRange()
       range.setStart(position.node, position.offset)
@@ -467,13 +445,16 @@ const VisualEditor = defineComponent({
       // Formatted text is one text: a click on its bold word edits the whole element.
       const selectedText = selected.value?.contains(target) ? [...drafts.values()].find(draft => draft.node === selected.value) : undefined
       if (selectedText?.textCandidate && formattedText(selectedText.target)) return selected.value
+      // A list is one text: a click on an item edits the element that holds the list.
+      const listHost = target.closest('li')?.parentElement?.parentElement
+      if (listHost instanceof HTMLElement && layout?.contains(listHost) && isListMarkup(domMarkup(listHost) ?? '') && identify(listHost)) return listHost
       // Once a parent is selected, its source-backed descendants are individually
       // hoverable and selectable rather than being masked by the heading/parent.
       if (selected.value?.contains(target) && target !== selected.value && identify(target)) return target
       // A component's prop text wins over the paragraph or heading the component wraps it in.
       const prop = target.closest<HTMLElement>('.slidev-layout.default [data-visual-prop]')
       if (prop && identify(prop)) return prop
-      const node = target.closest<HTMLElement>('.cover-classic-title,.cover-classic-chip,.cover-classic-sub')
+      const node = target.closest<HTMLElement>('.cover-classic-title,.cover-classic-chip,.cover-classic-sub,.syv-cover-title,.syv-cover-subtitle')
         ?? target.closest<HTMLElement>('.slidev-layout.default p,.slidev-layout.default h1,.slidev-layout.default h2,.slidev-layout.default h3,.slidev-layout.default h4,.slidev-layout.default h5,.slidev-layout.default h6')
         ?? (target === layout?.firstElementChild ? null : target)
       return node && identify(node) ? node : null
@@ -555,7 +536,9 @@ const VisualEditor = defineComponent({
         // Text with inline formatting tags is text too, when every tag is one the editor can save.
         if (!textCandidate && formattedText(target) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName) && domMarkup(node) !== null) {
           draft.textCandidate = true
-          draft.textBox = !!inlinePlainText(draft.textBefore).trim()
+          draft.textBox = target.kind === 'cover' || !!inlinePlainText(draft.textBefore).trim()
+          // A cover field is saved to frontmatter, which takes any markup the slide shows.
+          if (target.kind === 'cover') draft.textEditable = true
         }
         const owner = target.kind === 'html' ? classifyOwner(renderOwnerFile(node)) : undefined
         if (owner?.kind === 'component') draft.sourceKind = 'component'
@@ -689,7 +672,7 @@ const VisualEditor = defineComponent({
         restoreCaret(node)
         return
       }
-      recordDraftText(draft.textState, readText(node, draft.target))
+      recordDraftText(draft.textState, readText(node, draft.target), event instanceof InputEvent && event.inputType.startsWith('format'))
       failedDrafts.delete(draft)
       if (selected.value !== node && selected.value === draft.node) {
         selected.value = node
@@ -1076,8 +1059,9 @@ const VisualEditor = defineComponent({
       // Isolate each target: a stale text draft must not reject an unrelated drag.
       const candidates = [...drafts.values()].filter(draft => hasChange(draft) && !failedDrafts.has(draft))
       const current = candidates.find(draft => draft.node === selected.value) ?? candidates[0]
+      const save = current?.textEditable ? nextDraftSave(current.textState) : undefined
       const snapshots = current ? [current].map(draft => ({
-        draft, textAfter: draft.textEditable ? draft.textState.latest : draft.textBefore,
+        draft, textAfter: save ? save.text : draft.textBefore,
         delta: { ...draft.delta }, textBefore: draft.textBefore,
         styleAtSend: draft.node.getAttribute('style'), scale: draft.scale, dimensions: { ...draft.dimensions }, width: draft.width, rotation: draft.rotation,
       })) : []
@@ -1107,7 +1091,7 @@ const VisualEditor = defineComponent({
           if (!response.ok && await changedOutside(response.status)) return
           if (!response.ok) throw new Error(result.error ?? 'Synkronisering fejlede')
           sourceRevision = result.revision
-          history.record(changes)
+          history.record(changes, save?.format)
           historyVersion.value++
           for (const snapshot of snapshots) {
             const { draft, textAfter, delta, styleAtSend, scale, dimensions, width, rotation } = snapshot
@@ -1115,8 +1099,8 @@ const VisualEditor = defineComponent({
             draft.textBefore = textAfter
             acknowledgeDraftText(draft.textState, textAfter)
             if (draft.textEditable && formattedText(draft.target)) {
-              const nodes = parseInlineMarkup(textAfter)
-              if (nodes) draft.htmlBefore = inlineSourceHtml(nodes)
+              const html = markupSourceHtml(textAfter)
+              if (html !== null) draft.htmlBefore = html
             } else if (draft.textEditable) {
               const escaped = document.createElement('span')
               escaped.textContent = textAfter
@@ -1184,7 +1168,14 @@ const VisualEditor = defineComponent({
       // A quick undo may arrive while the resize save is still in flight.
       // Wait for it to enter history instead of silently dropping the shortcut.
       if (syncPromise) await syncPromise
-      if (dirty.value && !failed.value) await sync()
+      // A format saves after the typing before it, as a step of its own: save each in turn.
+      // Stop when a save enters nothing in history (refused, or nothing it can send), or
+      // the loop would spin on a draft that never saves.
+      while (dirty.value && !failed.value) {
+        const version = historyVersion.value
+        await sync()
+        if (historyVersion.value === version) break
+      }
       if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return
@@ -1678,6 +1669,7 @@ const VisualEditor = defineComponent({
       // A prop holds one line.
       if (identify(selected.value)?.kind === 'prop') text = /^\s*\n\s*$/.test(text) ? '' : text.replace(/\s*\n\s*/g, ' ')
       if (!text) return true
+      if (typeFormatted(text)) return true
       const range = selection.getRangeAt(0)
       range.deleteContents()
       const fragment = textFragment(text)
@@ -1840,6 +1832,60 @@ const VisualEditor = defineComponent({
       selectOffsets(node, start, start)
       node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: event.inputType }))
     }
+    // ---- Lists: "- " at the start of the text makes it a bullet list (visual-inline.ts) ----
+    /** The list made by typing "- ", while it is still as made: Backspace then gives the "- " back. */
+    let autoList: { node: HTMLElement; markup: string } | undefined
+    const writeFormatted = (draft: Draft, markup: string, caret: number, inputType: string) => {
+      writeText(draft.node, draft.target, markup)
+      selectOffsets(draft.node, caret, caret)
+      draft.node.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }))
+    }
+    /**
+     * Typing in formatted text that is, or becomes, a list. A list's items are edited in the
+     * markup model: the browser's own Enter would split them into markup of its choosing.
+     * Returns false for other text, which the browser types into as before.
+     */
+    const typeFormatted = (text: string) => {
+      const draft = formattingDraft()
+      if (!draft || !draft.node.isContentEditable) return false
+      const node = draft.node
+      const markup = readText(node, draft.target)
+      const range = selectionOffsets(node)
+      if (!range) return false
+      const start = Math.min(range.start, range.end), end = Math.max(range.start, range.end)
+      if (!isListMarkup(markup)) {
+        // "- " (or "* ") typed at the very start of the text: every line becomes an item.
+        // Only an HTML element on the slide can hold a list; a cover field is one line of text.
+        if (text !== ' ' || start !== 1 || end !== 1 || !/^[-*]$/.test(inlinePlainText(markup)[0] ?? '')
+          || draft.target.kind !== 'html' || !isListHost(node.tagName)) return false
+        const list = markupToList(deleteInlineRange(markup, 0, 1))
+        autoList = { node, markup: list }
+        // The "- " is typed first, so undoing the list gives back the text as typed.
+        writeFormatted(draft, insertInlineText(markup, 1, 1, ' '), 2, 'insertText')
+        // A format of its own: an undo step apart from the typing around it. (A standard
+        // inputType: Chromium empties one it does not know.)
+        writeFormatted(draft, list, 0, 'formatIndent')
+        return true
+      }
+      const plain = inlinePlainText(listToMarkup(markup))
+      // Enter in an empty item adds no further empty item.
+      if (text === '\n' && start === end && (start === 0 || plain[start - 1] === '\n') && (start === plain.length || plain[start] === '\n')) return true
+      writeFormatted(draft, insertInlineText(markup, start, end, text), start + text.length, 'insertText')
+      return true
+    }
+    /** Backspace at the start of a list's first item makes it text again, each item a line. */
+    const unlistFormatted = (draft: Draft, event: InputEvent) => {
+      if (event.inputType !== 'deleteContentBackward') return false
+      const markup = readText(draft.node, draft.target)
+      const range = selectionOffsets(draft.node)
+      if (!isListMarkup(markup) || !range || range.start !== 0 || range.end !== 0) return false
+      const text = listToMarkup(markup)
+      // Straight after "- " made the list, Backspace undoes that and keeps the "- " typed.
+      const undo = autoList?.node === draft.node && autoList.markup === markup
+      autoList = undefined
+      writeFormatted(draft, undo ? insertInlineText(text, 0, 0, '- ') : text, undo ? 2 : 0, 'formatOutdent')
+      return true
+    }
     const formatShortcut = (event: KeyboardEvent): FormatChange | null => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return null
       const key = event.key.toLowerCase()
@@ -1865,7 +1911,7 @@ const VisualEditor = defineComponent({
       const formatting = formattingDraft()
       if (formatting) {
         const mark = ({ formatBold: 'strong', formatItalic: 'em', formatUnderline: 'u', formatStrikeThrough: 's' } as Record<string, Mark>)[event.inputType]
-        if (event.inputType.startsWith('delete')) { event.preventDefault(); deleteFormatted(formatting, event); return }
+        if (event.inputType.startsWith('delete')) { event.preventDefault(); if (!unlistFormatted(formatting, event)) deleteFormatted(formatting, event); return }
         // Typing, line breaks and paste go through insertPlainTextAtSelection below. Anything
         // else the browser would do itself (other formatting, a drop, its own undo) could
         // write markup the editor cannot save, so it does not happen.

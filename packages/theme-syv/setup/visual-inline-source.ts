@@ -1,5 +1,5 @@
 import { NodeTypes } from '@vue/compiler-dom'
-import { type InlineNode, isInlineTag, parseInlineStyle, serializeInline } from './visual-inline.ts'
+import { type InlineNode, isInlineTag, isListHost, parseInlineStyle, serializeInline, serializeList } from './visual-inline.ts'
 
 /**
  * An element's children in slides.md (Vue's template AST) as formatted text, or null
@@ -32,8 +32,32 @@ export function sourceInline(children: any[]): InlineNode[] | null {
   return nodes
 }
 
+const blank = (child: any) => child.type === NodeTypes.TEXT && !child.content.trim()
+const bare = (child: any, tag: string) => child.type === NodeTypes.ELEMENT && String(child.tag).toLowerCase() === tag && !child.props.length
+
+/**
+ * A list host's children in slides.md as list items: one bare `<ul>` of bare `<li>`, each
+ * formatted text without line breaks, with nothing but spaces around them. Else null.
+ */
+export function sourceList(node: any): InlineNode[][] | null {
+  if (!isListHost(String(node.tag ?? ''))) return null
+  const content = (node.children ?? []).filter((child: any) => !blank(child))
+  if (content.length !== 1 || !bare(content[0], 'ul')) return null
+  const items: InlineNode[][] = []
+  for (const child of content[0].children) {
+    if (blank(child)) continue
+    if (!bare(child, 'li')) return null
+    const item = sourceInline(child.children)
+    if (!item || item.some(function hasBreak(n: InlineNode): boolean { return n.type === 'br' || (n.type === 'tag' && n.children.some(hasBreak)) })) return null
+    items.push(item)
+  }
+  return items.length ? items : null
+}
+
 /** The canonical markup of an element's content in slides.md, or null when it is not formatted text. */
 export function sourceInlineMarkup(node: any): string | null {
+  const items = sourceList(node)
+  if (items) return serializeList(items)
   const nodes = sourceInline(node.children ?? [])
   return nodes ? serializeInline(nodes) : null
 }

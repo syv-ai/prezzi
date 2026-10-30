@@ -1,6 +1,6 @@
 import type { DrawingsOptions, FontOptions, ResolvedDrawingsOptions, ResolvedExportOptions, ResolvedFontOptions, SlidevConfig, SlidevThemeMeta } from '@slidev/types'
 import { toArray, uniq } from '@antfu/utils'
-import { parseAspectRatio } from './utils'
+import { parseAspectRatio, plainTitle } from './utils'
 
 const RE_QUOTED_STRING = /^(['"]).*\1$/
 const RE_FILENAME_STEM = /([^\\/]+?)(?:\.\w+)?$/
@@ -77,6 +77,7 @@ export function resolveConfig(headmatter: any, themeMeta: SlidevThemeMeta = {}, 
     ...themeMeta.defaults,
     ...headmatter.config,
     ...headmatter,
+    ...(typeof headmatter.title === 'string' && { title: plainTitle(headmatter.title) }),
     fonts: resolveFonts({
       ...defaultConfig.fonts,
       ...themeMeta.defaults?.fonts,
