@@ -2,7 +2,7 @@ import { lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
 import { createApp, defineComponent, h, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import type { Position } from './visual-position'
 import { rebaseVisualPosition } from './visual-position'
-import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text'
+import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, nextDraftSave, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
 import type { AuthorChange } from './visual-structure'
 import { elementKinds, freePlacement, insertedKind, type ElementKindName, type Placed } from './visual-elements'
@@ -686,7 +686,7 @@ const VisualEditor = defineComponent({
         restoreCaret(node)
         return
       }
-      recordDraftText(draft.textState, readText(node, draft.target))
+      recordDraftText(draft.textState, readText(node, draft.target), event instanceof InputEvent && event.inputType.startsWith('format'))
       failedDrafts.delete(draft)
       if (selected.value !== node && selected.value === draft.node) {
         selected.value = node
@@ -1028,8 +1028,9 @@ const VisualEditor = defineComponent({
       // Isolate each target: a stale text draft must not reject an unrelated drag.
       const candidates = [...drafts.values()].filter(draft => hasChange(draft) && !failedDrafts.has(draft))
       const current = candidates.find(draft => draft.node === selected.value) ?? candidates[0]
+      const save = current?.textEditable ? nextDraftSave(current.textState) : undefined
       const snapshots = current ? [current].map(draft => ({
-        draft, textAfter: draft.textEditable ? draft.textState.latest : draft.textBefore,
+        draft, textAfter: save ? save.text : draft.textBefore,
         delta: { ...draft.delta }, textBefore: draft.textBefore,
         styleAtSend: draft.node.getAttribute('style'), scale: draft.scale, dimensions: { ...draft.dimensions }, width: draft.width, rotation: draft.rotation,
       })) : []
@@ -1059,7 +1060,7 @@ const VisualEditor = defineComponent({
           if (!response.ok && await changedOutside(response.status)) return
           if (!response.ok) throw new Error(result.error ?? 'Synkronisering fejlede')
           sourceRevision = result.revision
-          history.record(changes)
+          history.record(changes, save?.format)
           historyVersion.value++
           for (const snapshot of snapshots) {
             const { draft, textAfter, delta, styleAtSend, scale, dimensions, width, rotation } = snapshot
@@ -1136,7 +1137,8 @@ const VisualEditor = defineComponent({
       // A quick undo may arrive while the resize save is still in flight.
       // Wait for it to enter history instead of silently dropping the shortcut.
       if (syncPromise) await syncPromise
-      if (dirty.value && !failed.value) await sync()
+      // A format saves after the typing before it, as a step of its own: save each in turn.
+      for (let i = 0; i < 8 && dirty.value && !failed.value; i++) await sync()
       if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return

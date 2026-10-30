@@ -8,7 +8,7 @@ import { parseSync } from '@slidev/parser'
 import { applyVisualChanges, revision, syncVisualChanges } from './visual-sync.ts'
 import { rebaseVisualPosition } from './visual-position.ts'
 import { createVisualHistory } from './visual-history.ts'
-import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, recordDraftText } from './visual-draft-text.ts'
+import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, nextDraftSave, recordDraftText } from './visual-draft-text.ts'
 import { readFile as readEditorFile } from 'node:fs/promises'
 
 const source = await readFile(new URL('../test/fixtures/visual-slides.md', import.meta.url), 'utf8')
@@ -447,13 +447,13 @@ test('side editor starts closed even if Slidev saved it open', () => {
 
 test('editable text snapshots and HMR use canonical, durable user text', () => {
   assert.match(editorSource, /textState: createDraftTextState\(readText\(node, target\)\)/)
-  assert.match(editorSource, /recordDraftText\(draft\.textState, readText\(node, draft\.target\)\)/)
+  assert.match(editorSource, /recordDraftText\(draft\.textState, readText\(node, draft\.target\), event instanceof InputEvent && event\.inputType\.startsWith\('format'\)\)/)
   assert.match(editorSource, /draftTextIsDirty\(draft\.textState\)/)
   assert.match(editorSource, /draftTextForRender\(draft\.textState\)/)
   assert.match(editorSource, /new MutationObserver\(\(\) => \{[\s\S]*?if \(!rebinding\) rebindDrafts\(\)\s*geometryVersion\.value\+\+/)
   assert.doesNotMatch(editorSource, /requestAnimationFrame\(rebindDrafts\)/)
   assert.match(editorSource, /writeText\(node, draft\.target, pendingText\)/)
-  assert.match(editorSource, /textAfter: draft\.textEditable \? draft\.textState\.latest/)
+  assert.match(editorSource, /const save = current\?\.textEditable \? nextDraftSave\(current\.textState\) : undefined[\s\S]*?textAfter: save \? save\.text : draft\.textBefore/)
   assert.doesNotMatch(editorSource, /\.innerText/)
   assert.match(editorSource, /insertPlainTextAtSelection/)
   assert.doesNotMatch(editorSource, /event\.key === 'Enter'.*preventDefault/)
@@ -614,6 +614,43 @@ test('draft text survives HMR replacement before and after a save response', () 
 
   // A replacement after response likewise cannot roll back the later keystroke.
   assert.equal(draftTextForRender(draft), 'QuickABC')
+})
+
+test('a format saves apart from the typing before and after it, and undoes as its own step', () => {
+  const draft = createDraftTextState('Hi')
+  const history = createVisualHistory()
+  const change = (before, after) => ({ slideNumber: 1, target: { kind: 'html', path: [0, 0], tag: 'p' }, textBefore: before, textAfter: after, delta: { x: 0, y: 0 }, rich: true })
+  const save = () => {
+    const next = nextDraftSave(draft)
+    history.record([change(draft.baseline, next.text)], next.format)
+    acknowledgeDraftText(draft, next.text)
+    return next
+  }
+  recordDraftText(draft, 'Hi a')
+  recordDraftText(draft, 'Hi ab')
+  recordDraftText(draft, 'Hi <strong>ab</strong>', true)
+  recordDraftText(draft, 'Hi <strong>ab</strong>!')
+  assert.deepEqual(save(), { text: 'Hi ab', format: false })
+  assert.deepEqual(save(), { text: 'Hi <strong>ab</strong>', format: true })
+  assert.deepEqual(save(), { text: 'Hi <strong>ab</strong>!', format: false })
+  assert.equal(draftTextIsDirty(draft), false)
+  recordDraftText(draft, 'Hi <strong>ab</strong>!?')
+  save()
+  assert.deepEqual(history.undo.map(entry => [entry.forward[0].textBefore, entry.forward[0].textAfter]), [
+    ['Hi', 'Hi ab'],
+    ['Hi ab', 'Hi <strong>ab</strong>'],
+    ['Hi <strong>ab</strong>', 'Hi <strong>ab</strong>!?'],
+  ])
+  history.step('undo')
+  history.step('undo')
+  assert.equal(history.redo.at(-1).forward[0].textAfter, 'Hi <strong>ab</strong>')
+  // A format on text with nothing unsaved is one save; a second format right after is another.
+  const other = createDraftTextState('x')
+  recordDraftText(other, '<em>x</em>', true)
+  recordDraftText(other, '<strong><em>x</em></strong>', true)
+  assert.deepEqual(nextDraftSave(other), { text: '<em>x</em>', format: true })
+  acknowledgeDraftText(other, '<em>x</em>')
+  assert.deepEqual(nextDraftSave(other), { text: '<strong><em>x</em></strong>', format: true })
 })
 
 test('draft text acknowledges a save without losing newer in-flight edits', () => {
@@ -953,7 +990,7 @@ test('resize uses fractional local box size without applying viewport zoom twice
 })
 
 test('undo waits for autosave and updates visible transforms before HMR', () => {
-  assert.match(editorSource, /if \(syncPromise\) await syncPromise[\s\S]*?if \(dirty\.value && !failed\.value\) await sync\(\)/)
+  assert.match(editorSource, /if \(syncPromise\) await syncPromise[\s\S]*?for \(let i = 0; i < 8 && dirty\.value && !failed\.value; i\+\+\) await sync\(\)/)
   assert.match(editorSource, /editorUi\.canUndo = !locked\.value && !failed\.value && \(dirty\.value > 0 \|\| history\.undo\.length > 0\)/)
   assert.match(editorSource, /node\.style\.scale = dimensions\.x === 1 && dimensions\.y === 1 \? ''/)
   assert.match(editorSource, /node\.style\.translate = x \|\| y \? `\$\{x\}px \$\{y\}px` : ''/)
