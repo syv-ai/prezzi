@@ -137,7 +137,6 @@ test('text selection requires a second click to enter editing and add-menu color
   const controls = await readEditorFile(new URL('../custom-nav-controls.vue', import.meta.url), 'utf8')
   // The second click replaces the first click's shortcut lock instead of stacking another.
   assert.match(editor, /if \(selected\.value === node\) \{[\s\S]*?unlockShortcuts\?\.\(\)\s*unlockShortcuts = lockShortcuts\(\)\s*startTextEditing\(draft, lastPointer\)/)
-  assert.match(editor, /if \(!node\.isContentEditable\) \{ choose\(node\); return \}/)
   assert.match(editor, /Selection is the first click; text editing begins only on a subsequent click/)
   assert.match(controls, /class="syv-element-menu /)
   assert.match(controls, /v-for="kind in kinds"/)
@@ -145,14 +144,14 @@ test('text selection requires a second click to enter editing and add-menu color
   assert.match(controls, /\.syv-element-menu-item:hover[\s\S]*?background: var\(--surface-strong\)/)
 })
 
-test('selected editable text drags move the box without selecting text or deselecting', async () => {
+test('selected text not yet being typed into drags its box without selecting text or deselecting', async () => {
   const editor = await readEditorFile(new URL('./visual-editor.ts', import.meta.url), 'utf8')
   assert.match(editor, /wasSelected && draft\.textEditable && event\.shiftKey\) return/)
   assert.match(editor, /document\.documentElement\.style\.userSelect = 'none'/)
   assert.match(editor, /if \(!dragging && selected\.value\?\.isConnected\) captureCaret\(\)/)
   assert.match(editor, /if \(suppressDragClick\) \{[\s\S]*?event\.preventDefault\(\); event\.stopPropagation\(\)/)
   assert.match(editor, /if \(didMove && movedDraft\.textEditable && movedDraft\.node\.isContentEditable\)[\s\S]*?restoreCaret\(movedDraft\.node\)/)
-  assert.match(editor, /Shift-træk markerer tekst/)
+  assert.match(editor, /træk i kanten for at flytte/)
   assert.equal((editor.match(/if \(dragging\?\.draft === draft\) \{ dragging = undefined; restoreUserSelect\(\) \}/g) ?? []).length, 2)
   assert.match(editor, /const onPointerCancel[\s\S]*?restoreUserSelect\(\)/)
 })
@@ -170,24 +169,16 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /refused\(draft\)/)
   assert.match(editorSource, /pointer-events:\$\{active \? 'auto' : 'none'\}/)
   assert.match(editorSource, /z-index:2147483645/)
-  assert.match(editorSource, /data-visual-text-drag/)
-  assert.match(editorSource, /z-index:2147483644/)
-  assert.match(editorSource, /textDragSurface && selected\.value && !event\.shiftKey && !event\.altKey && !rotateModifier/)
-  assert.match(editorSource, /caretOnRelease: true/)
-  assert.match(editorSource, /if \(surface\) surface\.style\.pointerEvents = 'none'/)
-  assert.match(editorSource, /if \(surface\) surface\.style\.pointerEvents = priorPointerEvents \?\? ''/)
+  // Text being edited has no drag surface over it: a drag there selects text natively.
+  assert.doesNotMatch(editorSource, /data-visual-text-drag/)
+  // Whether the press is in edited text is read before the press can change the selection.
+  assert.match(editorSource, /const inEditedText = wasSelected && node\.isContentEditable && raw instanceof HTMLElement && raw\.isContentEditable\s*\/\/[^\n]*\n\s*if \(!wasSelected\) \{ choose\(node\); justSelectedOnPointerDown = node \}/)
+  assert.match(editorSource, /const gesture = pressGesture\(\{ wasSelected, inEditedText, alt: event\.altKey, rotate: rotateModifier \}\)\s*if \(gesture === 'text'\) return/)
   assert.match(editorSource, /const active = !modifiers\.value\.shift/)
-  assert.match(editorSource, /const onDoubleClick = \(event: MouseEvent\) => \{[\s\S]*?onDragSurface/)
-  assert.match(editorSource, /event\.detail >= 3[\s\S]*?range\.selectNodeContents\(node\)/)
   assert.doesNotMatch(editorSource, /node\.isContentEditable && !event\.altKey/)
-  assert.match(editorSource, /const onHoverPointerMove = \(event: PointerEvent\) => \{[\s\S]*?targetAtPoint\(event\.clientX, event\.clientY\)/)
-  assert.match(editorSource, /const targetAtPoint = \(x: number, y: number\): Element \| null => \{[\s\S]*?surface\.style\.pointerEvents = 'none'[\s\S]*?document\.elementFromPoint\(x, y\)/)
   assert.doesNotMatch(editorSource, /const insideSelected = selected\.value\?\.contains\(target\)/)
   assert.match(editorSource, /target === layout\?\.firstElementChild \? null : target/)
   assert.match(editorSource, /const deselectPreservingDrafts = \(\) => \{[\s\S]*?if \(dirty\.value\) scheduleSync\(0\)/)
-  assert.match(editorSource, /textDragSurface\.setPointerCapture\(event\.pointerId\)/)
-  assert.match(editorSource, /capturedSurface\.releasePointerCapture\(event\.pointerId\)/)
-  assert.match(editorSource, /const nested = underSurface \? resolveEditableTarget\(underSurface\) : null[\s\S]*?choose\(nested\)/)
   assert.match(editorSource, /document\.addEventListener\('pointermove', onHoverPointerMove, true\)/)
   assert.match(editorSource, /document\.addEventListener\('pointerout', onSlidePointerOut, true\)/)
   assert.match(editorSource, /if \(hovered && !hovered\.isConnected\) clearHover\(\)/)
@@ -211,8 +202,8 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /if \(didMove && dirty\.value\)/)
   assert.match(editorSource, /const onDragStart/)
   assert.match(editorSource, /handle && selected\.value && event\.altKey && !rotateModifier/)
-  assert.match(editorSource, /wasSelected && \(rotateModifier \|\| event\.altKey\) \? 'rotate' : 'move'/)
-  assert.match(editorSource, /\(moveBorder \|\| textDragSurface\) && selected\.value && \(event\.altKey \|\| rotateModifier\)/)
+  assert.match(editorSource, /const mode = gesture/)
+  assert.match(editorSource, /moveBorder && selected\.value && \(event\.altKey \|\| rotateModifier\)/)
   assert.match(editorSource, /const centerShift = centeredResizeCompensation\(dragging\.width, dragging\.height, nextWidth, nextHeight, dragging\.angle\)/)
   assert.match(editorSource, /resizePoint\(\{ x: dragging\.startX, y: dragging\.startY \}, canvas, draft\.node\)/)
   assert.match(editorSource, /const centerPoint = resizePoint\(\{ x: rect\.left \+ rect\.width \/ 2, y: rect\.top \+ rect\.height \/ 2 \}, canvas, node\)/)
@@ -228,11 +219,11 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
 test('rotation cursor reaches the active drag surfaces without changing released or resize cursors', async () => {
   const styles = await readFile(new URL('../styles/layout.css', import.meta.url), 'utf8')
   assert.match(styles, /--visual-rotate-cursor:\s*url\("data:image\/svg\+xml,/)
-  assert.match(styles, /\[data-visual-selected="true"\]\[data-visual-rotate-mode="true"\],[\s\S]*?\[data-visual-text-drag\]\[data-visual-rotate-mode="true"\],[\s\S]*?\[data-visual-move-border\]\[data-visual-rotate-mode="true"\][\s\S]*?cursor:\s*var\(--visual-rotate-cursor\)/)
+  assert.match(styles, /\[data-visual-selected="true"\]\[data-visual-rotate-mode="true"\],[\s\S]*?\[data-visual-move-border\]\[data-visual-rotate-mode="true"\][\s\S]*?cursor:\s*var\(--visual-rotate-cursor\)/)
   const surfaces = editorSource.match(/const rotateMode = canTransform && modifiers\.value\.rotate[\s\S]*?\/\/ Text boxes resize width only/)?.[0]
-  assert.ok(surfaces, 'rotation mode is limited to transformable selections and drives both surfaces')
-  assert.equal((surfaces.match(/data-visual-rotate-mode/g) ?? []).length, 2)
-  assert.equal((surfaces.match(/rotateMode \? '' : ';cursor:move'/g) ?? []).length, 2)
+  assert.ok(surfaces, 'rotation mode is limited to transformable selections and drives the move border')
+  assert.equal((surfaces.match(/data-visual-rotate-mode/g) ?? []).length, 1)
+  assert.equal((surfaces.match(/rotateMode \? '' : ';cursor:move'/g) ?? []).length, 1)
   assert.match(surfaces, /pointer-events:\$\{active \? 'auto' : 'none'\}/)
   assert.match(editorSource, /cursor:\$\{handle\}-resize/)
 })
@@ -437,7 +428,7 @@ test('a title that YAML reads as a mapping is not a title', () => {
 })
 
 test('routine autosave does not pin the navigation bar', () => {
-  assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value \|\| menuOpen\.value\)/)
+  assert.match(controlsSource, /navPinned\.value = showEditor\.value && !editorLocked\.value && \(editorUi\.save === 'failed' \|\| !!message\.value \|\| menuOpen\.value \|\| formatting\.value\)/)
   assert.doesNotMatch(controlsSource, /editorUi\.save !== 'saved'/)
 })
 
@@ -484,7 +475,7 @@ test('visual editor lock toggle disables edits without discarding selected draft
   assert.match(editorSource, /if \(locked\.value\) \{[\s\S]*?clearHover\(\)\s*deselectPreservingDrafts\(\)/)
   assert.match(editorSource, /const deselectPreservingDrafts = \(\) => \{[\s\S]*?node\.removeAttribute\('data-visual-selected'\)/)
   assert.match(editorSource, /else if \(selected\.value\) \{[\s\S]*?enableTextEditing\(selected\.value, onEditableKeyDown\)/)
-  assert.match(editorSource, /if \(locked\.value\) node\.removeAttribute\('contenteditable'\)\s*else \{\s*enableTextEditing\(node, onEditableKeyDown\)/)
+  assert.match(editorSource, /if \(locked\.value \|\| !wasEditing\) node\.removeAttribute\('contenteditable'\)\s*else \{\s*enableTextEditing\(node, onEditableKeyDown\)/)
   assert.match(editorSource, /target instanceof Node && selected\.value\?\.contains\(target\)/)
   assert.doesNotMatch(editorSource, /if \(locked\.value\) \{\s*if \(\(event\.ctrlKey \|\| event\.metaKey\).*?event\.preventDefault\(\)/s)
   for (const action of ['onClick', 'onInput', 'onPointerDown', 'onPaste'])
@@ -502,7 +493,9 @@ test('selected element deletion requires focus on the canvas or selected element
 
 test('contenteditable typing locks Slidev shortcuts until pointer leaves the selection', () => {
   assert.match(editorSource, /unlockShortcuts = lockShortcuts\(\)/)
-  assert.match(editorSource, /if \(!node\) \{[\s\S]*?deselectPreservingDrafts\(\)[\s\S]*?else \{ unlockShortcuts\?\.\(\)/)
+  assert.match(editorSource, /if \(!node\) \{[\s\S]*?deselectPreservingDrafts\(\)[\s\S]*?else if \(!raw\.closest\('\[data-visual-editor\]'\) \|\| !selected\.value\?\.isContentEditable\) \{ unlockShortcuts\?\.\(\)/)
+  // A formatting control in the nav bar keeps the text's lock, and refocusing the text restores it.
+  assert.match(editorSource, /const onFocusIn = [\s\S]*?unlockShortcuts = lockShortcuts\(\)/)
   assert.match(editorSource, /if \(event\.key === 'Tab' && event\.target === selected\.value\) \{\s*unlockShortcuts\?\.\(\)/)
   assert.match(editorSource, /if \(event\.relatedTarget && event\.relatedTarget !== document\.body\) \{\s*unlockShortcuts\?\.\(\)/)
 })

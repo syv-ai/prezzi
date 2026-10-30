@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import type { ElementKindName } from './visual-elements'
+import type { FormatChange } from './visual-inline'
 
 /**
  * The visual editor's state as shown in Slidev's nav bar. The editor runs as its
@@ -26,4 +27,14 @@ export const editorUi = reactive({
   discard: () => {},
   /** Adds an element from the + menu to the shown slide; rejects with a message to show. */
   insert: async (_kind: ElementKindName, _file?: File) => {},
+  /** Text is being edited and takes formatting; what its selected characters have. */
+  format: { available: false, strong: false, em: false, u: false, s: false, fontSize: '', color: '' },
+  /** Formats the selected characters of the text being edited (the word at a caret). */
+  applyFormat: (_change: FormatChange) => {},
+  /**
+   * The custom colour picker, which takes focus from the text: `open` keeps the selected
+   * characters (and the slide unrepainted) while it is open, `preview` shows a colour on them
+   * without saving, and `close` saves a previewed colour that applyFormat did not commit.
+   */
+  colorPicker: { open: () => {}, preview: (_color: string) => {}, close: (_focusTo?: EventTarget | null) => {} },
 })
