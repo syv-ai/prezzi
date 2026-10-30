@@ -6,7 +6,9 @@
 
 export class VisualSyncError extends Error {
   readonly status: number
-  constructor(message: string, status = 400) { super(message); this.status = status }
+  /** Why the request was refused, for the editor to explain: see PropRefusal. */
+  readonly reason?: string
+  constructor(message: string, status = 400, reason?: string) { super(message); this.status = status; this.reason = reason }
 }
 
 /** The slide the editor shows as `slideNumber`. Slidev leaves `hide` and
