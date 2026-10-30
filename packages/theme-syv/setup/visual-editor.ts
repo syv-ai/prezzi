@@ -1797,10 +1797,14 @@ const VisualEditor = defineComponent({
       const start = Math.min(range.start, range.end), end = Math.max(range.start, range.end)
       if (!isListMarkup(markup)) {
         // "- " (or "* ") typed at the very start of the text: every line becomes an item.
-        if (text !== ' ' || start !== 1 || end !== 1 || !/^[-*]$/.test(inlinePlainText(markup)[0] ?? '') || !isListHost(node.tagName)) return false
+        // Only an HTML element on the slide can hold a list; a cover field is one line of text.
+        if (text !== ' ' || start !== 1 || end !== 1 || !/^[-*]$/.test(inlinePlainText(markup)[0] ?? '')
+          || draft.target.kind !== 'html' || !isListHost(node.tagName)) return false
         const list = markupToList(deleteInlineRange(markup, 0, 1))
         autoList = { node, markup: list }
-        writeFormatted(draft, list, 0, 'insertText')
+        // A format of its own: an undo step apart from the typing around it. (A standard
+        // inputType: Chromium empties one it does not know.)
+        writeFormatted(draft, list, 0, 'formatIndent')
         return true
       }
       const plain = inlinePlainText(listToMarkup(markup))
@@ -1819,7 +1823,7 @@ const VisualEditor = defineComponent({
       // Straight after "- " made the list, Backspace undoes that and keeps the "- " typed.
       const undo = autoList?.node === draft.node && autoList.markup === markup
       autoList = undefined
-      writeFormatted(draft, undo ? insertInlineText(text, 0, 0, '- ') : text, undo ? 2 : 0, 'deleteContentBackward')
+      writeFormatted(draft, undo ? insertInlineText(text, 0, 0, '- ') : text, undo ? 2 : 0, 'formatOutdent')
       return true
     }
     const formatShortcut = (event: KeyboardEvent): FormatChange | null => {

@@ -1184,3 +1184,11 @@ test('slide 1 without a layout is a cover to text sync too, so its title saves t
   const change = { slideNumber: 1, target: { kind: 'cover', field: 'title' }, textBefore: 'Deck', textAfter: 'Nyt deck', delta: { x: 0, y: 0 } }
   assert.match(applyVisualChanges(deck, [change]), /^---\ntitle: Nyt deck\n---/)
 })
+
+test('"- " makes a list only in an HTML element, and the list is a format of its own', () => {
+  // A cover field is formatted text too, but the server refuses a list there.
+  assert.match(editorSource, /draft\.target\.kind !== 'html' \|\| !isListHost\(node\.tagName\)\) return false/)
+  // A format inputType keeps making a list and making it text again apart from the typing around it.
+  assert.match(editorSource, /writeFormatted\(draft, list, 0, 'formatIndent'\)/)
+  assert.match(editorSource, /undo \? 2 : 0, 'formatOutdent'\)/)
+})
