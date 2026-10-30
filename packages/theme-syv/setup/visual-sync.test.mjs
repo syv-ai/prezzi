@@ -153,7 +153,7 @@ test('selected editable text drags move the box without selecting text or desele
   assert.match(editor, /if \(suppressDragClick\) \{[\s\S]*?event\.preventDefault\(\); event\.stopPropagation\(\)/)
   assert.match(editor, /if \(didMove && movedDraft\.textEditable && movedDraft\.node\.isContentEditable\)[\s\S]*?restoreCaret\(movedDraft\.node\)/)
   assert.match(editor, /Shift-træk markerer tekst/)
-  assert.equal((editor.match(/if \(dragging\?\.draft === draft\) \{ dragging = undefined; restoreUserSelect\(\) \}/g) ?? []).length, 2)
+  assert.equal((editor.match(/if \(dragging\?\.draft === draft\) \{ dragging = undefined; guides\.value = \[\]; restoreUserSelect\(\) \}/g) ?? []).length, 2)
   assert.match(editor, /const onPointerCancel[\s\S]*?restoreUserSelect\(\)/)
 })
 

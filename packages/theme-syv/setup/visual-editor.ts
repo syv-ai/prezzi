@@ -12,6 +12,7 @@ import { formatMarker } from './visual-prop-marker'
 import { audienceKinds } from './audience-markup'
 import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, centeredResizeCompensation, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
+import { snapMove, snapResize, type Box, type Guide } from './visual-snap'
 
 declare const __DEV__: boolean
 type Target = { kind: 'cover'; field: 'title' | 'chip' | 'subtitle' } | { kind: 'html'; path: number[]; tag: string; textNode?: number }
@@ -84,6 +85,8 @@ const VisualEditor = defineComponent({
     const clipboardVersion = ref(0)
     const geometryVersion = ref(0)
     const modifiers = ref({ alt: false, rotate: false, shift: false })
+    // Alignment guides shown while an element is dragged, in slide coordinates.
+    const guides = ref<Guide[]>([])
     const inFlightMoves = new Map<Draft, Position>()
     let sourceRevision = ''
     let composing = false
@@ -92,7 +95,7 @@ const VisualEditor = defineComponent({
     let caretOffset = 0
     let rebinding = false
     let unlockShortcuts: (() => void) | undefined
-    let dragging: { draft: Draft; startX: number; startY: number; x: number; y: number; pointerId: number; moved: boolean; delta: Position; mode: 'move' | 'resize' | 'resize-width' | 'rotate'; startScale: number; dimensions: { x: number; y: number }; startWidth?: number; startInlineWidth?: string; startRotation: number; center: { x: number; y: number }; handle: string; width: number; height: number; angle: number; caretOnRelease?: boolean } | undefined
+    let dragging: { draft: Draft; startX: number; startY: number; x: number; y: number; pointerId: number; moved: boolean; delta: Position; mode: 'move' | 'resize' | 'resize-width' | 'rotate'; startScale: number; dimensions: { x: number; y: number }; startWidth?: number; startInlineWidth?: string; startRotation: number; center: { x: number; y: number }; handle: string; width: number; height: number; angle: number; caretOnRelease?: boolean; snap?: { box: Box; targets: Box[] } } | undefined
     let suppressDragClick = false
     let justSelectedOnPointerDown: HTMLElement | null = null
     let priorUserSelect: string | undefined
@@ -123,7 +126,7 @@ const VisualEditor = defineComponent({
           active.draft.rotation = active.startRotation
           active.draft.node.style.rotate = active.startRotation ? `${active.startRotation}deg` : ''
           active.draft.node.dataset.visualRotate = String(active.startRotation)
-          dragging = undefined
+          dragging = undefined; guides.value = []
           restoreUserSelect()
           updateDirty()
         }
@@ -588,7 +591,7 @@ const VisualEditor = defineComponent({
               draft!.textEditable = draft!.textCandidate
               if (hasChange(draft!) && !dragging) scheduleSync(0)
             } else {
-              if (dragging?.draft === draft) { dragging = undefined; restoreUserSelect() }
+              if (dragging?.draft === draft) { dragging = undefined; guides.value = []; restoreUserSelect() }
               draft!.node.style.translate = currentSourceTranslate(draft!) === 0 && currentSourceTranslate(draft!, 'y') === 0
                 ? '' : `${currentSourceTranslate(draft!)}px ${currentSourceTranslate(draft!, 'y')}px`
               draft!.delta = { x: 0, y: 0 }
@@ -603,7 +606,7 @@ const VisualEditor = defineComponent({
           }).catch(() => {
             draft!.sourceKind = 'unsupported'
             geometryVersion.value++
-            if (dragging?.draft === draft) { dragging = undefined; restoreUserSelect() }
+            if (dragging?.draft === draft) { dragging = undefined; guides.value = []; restoreUserSelect() }
             if (hasChange(draft!)) {
               failedDrafts.add(draft!)
               failed.value = true
@@ -856,9 +859,14 @@ const VisualEditor = defineComponent({
       if (!canvas?.width || !canvas.height) return
       const draft = dragging.draft
       if (dragging.mode === 'move') {
-        const x = dx * 1280 / canvas.width, y = dy * 720 / canvas.height
+        // Measured before the first step moves the element; Alt/Option drags freely.
+        dragging.snap ??= snapContext(draft.node, canvas)
+        const raw = { x: dx * 1280 / canvas.width, y: dy * 720 / canvas.height }
+        const snapped = event.altKey ? { offset: raw, guides: [] } : snapMove(dragging.snap.box, raw, dragging.snap.targets, 6 * 1280 / canvas.width)
+        guides.value = snapped.guides
+        const { x, y } = snapped.offset
         draft.node.style.translate = `${Math.round((dragging.x + x) * 100) / 100}px ${Math.round((dragging.y + y) * 100) / 100}px`
-        draft.delta = { x: Math.round((dragging.delta.x + dx * 1280 / canvas.width) * 100) / 100, y: Math.round((dragging.delta.y + dy * 720 / canvas.height) * 100) / 100 }
+        draft.delta = { x: Math.round((dragging.delta.x + x) * 100) / 100, y: Math.round((dragging.delta.y + y) * 100) / 100 }
       } else if (dragging.mode === 'rotate') {
         const point = slidePoint({ x: event.clientX, y: event.clientY }, canvas)
         // Measure each candidate angle from the same pre-gesture position.
@@ -876,22 +884,41 @@ const VisualEditor = defineComponent({
         draft.node.style.translate = `${Math.round((dragging.x + logicalCorrection.x) * 100) / 100}px ${Math.round((dragging.y + logicalCorrection.y) * 100) / 100}px`
         draft.delta = { x: Math.round((dragging.delta.x + logicalCorrection.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalCorrection.y) * 100) / 100 }
       } else if (dragging.mode === 'resize-width') {
+        // Measured before the first step resizes the element.
+        dragging.snap ??= snapContext(draft.node, canvas)
+        const active = dragging
         const point = resizePoint({ x: event.clientX, y: event.clientY }, canvas, draft.node)
         const start = resizePoint({ x: dragging.startX, y: dragging.startY }, canvas, draft.node)
+        const place = (width: number) => {
+          draft.width = width
+          // Reflow can also move a box through its parent's alignment. Measure
+          // the actual opposite handle after layout, not just the width delta.
+          draft.node.style.translate = `${active.x}px ${active.y}px`
+          draft.node.style.width = `${width}px`
+          const rect = draft.node.getBoundingClientRect()
+          const box = layoutBoxSize(draft.node)
+          const center = resizePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas, draft.node)
+          const opposite = ({ nw: 'se', ne: 'sw', e: 'w', se: 'nw', sw: 'ne', w: 'e' } as Record<string, string>)[active.handle]
+          const fixed = rotatedHandlePoint(center, box.x * active.dimensions.x, box.y * active.dimensions.y, active.angle, opposite)
+          const logicalOffset = { x: Math.round((active.center.x - fixed.x) * 100) / 100, y: Math.round((active.center.y - fixed.y) * 100) / 100 }
+          draft.node.style.translate = `${Math.round((active.x + logicalOffset.x) * 100) / 100}px ${Math.round((active.y + logicalOffset.y) * 100) / 100}px`
+          draft.delta = { x: Math.round((active.delta.x + logicalOffset.x) * 100) / 100, y: Math.round((active.delta.y + logicalOffset.y) * 100) / 100 }
+        }
         const width = Math.min(1280, resizedWidth(start, point, dragging.width, dragging.handle, dragging.angle) / dragging.dimensions.x)
-        draft.width = width
-        // Reflow can also move a box through its parent's alignment. Measure
-        // the actual opposite handle after layout, not just the width delta.
-        draft.node.style.translate = `${dragging.x}px ${dragging.y}px`
-        draft.node.style.width = `${width}px`
-        const rect = draft.node.getBoundingClientRect()
-        const box = layoutBoxSize(draft.node)
-        const center = resizePoint({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, canvas, draft.node)
-        const opposite = ({ nw: 'se', ne: 'sw', e: 'w', se: 'nw', sw: 'ne', w: 'e' } as Record<string, string>)[dragging.handle]
-        const fixed = rotatedHandlePoint(center, box.x * dragging.dimensions.x, box.y * dragging.dimensions.y, dragging.angle, opposite)
-        const logicalOffset = { x: Math.round((dragging.center.x - fixed.x) * 100) / 100, y: Math.round((dragging.center.y - fixed.y) * 100) / 100 }
-        draft.node.style.translate = `${Math.round((dragging.x + logicalOffset.x) * 100) / 100}px ${Math.round((dragging.y + logicalOffset.y) * 100) / 100}px`
-        draft.delta = { x: Math.round((dragging.delta.x + logicalOffset.x) * 100) / 100, y: Math.round((dragging.delta.y + logicalOffset.y) * 100) / 100 }
+        place(width)
+        // The dragged edge snaps like a moved box; a rotated box's edges are not its bounds.
+        guides.value = []
+        if (!dragging.angle) {
+          const rect = draft.node.getBoundingClientRect()
+          const startPoint = slidePoint({ x: rect.left, y: rect.top }, canvas), endPoint = slidePoint({ x: rect.right, y: rect.bottom }, canvas)
+          const edge = dragging.handle.includes('e') ? 'right' : 'left'
+          const snapped = snapResize({ left: startPoint.x, top: startPoint.y, right: endPoint.x, bottom: endPoint.y }, edge, dragging.snap.targets, 6 * 1280 / canvas.width)
+          if (snapped.diff) place(Math.min(1280, Math.max(24, Math.round((width + (edge === 'right' ? snapped.diff : -snapped.diff) / dragging.dimensions.x) * 100) / 100)))
+          // A clamp, min/max-width or reflow can stop the edge short of the line; guide only where it landed.
+          const landed = draft.node.getBoundingClientRect()
+          const landedEdge = slidePoint({ x: edge === 'right' ? landed.right : landed.left, y: landed.top }, canvas).x
+          guides.value = snapped.guides.filter(guide => Math.abs(guide.at - landedEdge) < 0.5)
+        }
       } else {
         const point = resizePoint({ x: event.clientX, y: event.clientY }, canvas, draft.node)
         const nextDimensions = resizedDimensions(
@@ -917,6 +944,27 @@ const VisualEditor = defineComponent({
       updateDirty()
       geometryVersion.value++
     }
+    // What a moved element can line up with: the boxes of everything else on the slide,
+    // except its own ancestors and descendants, inline text runs, hidden click steps and
+    // the slide-wide frame.
+    const snapContext = (node: HTMLElement, canvas: DOMRect): { box: Box; targets: Box[] } => {
+      const toBox = (rect: DOMRect): Box => {
+        const start = slidePoint({ x: rect.left, y: rect.top }, canvas), end = slidePoint({ x: rect.right, y: rect.bottom }, canvas)
+        return { left: start.x, top: start.y, right: end.x, bottom: end.y }
+      }
+      const targets: Box[] = []
+      for (const other of node.closest('.slidev-page')?.querySelectorAll<HTMLElement>('*') ?? []) {
+        if (other.contains(node) || node.contains(other) || other.parentElement?.closest('svg')) continue
+        const rect = other.getBoundingClientRect()
+        if (rect.width < 1 || rect.height < 1) continue
+        const style = getComputedStyle(other)
+        if (style.visibility === 'hidden' || style.opacity === '0' || other.closest('.slidev-vclick-hidden') || (style.display === 'inline' && !['IMG', 'svg', 'VIDEO'].includes(other.tagName))) continue
+        const box = toBox(rect)
+        if (box.right - box.left > 1200 && box.bottom - box.top > 660) continue
+        targets.push(box)
+      }
+      return { box: toBox(node.getBoundingClientRect()), targets }
+    }
     const currentSourceTranslate = (draft: Draft, axis: 'x' | 'y' = 'x') => visualTranslate(draft.styleBefore ?? '')[axis]
     const onPointerUp = (event: PointerEvent) => {
       if (!dragging || event.pointerId !== dragging.pointerId) return
@@ -930,7 +978,7 @@ const VisualEditor = defineComponent({
         suppressDragClick = true
         window.setTimeout(() => { suppressDragClick = false }, 0)
       }
-      dragging = undefined
+      dragging = undefined; guides.value = []
       restoreUserSelect()
       // The source check may have confirmed the text while it was being dragged.
       if (didMove && movedDraft.textEditable && movedDraft.node.isContentEditable) {
@@ -956,7 +1004,7 @@ const VisualEditor = defineComponent({
         dragging.draft.node.style.width = dragging.startInlineWidth!
       }
       dragging.draft.rotation = dragging.startRotation; dragging.draft.node.style.rotate = dragging.startRotation ? `${dragging.startRotation}deg` : ''; dragging.draft.node.dataset.visualRotate = String(dragging.startRotation)
-      dragging = undefined
+      dragging = undefined; guides.value = []
       updateDirty()
       if (dirty.value) scheduleSync(0)
     }
@@ -1781,7 +1829,15 @@ const VisualEditor = defineComponent({
       const movable = !selectionDraft || standsAlone(selectionDraft.target)
       const scaleMode = canTransform && modifiers.value.alt && !modifiers.value.rotate
       const rotateMode = canTransform && modifiers.value.rotate
+      const canvasRect = guides.value.length ? slide()?.getBoundingClientRect() : undefined
       return [
+        canvasRect ? h('div', { 'data-visual-editor': '', 'aria-hidden': 'true' }, guides.value.map(({ axis, at, from, to }) => {
+          const sx = canvasRect.width / 1280, sy = canvasRect.height / 720
+          const style = axis === 'x'
+            ? `left:${canvasRect.left + at * sx}px;top:${canvasRect.top + from * sy}px;width:1px;height:${(to - from) * sy}px`
+            : `left:${canvasRect.left + from * sx}px;top:${canvasRect.top + at * sy}px;width:${(to - from) * sx}px;height:1px`
+          return h('div', { class: 'visual-guide', style })
+        })) : null,
         !locked.value && selected.value && movable ? h('div', { 'data-visual-editor': '', 'aria-label': 'Move selected component' }, (() => {
           const node = selected.value!
           const rect = node.getBoundingClientRect()
