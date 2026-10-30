@@ -1802,6 +1802,8 @@ const VisualEditor = defineComponent({
           || draft.target.kind !== 'html' || !isListHost(node.tagName)) return false
         const list = markupToList(deleteInlineRange(markup, 0, 1))
         autoList = { node, markup: list }
+        // The "- " is typed first, so undoing the list gives back the text as typed.
+        writeFormatted(draft, insertInlineText(markup, 1, 1, ' '), 2, 'insertText')
         // A format of its own: an undo step apart from the typing around it. (A standard
         // inputType: Chromium empties one it does not know.)
         writeFormatted(draft, list, 0, 'formatIndent')

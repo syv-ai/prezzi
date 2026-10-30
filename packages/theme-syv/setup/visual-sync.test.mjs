@@ -1190,5 +1190,7 @@ test('"- " makes a list only in an HTML element, and the list is a format of its
   assert.match(editorSource, /draft\.target\.kind !== 'html' \|\| !isListHost\(node\.tagName\)\) return false/)
   // A format inputType keeps making a list and making it text again apart from the typing around it.
   assert.match(editorSource, /writeFormatted\(draft, list, 0, 'formatIndent'\)/)
+  // The space is typed before the list is made, so undoing the list gives "- " back, not "-".
+  assert.match(editorSource, /writeFormatted\(draft, insertInlineText\(markup, 1, 1, ' '\), 2, 'insertText'\)[\s\S]{0,240}?writeFormatted\(draft, list, 0, 'formatIndent'\)/)
   assert.match(editorSource, /undo \? 2 : 0, 'formatOutdent'\)/)
 })
