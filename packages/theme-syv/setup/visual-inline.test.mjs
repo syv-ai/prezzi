@@ -134,7 +134,7 @@ test('formatting undoes and redoes through history like typing', () => {
   step('Hello big world', bold)
   const typed = 'Hello <strong>big</strong> world!'
   step(bold, typed)
-  // Consecutive text edits of one element merge into one step, formatting included.
+  // Consecutive text saves of one element merge into one step unless one is marked a format.
   assert.equal(history.undo.length, 1)
   const [entry] = history.undo
   assert.equal(entry.backward[0].rich, true)
