@@ -13,6 +13,7 @@ test('a new element starts below the title area and clear of the others', () => 
 
 test('each kind marks its markup with its name, and only kinds in the table are recognised', () => {
   for (const [name, kind] of Object.entries(elementKinds)) {
+    if ('prompt' in kind) continue
     assert.equal(insertedKind(name), name)
     const input = { ...kind.initial, url: `/uploads/${'a'.repeat(32)}.png` }
     assert.equal(kind.invalid(input), '')
@@ -36,4 +37,12 @@ test('text is escaped and images must be uploads', () => {
   assert.match(elementKinds.text.markup({ text: '<b>&' }, '', ''), />&lt;b&gt;&amp;<\/p>$/)
   for (const url of ['javascript:alert(1)', '/uploads/x.png', `/uploads/${'a'.repeat(32)}.svg`, `/uploads/${'a'.repeat(32)}.png"`])
     assert.notEqual(elementKinds.image.invalid({ url }), '')
+})
+
+test('a prompt kind is written as the kind it stands for, never as a marker of its own', () => {
+  assert.equal(elementKinds.generated.prompt.as, 'image')
+  assert.equal(insertedKind('generated'), undefined)
+  assert.equal('accept' in elementKinds.generated, false)
+  const url = `/uploads/${'b'.repeat(32)}.jpg`
+  assert.equal(elementKinds.generated.markup({ url, alt: 'x' }, 'a', 's'), elementKinds.image.markup({ url, alt: 'x' }, 'a', 's'))
 })

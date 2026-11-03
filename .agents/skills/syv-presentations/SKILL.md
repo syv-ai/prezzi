@@ -219,6 +219,23 @@ pitfall below). When state really is needed, use a deck-local component in
 `OutlookMockup.vue` in `archive/19-06-2026-acme-scan/components/`. The older Northwind
 deck keeps its slide text inside components; treat it as delivered, not as a pattern.
 
+## Images from a prompt
+
+The editor's + menu has **Billede fra prompt**: write a prompt, and the machine's own image model
+draws it; the result is saved to the deck's `public/uploads/` and inserted like **Billede fra fil**
+(moved, saved and exported the same way). The model is set per machine in
+`~/.config/prezzi/config.json`, never in the deck:
+
+```json
+{ "image": { "provider": "huggingface", "key": "hf_…" } }
+```
+
+`provider` is `huggingface` (default model `Tongyi-MAI/Z-Image-Turbo`), `openai` (any
+OpenAI-compatible images API at `url`), or `elevenlabs` (async image flow; `url` defaults
+to `https://api.elevenlabs.io`). Hugging Face and ElevenLabs have default endpoints; `model`
+is optional. `PREZZI_IMAGE_PROVIDER`,
+`_URL`, `_KEY` and `_MODEL` override the file. Without one, the menu entry says how to set it up.
+
 ## Audience participation
 
 Polls, word clouds, Q&A and quizzes that the audience answers from their phones are theme

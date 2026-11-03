@@ -74,6 +74,16 @@ save never drops or rewrites a tag it does not show. Paste is plain text. Other 
 The deck template uses editable raw HTML for its first content slide; neither it
 nor the theme needs copied `setup/` files.
 
+The nav bar's + menu adds the kinds in `setup/visual-elements.ts`. **Billede fra
+prompt** sends the prompt to the dev server (`POST /__syv_image`), which calls the
+machine's image model (`image` in `~/.config/prezzi/config.json` or
+`PREZZI_IMAGE_*`; Hugging Face, OpenAI-compatible and async ElevenLabs adapters live
+in `setup/image-generate.ts`), checks the answer like an upload and saves it to
+`public/uploads/`; the editor then inserts it as an ordinary uploaded image. The
+loopback-only server caps concurrent generations and expires generated files that are
+never acknowledged by insertion. Cancelling or failing inserts nothing, and the key
+never reaches the page.
+
 ## Tokens
 
 Semantic CSS variables defined per-preset. Reference these — never raw colors or font

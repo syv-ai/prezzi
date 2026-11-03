@@ -8,6 +8,7 @@ import VerticalDivider from '@slidev/client/internals/VerticalDivider.vue'
 import AudienceNavControls from './audience-nav-controls.vue'
 import { choosePreset, type Preset } from './setup/preset'
 import { editorUi } from './setup/visual-editor-ui'
+import { createImagePrompt, failureMessage as imageFailureMessage } from './setup/image-prompt'
 import { failureMessage } from './setup/visual-refusals'
 import { type ElementKindName, elementKinds } from './setup/visual-elements'
 import { type View, viewUrl } from './setup/views'
@@ -96,6 +97,22 @@ const menuRoot = ref<HTMLElement>()
 const menuButton = ref<HTMLButtonElement>()
 const fileInput = ref<HTMLInputElement>()
 let fileKind: ElementKindName | undefined
+// "Billede fra prompt": the menu turns into a prompt field; the generation's progress,
+// errors, retry and cancel show in the message above the nav (setup/image-prompt.ts).
+const imagePrompt = createImagePrompt({
+  fetch: (...args) => fetch(...args),
+  insert: (kind, input) => editorUi.insert(kind, input),
+  currentSlide: () => currentSlideNo.value,
+  base: import.meta.env.BASE_URL,
+})
+const promptKind = ref<ElementKindName>()
+const promptText = ref('')
+const promptField = ref<HTMLTextAreaElement>()
+const isPrompt = (kind: ElementKindName) => 'prompt' in elementKinds[kind]
+const imageBusy = computed(() => imagePrompt.phase === 'generating' || imagePrompt.phase === 'inserting')
+const imageMessage = computed(() => imagePrompt.phase === 'generating'
+  ? 'Genererer billedet … det tager typisk 5–30 sekunder.'
+  : imagePrompt.phase === 'inserting' ? 'Indsætter billedet …' : imagePrompt.message)
 const canInsert = computed(() => editorUi.canInsert && !editorLocked.value && currentLayout.value === 'default')
 watch(canInsert, (can) => { if (!can) closeMenu() })
 
@@ -103,7 +120,9 @@ async function toggleMenu() {
   if (menuOpen.value) return closeMenu()
   if (!canInsert.value) return
   menuError.value = ''
+  promptKind.value = undefined
   menuOpen.value = true
+  if (kinds.some(isPrompt)) void imagePrompt.check()
   await nextTick()
   menuRoot.value?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
 }
@@ -112,7 +131,19 @@ function closeMenu() {
   menuOpen.value = false
   ;(document.activeElement as HTMLElement | null)?.blur()
 }
-function pick(kind: ElementKindName) {
+async function pick(kind: ElementKindName) {
+  if (isPrompt(kind)) {
+    menuError.value = ''
+    const status = await imagePrompt.check()
+    if (!status.configured) {
+      menuError.value = status.problem ? `${imageFailureMessage('config')} (${status.problem})` : imageFailureMessage('not-configured')
+      return
+    }
+    promptKind.value = kind
+    await nextTick()
+    promptField.value?.focus()
+    return
+  }
   const accept = (elementKinds[kind] as { accept?: string }).accept
   if (!accept) return void insert(kind)
   fileKind = kind
@@ -133,6 +164,22 @@ async function insert(kind: ElementKindName, file?: File) {
   } catch (error) {
     menuError.value = failureMessage('tilføje elementet', error)
   } finally { menuBusy.value = false }
+}
+function submitPrompt() {
+  const kind = promptKind.value
+  if (!kind || !promptText.value.trim() || imageBusy.value) return
+  closeMenu()
+  void imagePrompt.generate(kind, promptText.value).then(() => {
+    if (imagePrompt.phase === 'idle') promptText.value = ''
+  })
+}
+function onPromptKeydown(event: KeyboardEvent) {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submitPrompt() }
+}
+function retryImage(event: MouseEvent) {
+  ;(event.currentTarget as HTMLButtonElement).blur()
+  const kind = kinds.find(isPrompt)
+  if (kind) void imagePrompt.retry(kind)
 }
 function onMenuKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && menuOpen.value) { closeMenu(); menuButton.value?.focus() }
@@ -188,7 +235,7 @@ function onFormatOutside(event: PointerEvent) {
 // formatting controls and exports remain visible.
 watchEffect(() => {
   navPinned.value = showEditor.value && !editorLocked.value && (editorUi.save === 'failed' || !!message.value || menuOpen.value || formatting.value)
-    || !!exportMessage.value
+    || !!exportMessage.value || (showEditor.value && imagePrompt.phase !== 'idle')
 })
 
 const syncEditorLock = (event?: Event) => {
@@ -423,17 +470,41 @@ function toggle() {
         <span class="sr-only">Tilføj element</span>
         <div class="i-carbon:add" />
       </button>
-      <div v-if="menuOpen" class="syv-element-menu absolute bottom-full left-0 mb-2 min-w-40 rounded p-1 shadow-xl" role="menu" aria-label="Tilføj element">
-        <button
-          v-for="kind in kinds"
-          :key="kind"
-          class="syv-element-menu-item block w-full px-3 py-2 text-left"
-          role="menuitem"
-          :disabled="menuBusy"
-          @click="pick(kind)"
-        >{{ elementKinds[kind].label }}</button>
+      <div v-if="menuOpen" class="syv-element-menu absolute bottom-full mb-2 min-w-40 rounded p-1 shadow-xl" :class="promptKind ? 'right-0' : 'left-0'" role="menu" aria-label="Tilføj element">
+        <form v-if="promptKind" class="syv-image-prompt" @submit.prevent="submitPrompt">
+          <label class="syv-image-prompt-label" for="syv-image-prompt">{{ elementKinds[promptKind].label }}</label>
+          <textarea
+            id="syv-image-prompt"
+            ref="promptField"
+            v-model="promptText"
+            class="syv-image-prompt-field rounded"
+            rows="3"
+            maxlength="2000"
+            placeholder="Beskriv billedet, fx »en rolig skandinavisk havn ved daggry«"
+            @keydown="onPromptKeydown"
+          />
+          <div class="syv-image-prompt-actions">
+            <button type="button" class="syv-editor-message-action border border-main rounded" @click="promptKind = undefined">Tilbage</button>
+            <button type="submit" class="syv-editor-message-action border border-main rounded" :disabled="!promptText.trim() || imageBusy">Generér</button>
+          </div>
+          <p v-if="imagePrompt.status?.model" class="syv-image-prompt-hint">{{ imagePrompt.status.model }}</p>
+        </form>
+        <template v-else>
+          <button
+            v-for="kind in kinds"
+            :key="kind"
+            class="syv-element-menu-item block w-full px-3 py-2 text-left"
+            role="menuitem"
+            :disabled="menuBusy || (isPrompt(kind) && imageBusy)"
+            @click="pick(kind)"
+          >
+            {{ elementKinds[kind].label }}
+            <span v-if="isPrompt(kind) && imageBusy" class="syv-element-menu-hint">Genererer…</span>
+            <span v-else-if="isPrompt(kind) && imagePrompt.status?.configured === false" class="syv-element-menu-hint">Ingen billedmodel sat op</span>
+          </button>
+        </template>
         <p v-if="menuBusy" class="px-3 py-1 text-sm opacity-70" role="status">Tilføjer…</p>
-        <p v-if="menuError" class="max-w-56 px-3 py-1 text-sm syv-element-menu-error" role="alert">{{ menuError }}</p>
+        <p v-if="menuError" class="max-w-72 px-3 py-1 text-sm syv-element-menu-error" role="alert">{{ menuError }}</p>
       </div>
       <input ref="fileInput" class="hidden" type="file" @change="onFile">
     </div>
@@ -451,6 +522,24 @@ function toggle() {
         <span>{{ message }}</span>
         <button v-if="editorUi.failure" class="syv-editor-message-action border border-main rounded" @click="editorUi.discard()">Kassér</button>
       </div>
+      </Transition>
+      <Transition name="syv-editor-message">
+        <div
+          v-if="imageMessage"
+          class="syv-editor-message bg-main border border-main rounded-md shadow-xl"
+          :data-tone="imagePrompt.phase === 'failed' ? 'error' : 'info'"
+          data-visual-editor
+          data-image-prompt
+          :role="imagePrompt.phase === 'failed' ? 'alert' : 'status'"
+        >
+          <div :class="imagePrompt.phase === 'failed' ? 'i-carbon:warning-alt' : 'i-carbon:renew animate-spin'" class="syv-editor-message-icon" />
+          <span class="syv-export-text">{{ imageMessage }}</span>
+          <button v-if="imagePrompt.phase === 'generating'" class="syv-editor-message-action border border-main rounded" @click="imagePrompt.cancel()">Annullér</button>
+          <template v-if="imagePrompt.phase === 'failed'">
+            <button class="syv-editor-message-action border border-main rounded" @click="retryImage">Prøv igen</button>
+            <button class="syv-editor-message-action border border-main rounded" @click="imagePrompt.dismiss()">Luk</button>
+          </template>
+        </div>
       </Transition>
     </Teleport>
   </template>
@@ -494,6 +583,49 @@ function toggle() {
 }
 :root[data-preset] .slidev-nav-dock:not(.is-persistent) .slidev-nav-bar .slidev-icon-btn:focus-visible {
   outline-color: var(--accent);
+}
+.syv-element-menu-hint {
+  display: block;
+  font-size: 12px;
+  opacity: 0.65;
+}
+.syv-image-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 0.5rem;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+.syv-image-prompt-label {
+  font-weight: 600;
+}
+.syv-image-prompt-field {
+  width: 100%;
+  resize: vertical;
+  padding: 0.4rem 0.5rem;
+  color: inherit;
+  background: var(--surface-strong, rgba(127, 127, 127, 0.12));
+  border: 1px solid var(--rule, rgba(127, 127, 127, 0.4));
+  font: inherit;
+}
+.syv-image-prompt-field:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: -1px;
+}
+.syv-image-prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+.syv-image-prompt-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.syv-image-prompt-hint {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.6;
 }
 .syv-export-menu {
   display: flex;

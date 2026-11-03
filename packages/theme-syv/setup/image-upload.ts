@@ -4,6 +4,13 @@
  * public/uploads/<random>.<ext>; /uploads/<file> serves it at once, without waiting
  * for Vite to notice the new public file. DELETE /__syv_upload/<file> removes an
  * upload this server wrote whose element never reached the slide.
+ *
+ * "Billede fra prompt" lands the same way: POST /__syv_image { prompt } has the
+ * machine's own image model (@syv/prezzi/lib/image-config.mjs, setup/image-generate.ts)
+ * draw it, checks the answer as an upload is checked and saves it beside the uploads,
+ * so the slide gets the same element either way. GET /__syv_image says whether a
+ * model is set up (never its key). A request that goes away stops the generation and
+ * leaves no file.
  */
 import type { ResolvedSlidevOptions } from '@slidev/types'
 import type { Plugin, ViteDevServer } from 'vite'
@@ -14,6 +21,8 @@ import fs from 'node:fs/promises'
 import { constants as fsConstants } from 'node:fs'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { readImageConfig } from '@syv/prezzi/lib/image-config.mjs'
+import { generateImage, ImageGenerationError, type ImageConfig } from './image-generate.ts'
 
 const maxImageSize = 10 * 1024 * 1024
 const maxRequestSize = maxImageSize + 64 * 1024
@@ -271,15 +280,136 @@ function serveUploadedImage(userRoot: string, req: IncomingMessage, res: ServerR
   })()
 }
 
-export function createImageUploadPlugin({ userRoot }: ResolvedSlidevOptions): Plugin {
+/** Writes a checked image to public/uploads/<random>.<ext> and returns its file name. */
+async function saveUpload(userRoot: string, image: Buffer, ext: string, written: Set<string>) {
+  const filename = `${randomBytes(16).toString('hex')}.${ext}`
+  const uploadDir = path.resolve(userRoot, 'public', 'uploads')
+  const publicDir = path.resolve(userRoot, 'public')
+  if (!uploadDir.startsWith(`${publicDir}${path.sep}`))
+    throw new Error('Upload path is invalid')
+  await fs.mkdir(uploadDir, { recursive: true })
+  const [publicInfo, info] = await Promise.all([fs.lstat(publicDir), fs.lstat(uploadDir)])
+  if (!publicInfo.isDirectory() || publicInfo.isSymbolicLink() || !info.isDirectory() || info.isSymbolicLink())
+    throw new Error('Unsafe upload directory')
+  await fs.writeFile(path.join(uploadDir, filename), image, { flag: 'wx' })
+  written.add(filename)
+  return filename
+}
+
+const maxPromptLength = 2000
+const generationTimeout = 3 * 60 * 1000
+
+export interface ImageGenerationDeps {
+  readConfig?: () => Promise<ImageConfig | null>
+  fetch?: typeof globalThis.fetch
+  timeoutMs?: number
+  orphanTimeoutMs?: number
+}
+
+/** POST /__syv_image { prompt }: the image model's answer, saved as an upload. */
+function generateImageRoute(userRoot: string, written: Set<string>, pending: Map<string, ReturnType<typeof setTimeout>>, active: { count: number }, deps: ImageGenerationDeps) {
+  const readConfig = deps.readConfig ?? (() => readImageConfig() as Promise<ImageConfig | null>)
+  return (req: IncomingMessage, res: ServerResponse) => {
+    const address = req.socket?.remoteAddress ?? ''
+    const loopback = address === '::1' || address === '127.0.0.1' || address.startsWith('::ffff:127.')
+    if (!loopback) { json(res, 403, { error: 'Image generation is available from this machine only' }); return }
+    // A same-origin GET carries no Origin header; Sec-Fetch-Site still names another site.
+    const site = req.headers['sec-fetch-site']
+    if (req.method === 'GET' ? !!site && site !== 'same-origin' : !isTrustedSameOriginRequest(req)) {
+      json(res, 403, { error: 'Cross-origin request is not allowed' })
+      return
+    }
+    if (req.method === 'GET' && (req.url ?? '/') === '/') {
+      readConfig().then((config) => {
+        json(res, 200, config && !config.problem
+          ? { configured: true, provider: config.provider, model: config.model }
+          : { configured: false, ...(config?.problem ? { problem: config.problem } : {}) })
+      }, () => json(res, 200, { configured: false }))
+      return
+    }
+    if (req.method === 'POST' && (req.url ?? '/') === '/ack') {
+      const filename = /^\/([a-f0-9]{32}\.(?:png|jpg))$/.exec(String(req.headers['x-syv-image'] ?? ''))?.[1]
+      if (!filename || !written.has(filename)) { json(res, 404, { error: 'Unknown generated image' }); return }
+      const timer = pending.get(filename)
+      if (timer) clearTimeout(timer)
+      pending.delete(filename)
+      json(res, 200, {})
+      return
+    }
+    if (req.method !== 'POST' || (req.url ?? '/') !== '/') {
+      json(res, 405, { error: 'Method not allowed' })
+      return
+    }
+    // JSON only: a page elsewhere can't send it without a preflight.
+    if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) {
+      json(res, 415, { error: 'Expected application/json' })
+      return
+    }
+    if (active.count >= 1) { json(res, 429, { reason: 'unavailable', detail: 'An image is already being generated' }); return }
+    active.count++
+    let activeSlot = true
+    const releaseSlot = () => { if (activeSlot) { activeSlot = false; active.count-- } }
+    // The page went away (cancel, reload, closed tab): stop the model, save nothing.
+    const gone = new AbortController()
+    res.once?.('close', () => { if (!res.writableFinished) gone.abort() })
+    const fail = (status: number, reason: string, detail = '') => {
+      releaseSlot()
+      json(res, status, { error: detail || reason, reason, ...(detail ? { detail } : {}) })
+    }
+    collectBody(req, 64 * 1024).then(async (body) => {
+      let prompt: unknown
+      try { prompt = JSON.parse(body.toString('utf8'))?.prompt } catch {}
+      if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > maxPromptLength)
+        return fail(400, 'prompt', `A prompt of 1 to ${maxPromptLength} characters is required`)
+      const config = await readConfig().catch(() => null)
+      const signal = AbortSignal.any([gone.signal, AbortSignal.timeout(deps.timeoutMs ?? generationTimeout)])
+      const result = await generateImage(prompt.trim(), config, { fetch: deps.fetch, signal })
+      if (gone.signal.aborted) return
+      const type = result.data.length <= maxImageSize ? getImageType(result.data) : undefined
+      if (!type)
+        return fail(502, 'failed', result.data.length > maxImageSize ? 'The image is larger than 10 MB' : 'The model did not answer with a PNG or JPEG image')
+      const filename = await saveUpload(userRoot, result.data, type.ext, written)
+      if (gone.signal.aborted) {
+        written.delete(filename)
+        await fs.unlink(path.join(userRoot, 'public', 'uploads', filename)).catch(() => {})
+        return
+      }
+      pending.set(filename, setTimeout(() => {
+        pending.delete(filename)
+        // The slide write may have succeeded even when both its HTTP response and
+        // the client's acknowledgement were lost. Only collect the file when the
+        // deck confirms it is not referenced; unreadable slide state is inconclusive.
+        void fs.readFile(path.join(userRoot, 'slides.md'), 'utf8').then((slides) => {
+          if (slides.includes(`/uploads/${filename}`)) return
+          if (!written.delete(filename)) return
+          return fs.unlink(path.join(userRoot, 'public', 'uploads', filename)).catch(() => {})
+        }).catch(() => {})
+      }, deps.orphanTimeoutMs ?? 5 * 60 * 1000).unref())
+      releaseSlot()
+      json(res, 200, { url: `/uploads/${filename}` })
+    }).catch((error: unknown) => {
+      if (gone.signal.aborted) return
+      if (error instanceof ImageGenerationError)
+        return fail(error.reason === 'not-configured' || error.reason === 'config' ? 503 : 502, error.reason, error.detail)
+      if ((error as Error)?.message === 'Request too large')
+        return fail(413, 'prompt', 'The request is too large')
+      fail(500, 'failed', 'Could not save the image')
+    }).finally(releaseSlot)
+  }
+}
+
+export function createImageUploadPlugin({ userRoot }: ResolvedSlidevOptions, deps: ImageGenerationDeps = {}): Plugin {
   // Files this server wrote, the only ones DELETE may remove.
   const written = new Set<string>()
+  const pending = new Map<string, ReturnType<typeof setTimeout>>()
+  const active = { count: 0 }
   return {
     name: 'syv-image-upload',
     apply: 'serve',
     configureServer(server: ViteDevServer) {
       const base = server.config.base.replace(/\/$/, '')
       server.middlewares.use((req, res, next) => serveUploadedImage(userRoot, req, res, next, base))
+      server.middlewares.use(`${base}/__syv_image`, generateImageRoute(userRoot, written, pending, active, deps))
       server.middlewares.use(`${base}/__syv_upload`, (req, res) => {
         if (!isTrustedSameOriginRequest(req)) {
           json(res, 403, { error: 'Cross-origin upload is not allowed' })
@@ -292,6 +422,9 @@ export function createImageUploadPlugin({ userRoot }: ResolvedSlidevOptions): Pl
             return
           }
           fs.unlink(path.join(path.resolve(userRoot, 'public', 'uploads'), filename)).then(() => {
+            const timer = pending.get(filename)
+            if (timer) clearTimeout(timer)
+            pending.delete(filename)
             written.delete(filename)
             json(res, 200, {})
           }, () => json(res, 500, { error: 'Could not remove image' }))
@@ -321,20 +454,7 @@ export function createImageUploadPlugin({ userRoot }: ResolvedSlidevOptions): Pl
             json(res, 415, { error: 'Unsupported or invalid image type' })
             return
           }
-          const filename = `${randomBytes(16).toString('hex')}.${type.ext}`
-          const uploadDir = path.resolve(userRoot, 'public', 'uploads')
-          const publicDir = path.resolve(userRoot, 'public')
-          if (!uploadDir.startsWith(`${publicDir}${path.sep}`)) {
-            json(res, 500, { error: 'Upload path is invalid' })
-            return
-          }
-          return fs.mkdir(uploadDir, { recursive: true }).then(async () => {
-            const [publicInfo, info] = await Promise.all([fs.lstat(publicDir), fs.lstat(uploadDir)])
-            if (!publicInfo.isDirectory() || publicInfo.isSymbolicLink() || !info.isDirectory() || info.isSymbolicLink())
-              throw new Error('Unsafe upload directory')
-            await fs.writeFile(path.join(uploadDir, filename), image, { flag: 'wx' })
-            written.add(filename)
-          }).then(() => {
+          return saveUpload(userRoot, image, type.ext, written).then((filename) => {
             json(res, 200, { url: `/uploads/${filename}` })
           })
         }).catch((error: unknown) => {

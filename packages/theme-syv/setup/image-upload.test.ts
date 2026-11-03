@@ -407,3 +407,131 @@ describe('upload limits', () => {
     assert.deepEqual(await fs.readdir(path.join(root, 'public', 'uploads')), [other])
   }))
 })
+
+function imageRoute(userRoot: string, deps: Parameters<typeof createImageUploadPlugin>[1]) {
+  const handlers = new Map<string, (req: any, res: any, next?: any) => void>()
+  const server = { config: { base: '/' }, middlewares: { use: (...args: any[]) => { if (args.length === 2) handlers.set(args[0], args[1]) } } }
+  createImageUploadPlugin({ userRoot } as any, deps).configureServer?.(server as any)
+  return { generate: handlers.get('/__syv_image')!, upload: handlers.get('/__syv_upload')! }
+}
+
+/** Like invoke, with a response that can close early (the page went away). */
+function call(handler: (req: any, res: any) => void, method: string, headers: Record<string, string>, body?: unknown, url = '/', remoteAddress = '127.0.0.1') {
+  const req = new EventEmitter() as any
+  Object.assign(req, { method, url, headers, socket: { remoteAddress }, resume: () => {} })
+  const res = new EventEmitter() as any
+  const done = new Promise<{ status: number, body: any }>((resolve) => {
+    Object.assign(res, {
+      statusCode: 0,
+      setHeader: () => {},
+      end: (text?: string) => { res.writableFinished = true; resolve({ status: res.statusCode, body: text ? JSON.parse(text) : undefined }); res.emit('close') },
+    })
+  })
+  handler(req, res)
+  if (body !== undefined) queueMicrotask(() => { req.emit('data', Buffer.from(JSON.stringify(body))); req.emit('end') })
+  return { done, close: () => res.emit('close') }
+}
+
+const jsonOrigin = { ...sameOrigin, 'content-type': 'application/json' }
+const configured = async () => ({ provider: 'openai', url: 'http://fake/v1', key: 'sk-secret', model: 'm' })
+const answering = (data: Buffer) => (async () => Response.json({ data: [{ b64_json: data.toString('base64') }] })) as unknown as typeof fetch
+
+describe('image from prompt', () => {
+  it('says whether a model is set up, without its key or url', () => withDeck(async (root) => {
+    const off = await call(imageRoute(root, { readConfig: async () => null }).generate, 'GET', { 'sec-fetch-site': 'same-origin' }).done
+    assert.deepEqual(off, { status: 200, body: { configured: false } })
+    const on = await call(imageRoute(root, { readConfig: configured }).generate, 'GET', {}).done
+    assert.deepEqual(on.body, { configured: true, provider: 'openai', model: 'm' })
+    const broken = await call(imageRoute(root, { readConfig: async () => ({ ...(await configured()), problem: 'Unknown image provider "x"' }) }).generate, 'GET', {}).done
+    assert.deepEqual(broken.body, { configured: false, problem: 'Unknown image provider "x"' })
+    assert.equal((await call(imageRoute(root, { readConfig: configured }).generate, 'GET', { 'sec-fetch-site': 'cross-site' }).done).status, 403)
+  }))
+
+  it('rejects non-loopback clients and caps concurrent provider jobs', () => withDeck(async (root) => {
+    const remote = imageRoute(root, { readConfig: configured })
+    assert.equal((await call(remote.generate, 'GET', {}, undefined, '/', '192.168.1.20').done).status, 403)
+    let resolve!: (response: globalThis.Response) => void
+    const slowFetch = (() => new Promise<globalThis.Response>(r => { resolve = r })) as unknown as typeof fetch
+    const route = imageRoute(root, { readConfig: configured, fetch: slowFetch })
+    const first = call(route.generate, 'POST', jsonOrigin, { prompt: 'first' })
+    await new Promise(resolve => setTimeout(resolve, 5))
+    const second = await call(route.generate, 'POST', jsonOrigin, { prompt: 'second' }).done
+    assert.equal(second.status, 429)
+    resolve(globalThis.Response.json({ data: [{ b64_json: minimalPng().toString('base64') }] }))
+    assert.equal((await first.done).status, 200)
+  }))
+
+  it('expires unacknowledged files but preserves acknowledged or persisted insertions', () => withDeck(async (root) => {
+    const route = imageRoute(root, { readConfig: configured, fetch: answering(minimalPng()), orphanTimeoutMs: 20 })
+    const acknowledged = await call(route.generate, 'POST', jsonOrigin, { prompt: 'inserted' }).done
+    const filename = acknowledged.body.url.slice('/uploads/'.length)
+    const directory = path.join(root, 'public', 'uploads')
+    const ackHeaders = { ...jsonOrigin, 'x-syv-image': `/${filename}` }
+    assert.equal((await call(route.generate, 'POST', ackHeaders, undefined, '/ack').done).status, 200)
+    const orphan = await call(route.generate, 'POST', jsonOrigin, { prompt: 'lost response' }).done
+    const orphanPath = path.join(directory, orphan.body.url.slice('/uploads/'.length))
+    const committed = await call(route.generate, 'POST', jsonOrigin, { prompt: 'response and ack lost' }).done
+    const committedPath = path.join(directory, committed.body.url.slice('/uploads/'.length))
+    await fs.writeFile(path.join(root, 'slides.md'), `<img src="${committed.body.url}">`)
+    await new Promise(resolve => setTimeout(resolve, 35))
+    assert.deepEqual((await fs.readdir(directory)).sort(), [filename, path.basename(committedPath)].sort())
+    await assert.rejects(fs.stat(orphanPath))
+    await fs.stat(committedPath)
+  }))
+
+  it('saves the generated image as an upload that the upload route can remove again', () => withDeck(async (root) => {
+    const route = imageRoute(root, { readConfig: configured, fetch: answering(minimalPng()) })
+    const result = await call(route.generate, 'POST', jsonOrigin, { prompt: '  a fox  ' }).done
+    assert.equal(result.status, 200)
+    assert.match(result.body.url, /^\/uploads\/[a-f0-9]{32}\.png$/)
+    const file = path.join(root, 'public', 'uploads', result.body.url.slice('/uploads/'.length))
+    assert.deepEqual(await fs.readFile(file), minimalPng())
+    assert.equal((await invoke(route.upload, result.body.url.slice('/uploads'.length), 'DELETE', { headers: sameOrigin })).statusCode, 200)
+    await assert.rejects(fs.stat(file))
+  }))
+
+  it('refuses other origins, non-JSON bodies and empty or long prompts', () => withDeck(async (root) => {
+    const route = imageRoute(root, { readConfig: configured, fetch: answering(minimalPng()) })
+    assert.equal((await call(route.generate, 'POST', { ...jsonOrigin, origin: 'http://evil.test' }, { prompt: 'x' }).done).status, 403)
+    assert.equal((await call(route.generate, 'POST', { ...jsonOrigin, 'content-type': 'text/plain' }, { prompt: 'x' }).done).status, 415)
+    for (const prompt of ['', '   ', 'x'.repeat(2001), 7])
+      assert.deepEqual((await call(route.generate, 'POST', jsonOrigin, { prompt }).done).body.reason, 'prompt')
+    await assert.rejects(fs.stat(path.join(root, 'public', 'uploads')))
+  }))
+
+  it('answers a missing model, a provider error or a non-image with a reason and writes nothing', () => withDeck(async (root) => {
+    const none = await call(imageRoute(root, { readConfig: async () => null }).generate, 'POST', jsonOrigin, { prompt: 'x' }).done
+    assert.deepEqual([none.status, none.body.reason], [503, 'not-configured'])
+    const denied = await call(imageRoute(root, { readConfig: configured, fetch: (async () => Response.json({ error: 'bad key sk-secret' }, { status: 401 })) as any }).generate, 'POST', jsonOrigin, { prompt: 'x' }).done
+    assert.deepEqual([denied.status, denied.body.reason], [502, 'credentials'])
+    assert.equal(JSON.stringify(denied.body).includes('sk-secret'), false)
+    const svg = await call(imageRoute(root, { readConfig: configured, fetch: answering(Buffer.from('<svg/>')) }).generate, 'POST', jsonOrigin, { prompt: 'x' }).done
+    assert.deepEqual([svg.status, svg.body.reason], [502, 'failed'])
+    await assert.rejects(fs.stat(path.join(root, 'public', 'uploads')))
+  }))
+
+  it('stops the provider and saves nothing when the page goes away', () => withDeck(async (root) => {
+    let seen: AbortSignal | undefined
+    let answer!: () => void
+    const fetch = ((_url: string, init: RequestInit) => new Promise((resolve, reject) => {
+      seen = init.signal!
+      seen.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))
+      answer = () => resolve(globalThis.Response.json({ data: [{ b64_json: minimalPng().toString('base64') }] }))
+    })) as unknown as typeof globalThis.fetch
+    const pending = call(imageRoute(root, { readConfig: configured, fetch }).generate, 'POST', jsonOrigin, { prompt: 'x' })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    pending.close()
+    assert.equal(seen?.aborted, true)
+    answer()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    await assert.rejects(fs.stat(path.join(root, 'public', 'uploads')))
+  }))
+
+  it('gives up after the timeout', () => withDeck(async (root) => {
+    const fetch = ((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      init.signal!.addEventListener('abort', () => reject(init.signal!.reason))
+    })) as unknown as typeof globalThis.fetch
+    const result = await call(imageRoute(root, { readConfig: configured, fetch, timeoutMs: 20 }).generate, 'POST', jsonOrigin, { prompt: 'x' }).done
+    assert.deepEqual([result.status, result.body.reason], [502, 'timeout'])
+  }))
+})

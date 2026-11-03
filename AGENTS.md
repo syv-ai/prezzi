@@ -246,6 +246,18 @@ listed in `setup/visual-elements.ts` (a textbox, an uploaded image), written to 
 HTML marked `data-visual-inserted="<kind>"`; a new kind is one entry in that table. The canvas keeps only what belongs
 to the selection: outlines and handles.
 
+**Billede fra prompt** in the + menu has the machine's own image model draw an image, which is
+then saved and inserted exactly like an uploaded one. The model is configured per machine, never
+in a deck and never sent to the browser: an `image` section in `~/.config/prezzi/config.json`
+(`{ "image": { "provider": "huggingface" | "openai", "key": "…", "url": "…", "model": "…" } }`),
+overridden field by field by `PREZZI_IMAGE_PROVIDER` / `_URL` / `_KEY` / `_MODEL`
+(`packages/cli/lib/image-config.mjs`). `huggingface` (the default, model
+`Tongyi-MAI/Z-Image-Turbo`) posts `{ inputs }` to Hugging Face inference; `openai` is any
+OpenAI-compatible `<url>/images/generations`; `elevenlabs` starts and polls an async image
+flow. The provider calls live in
+`packages/theme-syv/setup/image-generate.ts`, the dev-server route (`/__syv_image`) in
+`setup/image-upload.ts`, and the nav's prompt, progress and errors in `setup/image-prompt.ts`.
+
 ## Adding a layout to the theme
 
 Layouts live in `packages/theme-syv/layouts/` (block layouts in

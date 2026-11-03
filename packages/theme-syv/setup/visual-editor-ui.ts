@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import type { ElementKindName } from './visual-elements'
+import type { ElementInput, ElementKindName } from './visual-elements'
 import type { FormatChange } from './visual-inline'
 
 /**
@@ -26,7 +26,7 @@ export const editorUi = reactive({
   redo: () => {},
   discard: () => {},
   /** Adds an element from the + menu to the shown slide; rejects with a message to show. */
-  insert: async (_kind: ElementKindName, _file?: File) => {},
+  insert: async (_kind: ElementKindName, _source?: File | ElementInput) => {},
   /** Text is being edited and takes formatting; what its selected characters have. */
   format: { available: false, strong: false, em: false, u: false, s: false, fontSize: '', color: '' },
   /** Formats the selected characters of the text being edited (the word at a caret). */

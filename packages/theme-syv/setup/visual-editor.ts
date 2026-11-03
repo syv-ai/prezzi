@@ -5,7 +5,7 @@ import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, nextDraftSave, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
 import type { AuthorChange } from './visual-structure'
-import { editorOwnsWidth, elementKinds, freePlacement, insertedKind, insertedTextBoxShape, type ElementKindName, type Placed } from './visual-elements'
+import { editorOwnsWidth, elementKinds, freePlacement, insertedKind, insertedTextBoxShape, type ElementInput, type ElementKindName, type Placed } from './visual-elements'
 import type { VisualChange } from './visual-sync'
 import { classifyOwner, lockedMessage, propBinding, renderOwnerFile, sourceElement, sourceText } from './visual-source'
 import { formatMarker } from './visual-prop-marker'
@@ -1467,8 +1467,15 @@ const VisualEditor = defineComponent({
         throw new ForAuthor(response.status === 413 ? 'Billedet er for stort (højst 10 MB).' : response.status === 415 ? 'Billedet skal være PNG eller JPEG.' : 'Billedet kunne ikke uploades.')
       return result.url as string
     }
-    /** Adds a `kind` element to the shown slide; a kind that takes a file gets `file` uploaded first. */
-    const insertElement = async (kind: ElementKindName, file?: File) => {
+    /**
+     * Adds a `kind` element to the shown slide; a kind that takes a file gets `file`
+     * uploaded first. A prompt kind is given its generated image as `input.url` and is
+     * written as the kind it stands for; that image stays the caller's to remove.
+     */
+    const insertElement = async (kind: ElementKindName, source?: File | ElementInput) => {
+      const file = source instanceof File ? source : undefined
+      const given = source instanceof File ? undefined : source
+      const prompted = (elementKinds[kind] as { prompt?: { as: ElementKindName } }).prompt
       if (locked.value || structuring || failed.value || composing || dragging || (syncing.value && !syncPromise))
         throw new ForAuthor('Editoren er optaget; prøv igen om et øjeblik.')
       const slideNo = slideNumber()
@@ -1480,12 +1487,14 @@ const VisualEditor = defineComponent({
         // Placed before anything is uploaded, so a slide that can't take it leaves no file behind.
         const placement = placementFor(kind)
         if ('accept' in elementKinds[kind] && !file) throw new ForAuthor('Vælg en fil.')
+        if (prompted && typeof given?.url !== 'string') throw new ForAuthor('Der er intet billede at indsætte.')
         syncing.value = true
         if (file) url = await upload(file)
         const identity = crypto.randomUUID()
-        const author: AuthorChange = { action: 'author', slideNumber: slideNo, element: kind, ...placement, identity,
-          ...elementKinds[kind].initial, ...(file ? { url, alt: file.name } : {}) }
+        const author: AuthorChange = { action: 'author', slideNumber: slideNo, element: prompted?.as ?? kind, ...placement, identity,
+          ...elementKinds[kind].initial, ...(file ? { url, alt: file.name } : {}), ...(prompted ? { url: given!.url, alt: given!.alt } : {}) }
         await postStructure(author)
+        if (prompted) void fetch(`${import.meta.env.BASE_URL}__syv_image/ack`, { method: 'POST', headers: { 'x-syv-image': `/${String(given!.url).slice('/uploads/'.length)}` } }).catch(() => {})
         url = undefined
         history.recordStructure({ action: 'author', slideNumber: slideNo, identity, author })
         historyVersion.value++
@@ -1655,6 +1664,8 @@ const VisualEditor = defineComponent({
         }
         return
       }
+      // Typing in a field of the editor's own chrome (the + menu's prompt) is that field's.
+      if (event.target instanceof Element && event.target.closest('[data-visual-editor] :is(input, textarea)')) return
       if (event.key === 'Tab' && event.target === selected.value) {
         unlockShortcuts?.()
         unlockShortcuts = undefined

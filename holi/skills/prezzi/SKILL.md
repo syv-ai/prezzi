@@ -89,6 +89,12 @@ slide skeleton (a title zone, then a centred content pane above the footer):
 - **A component that animates in JS** (`requestAnimationFrame`, timers) shows its end state
   when `useNav().isPrintMode` is true (import `useNav` from `@slidev/client`), so exports
   catch it finished. CSS animations and transitions need nothing: exports finish them.
+- **Images from a prompt**: the editor's + menu → **Billede fra prompt** draws an image with
+  the machine's own model and inserts it like an uploaded file (saved in the deck's
+  `public/uploads/`). The model is set in `~/.config/prezzi/config.json`, never in the deck:
+  `{ "image": { "provider": "huggingface" | "openai", "key": "…", "url": "…", "model": "…" } }`
+  (`url` and `model` optional; Hugging Face defaults to `Tongyi-MAI/Z-Image-Turbo`). Never
+  write or ask for the key in a deck file; point the user to that file instead.
 - **Audience participation** (polls, word clouds, Q&A, quizzes answered from phones): the
   `Audience*` components around plain HTML, with `audience: true` in the headmatter.
   `references/audience.md` has the forms, the set-up and what is stored.

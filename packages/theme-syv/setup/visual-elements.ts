@@ -16,6 +16,12 @@ interface ElementKind {
   size: { width: number; height: number }
   /** File types the person picks first; the file is uploaded and passed as `url`. */
   accept?: string
+  /**
+   * Described in words instead: the person writes a prompt, the dev server's image
+   * model draws it (POST /__syv_image, setup/image-upload.ts), and the result is
+   * written as the `as` kind with its `url`, the same element a file would give.
+   */
+  prompt?: { as: 'image' }
   /** Edited as text in place, so it resizes by width only. */
   textBox: boolean
   /** What a new one starts with, before the person edits it. */
@@ -30,6 +36,14 @@ const escape = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&q
 
 /** Where uploads land: public/uploads/<random>.<png|jpg>, served as /uploads/…. */
 export const uploadedImageUrl = /^\/uploads\/[a-f0-9]{32}\.(?:png|jpg)$/
+
+const imageElement = {
+  size: { width: 28, height: 28 },
+  textBox: false,
+  initial: {},
+  invalid: (input: ElementInput) => typeof input.url === 'string' && uploadedImageUrl.test(input.url) ? '' : 'Invalid uploaded image URL',
+  markup: (input: ElementInput, attributes: string, style: string) => `<div class="slide-element-image" ${attributes} style="${style}"><img src="${input.url!}" alt="${escape(String(input.alt ?? '').slice(0, 500))}" draggable="false" style="width:100%;height:100%;object-fit:contain;pointer-events:none" /></div>`,
+}
 
 function audienceKind(kind: keyof typeof audienceKinds, size: ElementKind['size']): ElementKind {
   return {
@@ -51,15 +65,8 @@ export const elementKinds = {
     invalid: input => typeof input.text === 'string' ? '' : 'Invalid textbox text',
     markup: (input, attributes, style) => `<p class="body-prose" ${attributes} style="${style};margin:0">${escape(input.text!)}</p>`,
   },
-  image: {
-    label: 'Billede fra fil',
-    size: { width: 28, height: 28 },
-    accept: 'image/png,image/jpeg',
-    textBox: false,
-    initial: {},
-    invalid: input => typeof input.url === 'string' && uploadedImageUrl.test(input.url) ? '' : 'Invalid uploaded image URL',
-    markup: (input, attributes, style) => `<div class="slide-element-image" ${attributes} style="${style}"><img src="${input.url!}" alt="${escape(String(input.alt ?? '').slice(0, 500))}" draggable="false" style="width:100%;height:100%;object-fit:contain;pointer-events:none" /></div>`,
-  },
+  image: { label: 'Billede fra fil', accept: 'image/png,image/jpeg', ...imageElement },
+  generated: { label: 'Billede fra prompt', prompt: { as: 'image' }, ...imageElement },
   // Audience elements (setup/audience-markup.ts): a component whose question and options are its slot text.
   poll: audienceKind('poll', { width: 60, height: 50 }),
   cloud: audienceKind('cloud', { width: 60, height: 45 }),
@@ -94,9 +101,9 @@ export function editorOwnsWidth(width: string | undefined, widthMarker: boolean,
   return insertedTextBox && /^\d+(?:\.\d+)?%$/.test(width.trim()) && (sourceWidth === undefined || sourceWidth === width.trim())
 }
 
-/** The kind a `data-visual-inserted` value names, if it names one. */
+/** The kind a `data-visual-inserted` value names; a prompt kind is written as another, so it never does. */
 export function insertedKind(marker: string | null | undefined): ElementKindName | undefined {
-  return marker && Object.hasOwn(elementKinds, marker) ? marker as ElementKindName : undefined
+  return marker && Object.hasOwn(elementKinds, marker) && !('prompt' in elementKinds[marker as ElementKindName]) ? marker as ElementKindName : undefined
 }
 
 export interface Placed { x: number; y: number; width: number; height: number }
