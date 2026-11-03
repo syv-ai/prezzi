@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useSlideContext } from '@slidev/client'
+import { useNav } from '@slidev/client/composables/useNav.ts'
+import { audienceUi } from '../setup/audience-ui'
 import { useAudienceElement } from '../setup/use-audience-element'
 import { useSlotRows } from '../setup/use-slot-rows'
 
 /**
  * A quiz question. The slot holds the question (text, images) and `ul > li`
- * options; `data-correct` marks the right one. Started from the nav bar; the
- * countdown runs on the slide and the answers are revealed when time is up.
+ * options; `data-correct` marks the right one. In the live deck it takes one
+ * click step: arriving shows the question ("Gør dig klar" on phones), Next starts
+ * the countdown, and the answers are revealed when time is up or everyone answered.
  */
 const props = defineProps<{ audienceId?: string; seconds?: number | string; noJoin?: boolean }>()
 const body = ref<HTMLElement>()
@@ -15,7 +19,26 @@ const seconds = computed(() => {
   const n = Math.round(Number(props.seconds ?? 20))
   return Number.isFinite(n) && n > 0 ? Math.min(n, 600) : 20
 })
-const { mode, summary, problem, code, joinUrl, quiz } = useAudienceElement('quiz', props, slot, () => ({ seconds: seconds.value }))
+const { mode, summary, problem, code, joinUrl, quiz, live } = useAudienceElement('quiz', props, slot, () => ({ seconds: seconds.value }))
+
+// The click step that starts the quiz: dev server only, so builds and exports keep their clicks.
+// Every window showing the slide sends start-quiz; the session starts it once and never again.
+const { $clicksContext, $page } = useSlideContext()
+const { currentSlideNo } = useNav()
+const clickKey = `audience-quiz-${Math.random().toString(36).slice(2)}`
+onMounted(() => {
+  if (!import.meta.env.DEV || !audienceUi.enabled || !$clicksContext) return
+  const info = $clicksContext.calculateSince('+1')
+  if (!info) return
+  $clicksContext.register(clickKey, info)
+  // Only a step forward on this slide starts it: arriving (also from the next slide, at its last
+  // click) or a jump past the slide never does.
+  watch(() => $clicksContext.current, (now, before) => {
+    if (before < info.start && now >= info.start && live.value && currentSlideNo.value === $page.value && quiz.value?.endsAt === undefined)
+      audienceUi.act({ type: 'start-quiz', id: props.audienceId! })
+  })
+})
+onBeforeUnmount(() => $clicksContext?.unregister(clickKey))
 const rows = useSlotRows(body, slot)
 const result = computed(() => summary.value?.kind === 'quiz' ? summary.value : null)
 const revealed = computed(() => !!result.value?.revealed)

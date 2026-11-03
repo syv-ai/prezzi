@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  acceptAnswer, emptyResults, hasAnswers, hideItem, leaderboard, normaliseWord, openQuiz, qaState, quizPoints,
-  resetElement, summarize, upsertElement, type ElementSpec, type ResultsFile,
+  acceptAnswer, emptyResults, everyoneAnswered, hasAnswers, hideItem, leaderboard, liveFrom, mergeBack, normaliseWord, openQuiz,
+  qaState, quizPoints, resetElement, revealQuiz, summarize, upsertElement, type ElementSpec, type ResultsFile,
 } from './audience-results.ts'
 
 const room = { code: 'ABCDE', secret: 's', joinUrl: 'https://join.test/ABCDE', openedAt: 0, rehearsal: false, locale: 'da' as const }
@@ -117,4 +117,85 @@ test('reset empties answers, questions and hidden items', () => {
 
 test('an answer for an element the file does not know is rejected', () => {
   assert.equal(answer(file(), 'nope', 'x', 0).accepted, false)
+})
+
+const cloud: ElementSpec = { id: 'c', kind: 'cloud', content: content() }
+
+function rehearsal(): ResultsFile {
+  const f = emptyResults({ ...room, rehearsal: true })
+  upsertElement(f, poll)
+  upsertElement(f, cloud)
+  answer(f, 'p', 'x', 1)
+  answer(f, 'c', 'x', 'kage')
+  f.room.activeId = 'p'
+  return f
+}
+
+test('live file: same code, no answers, rounds go up so phones see new questions', () => {
+  const r = rehearsal()
+  const live = liveFrom(r, 5000)
+  assert.deepEqual(
+    { code: live.room.code, secret: live.room.secret, joinUrl: live.room.joinUrl, rehearsal: live.room.rehearsal, openedAt: live.room.openedAt, stoppedAt: live.room.stoppedAt },
+    { code: 'ABCDE', secret: 's', joinUrl: 'https://join.test/ABCDE', rehearsal: false, openedAt: 5000, stoppedAt: null },
+  )
+  assert.deepEqual(live.participants, r.participants)
+  assert.deepEqual(live.elements.p!.answers, [])
+  assert.equal(live.elements.p!.round, 1)
+  assert.equal(live.elements.p!.touched, undefined)
+  assert.deepEqual(live.elements.p!.spec, r.elements.p!.spec)
+  assert.equal(hasAnswers(live), false)
+  assert.equal(r.elements.p!.answers.length, 1, 'the rehearsal keeps its answers')
+  assert.equal(r.room.rehearsal, true)
+})
+
+test('merge back: live answers return to the rehearsal file, which is open again', () => {
+  const r = rehearsal()
+  r.room.stoppedAt = 6000
+  const live = liveFrom(r, 5000)
+  answer(live, 'p', 'y', 2, 7000, 'ny')
+  live.room.activeId = 'p'
+  mergeBack(r, live)
+  assert.deepEqual(r.elements.p!.answers.map(a => a.pid), ['y'])
+  assert.equal(r.elements.p!.round, 1)
+  assert.equal(r.participants.y?.name, 'ny')
+  assert.equal(r.participants.x?.name, 'name-x')
+  assert.equal(r.room.stoppedAt, null)
+  assert.equal(r.room.rehearsal, true)
+  assert.equal(r.room.activeId, 'p')
+})
+
+test('merge back: an element untouched during live keeps its rehearsal answers and round', () => {
+  const r = rehearsal()
+  const live = liveFrom(r, 5000)
+  answer(live, 'p', 'y', 2, 7000)
+  mergeBack(r, live)
+  assert.deepEqual(r.elements.c!.answers.map(a => a.value), ['kage'])
+  assert.equal(r.elements.c!.round, undefined)
+})
+
+test('touched: shown or answered', () => {
+  const f = file(poll)
+  assert.equal(f.elements.p!.touched, true)
+  const live = liveFrom(f, 1)
+  assert.equal(live.elements.p!.touched, undefined)
+  answer(live, 'p', 'x', 9)
+  assert.equal(live.elements.p!.touched, undefined, 'a rejected answer does not touch')
+  answer(live, 'p', 'x', 0)
+  assert.equal(live.elements.p!.touched, true)
+})
+
+test('everyone answered: all connected answered; not when one has not; not when the set is empty or smaller than count', () => {
+  const s = (...pids: string[]) => new Set(pids)
+  assert.equal(everyoneAnswered(s('a', 'b'), s('a', 'b'), 2), true)
+  assert.equal(everyoneAnswered(s('a', 'b'), s('a'), 2), false)
+  assert.equal(everyoneAnswered(s(), s(), 0), false)
+  assert.equal(everyoneAnswered(s('a'), s('a'), 3), false)
+})
+
+test('quiz: no answers after the reveal', () => {
+  const f = file({ id: 'z', kind: 'quiz', content: content(), options: ['A', 'B'], correct: [1], seconds: 20 })
+  openQuiz(f, 'z', { openedAt: 100, deadline: 20_100 })
+  assert.equal(answer(f, 'z', 'a', 1, 200).accepted, true)
+  revealQuiz(f, 'z')
+  assert.equal(answer(f, 'z', 'b', 1, 300).accepted, false)
 })

@@ -40,6 +40,13 @@ declare module '#slidev/custom-nav-controls' {
   export default component
 }
 
+declare module '#slidev/presenter-panel' {
+  import type { ComponentOptions } from 'vue'
+
+  const component: ComponentOptions
+  export default component
+}
+
 declare module '#slidev/setups/shiki' {
   import type { ShikiSetup } from '@slidev/types'
 

@@ -71,9 +71,9 @@ audience simulate <code>
   --phones <n>               how many phones, default 30
   --server <url>             the join server, default from ~/.config/prezzi/config.json
                              or PREZZI_JOIN_URL
-  Joins room <code> (shown in the nav bar after "Start øvelse") with fake phones
-  that answer every question at random, a few seconds apart, until Ctrl+C. For
-  rehearsing in a rehearsal room; in a real room their answers count.
+  Joins room <code> (shown in presenter view, or in the nav bar after "Test med
+  telefon") with fake phones that answer every question at random, a few seconds
+  apart, until Ctrl+C. For rehearsing in Øvelse; once live, their answers count.
 
 Behaviour
   Checkout   Inside a prezzi checkout or worktree, its decks and engine are

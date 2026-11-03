@@ -113,6 +113,11 @@ button (next to Export) opens a view in the default browser, at the current slid
 its Holi tab, so keep that tab open while presenting; if it closes, presenter view says so and
 carries on when the tab is opened again.
 
+For a deck with audience participation, presenter view opens the room in Øvelse and its panel,
+above the notes, runs the session: **Gå live**, then next/previous only (a quiz starts on Next,
+the end slide thanks the phones), and **Afslut nu**. **Test med telefon** in the deck's nav bar
+tries the room before the talk. `references/audience.md` has the whole flow.
+
 ## Exporting and sharing a deck
 
 The person exports from the deck itself: the download button in the deck's nav bar offers

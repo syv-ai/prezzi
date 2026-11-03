@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PresenterPanel from '#slidev/presenter-panel'
 import { useHead } from '@unhead/vue'
 import { useEventListener, useLocalStorage, useMediaQuery, useWindowFocus } from '@vueuse/core'
 import { computed, onMounted, ref, shallowRef, watch, watchEffect } from 'vue'
@@ -378,7 +379,10 @@ onMounted(() => {
 
         <SideEditor v-if="SideEditor && showEditor" class="h-full" />
 
-        <div v-else class="h-full grid grid-rows-[1fr_min-content]">
+        <div v-else class="h-full grid grid-rows-[fit-content(45%)_1fr_auto_min-content]">
+          <div class="slidev-presenter-panel min-h-0 overflow-auto">
+            <PresenterPanel />
+          </div>
           <NoteEditable
             v-if="__DEV__"
             :key="`edit-${currentSlideNo}`"

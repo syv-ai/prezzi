@@ -39,6 +39,8 @@ export interface ElementResults {
   revealed?: boolean
   /** Counts resets, so phones see a reset question as a new one (the session puts it in the screen id). */
   round?: number
+  /** Shown or answered in this file: going back to rehearsal replaces only these elements. */
+  touched?: true
 }
 
 export interface RoomRecord {
@@ -77,6 +79,50 @@ export function upsertElement(file: ResultsFile, spec: ElementSpec): void {
   const existing = file.elements[spec.id]
   if (existing) existing.spec = stored
   else file.elements[spec.id] = { spec: stored, answers: [], items: [], hidden: [] }
+  file.elements[spec.id]!.touched = true
+}
+
+/**
+ * The live session's file at Gå live: the same room and code, the participants, and every
+ * element with no answers in a new round, so phones that answered in rehearsal answer again.
+ */
+export function liveFrom(rehearsal: ResultsFile, openedAt: number): ResultsFile {
+  const elements: Record<string, ElementResults> = {}
+  for (const [id, element] of Object.entries(rehearsal.elements))
+    elements[id] = { spec: structuredClone(element.spec), answers: [], items: [], hidden: [], round: (element.round ?? 0) + 1 }
+  return {
+    version: 1,
+    room: { ...rehearsal.room, rehearsal: false, openedAt, stoppedAt: null },
+    participants: structuredClone(rehearsal.participants),
+    elements,
+  }
+}
+
+/**
+ * Tilbage til øvelse: what happened live goes back into the rehearsal, which is open again.
+ * Elements shown or answered live replace their rehearsal versions (an older round); the rest
+ * keep their rehearsal answers.
+ */
+export function mergeBack(rehearsal: ResultsFile, live: ResultsFile): void {
+  for (const [id, element] of Object.entries(live.elements))
+    if (element.touched) rehearsal.elements[id] = structuredClone(element)
+  for (const [pid, participant] of Object.entries(live.participants)) {
+    const known = rehearsal.participants[pid]
+    if (known) known.name = participant.name
+    else rehearsal.participants[pid] = { ...participant }
+  }
+  rehearsal.room.stoppedAt = null
+  rehearsal.room.activeId = live.room.activeId
+}
+
+/**
+ * A quiz can reveal early when every connected phone has answered. `connected` must cover the
+ * relay's `count`: after a restart the session doesn't know every phone yet.
+ */
+export function everyoneAnswered(connected: ReadonlySet<string>, answered: ReadonlySet<string>, count: number): boolean {
+  if (connected.size === 0 || connected.size < count) return false
+  for (const pid of connected) if (!answered.has(pid)) return false
+  return true
 }
 
 export function recordParticipant(file: ResultsFile, pid: string, name: string, at: number): void {
@@ -98,6 +144,12 @@ export function quizPoints(elapsed: number, seconds: number): number {
 export function acceptAnswer(file: ResultsFile, id: string, answer: { pid: string; name: string; value: unknown; at: number }): { accepted: boolean; feedback?: QuizFeedback } {
   const element = file.elements[id]
   if (!element) return { accepted: false }
+  const result = applyAnswer(file, element, answer)
+  if (result.accepted) element.touched = true
+  return result
+}
+
+function applyAnswer(file: ResultsFile, element: ElementResults, answer: { pid: string; name: string; value: unknown; at: number }): { accepted: boolean; feedback?: QuizFeedback } {
   recordParticipant(file, answer.pid, answer.name, answer.at)
   const { spec } = element
   const options = spec.options?.length ?? 0
@@ -139,7 +191,7 @@ export function acceptAnswer(file: ResultsFile, id: string, answer: { pid: strin
     }
     case 'quiz': {
       const window = element.window
-      if (!window || at < window.openedAt || at > window.deadline || !isIndex(value, options)) return { accepted: false }
+      if (!window || element.revealed || at < window.openedAt || at > window.deadline || !isIndex(value, options)) return { accepted: false }
       if (mine.length) return { accepted: false }
       const correct = (spec.correct ?? []).includes(value)
       const points = correct ? quizPoints(at - window.openedAt, spec.seconds ?? QUIZ_SECONDS) : 0

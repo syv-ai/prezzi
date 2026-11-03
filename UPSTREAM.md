@@ -37,6 +37,7 @@ last touched it: this list is what an upstream sync merges against.
 - `internals/SideEditor.vue` — schema-driven widget form (@syv/slidev-blocks BlockForm) for block slides, with a widgets/code toggle and a frontmatter-patch save
 - `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (Syv: the night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the preset
 - `pages/play.vue` — nav dock centred at the bottom; the nav slides up from the bottom edge (hover strip, focus) instead of fading, and stays up while `navPinned` is set (the theme's editor controls pin it for unsaved work and messages)
+- `pages/presenter.vue` — renders `#slidev/presenter-panel` (a theme's `presenter-panel.vue`) as the first row of the notes section, capped at 45% of its height and scrolling; with no theme panel the row is empty
 - `state/storage.ts` — `navPinned` ref
 
 ### packages/slidev
@@ -44,6 +45,8 @@ last touched it: this list is what an upstream sync merges against.
 - `node/cli.ts` — `server.restart()` runs the dev command's own restart (re-resolving the deck's options), not Vite's, so the theme's restart button restarts Slidev fully
 - `node/commands/export.ts` — exports capture each slide at the end of its CSS animations and transitions (they are made instant and running ones finished), not mid-fade
 - `node/virtual/configs.ts` — reactive/HMR config virtual module
+- `node/virtual/index.ts` — registers `templatePresenterPanel`
+- `node/virtual/presenter-panel.ts` (added) — virtual module `/@slidev/presenter-panel`: renders every root's `presenter-panel.vue`/`PresenterPanel.vue` with no props, or nothing; mirrors `nav-controls.ts`
 - `node/vite/importGuard.ts` — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow
 - `node/vite/loaders.ts` — flag frontmatter-patch saves for HMR (hmrSlidesIndexes) so the canvas $frontmatter repaints live; without it a frontmatter-only patch leaves the slide's virtual module stale
 
@@ -55,4 +58,4 @@ last touched it: this list is what an upstream sync merges against.
 
 ### packages/types
 
-None.
+- `client.d.ts` — declares the `#slidev/presenter-panel` module

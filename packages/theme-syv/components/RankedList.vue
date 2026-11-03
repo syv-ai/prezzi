@@ -1,18 +1,11 @@
 <script setup lang="ts">
 /** Items ranked by value, drawn from data only; rows glide to their new place when the order changes. */
-defineProps<{ items: { id: string; label: string; value: number }[]; selectable?: boolean; valueLabel?: string; compact?: boolean }>()
-const emit = defineEmits<{ select: [id: string] }>()
+defineProps<{ items: { id: string; label: string; value: number }[]; valueLabel?: string; compact?: boolean }>()
 </script>
 
 <template>
   <TransitionGroup tag="ol" name="rank" class="ranked-list" :class="{ 'ranked-compact': compact }" :style="compact ? { '--ranked-rows': Math.ceil(items.length / 2) } : undefined">
-    <li
-      v-for="(item, index) in items"
-      :key="item.id"
-      class="ranked-row"
-      :class="{ 'ranked-selectable': selectable }"
-      @click="selectable && emit('select', item.id)"
-    >
+    <li v-for="(item, index) in items" :key="item.id" class="ranked-row">
       <span class="ranked-place">{{ index + 1 }}</span>
       <span class="ranked-label">{{ item.label }}</span>
       <span class="ranked-value"><template v-if="valueLabel">{{ valueLabel }} </template>{{ item.value }}</span>
@@ -29,8 +22,6 @@ const emit = defineEmits<{ select: [id: string] }>()
 }
 .ranked-compact { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--ranked-rows, 5), auto); grid-auto-flow: column; gap: 0.5rem 1.2rem; }
 .ranked-compact .ranked-row { padding: 0.5rem 1.1rem; font-size: 1.05rem; }
-.ranked-selectable { cursor: pointer; }
-.ranked-selectable:hover { background: var(--surface-strong); }
 .ranked-place { font-family: var(--font-display); font-weight: 600; color: var(--muted); min-width: 1.5rem; font-variant-numeric: tabular-nums; }
 .ranked-label { flex: 1; overflow-wrap: anywhere; }
 .ranked-value { font-family: var(--font-display); font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }

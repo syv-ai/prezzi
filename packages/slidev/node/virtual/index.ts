@@ -6,6 +6,7 @@ import { templateLayouts } from './layouts'
 import { templateMonacoRunDeps } from './monaco-deps'
 import { templateMonacoTypes } from './monaco-types'
 import { templateNavControls } from './nav-controls'
+import { templatePresenterPanel } from './presenter-panel'
 import { templateSetups } from './setups'
 import { templateSlides } from './slides'
 import { templateTitleRenderer, templateTitleRendererMd } from './titles'
@@ -17,6 +18,7 @@ export const templates = [
   templateConditionalStyles,
   templateGlobalLayers,
   templateNavControls,
+  templatePresenterPanel,
   templateSlides,
   templateLayouts,
   templateTitleRenderer,

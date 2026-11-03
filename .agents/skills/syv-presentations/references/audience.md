@@ -18,12 +18,42 @@ final results instead.
    local development run a relay from `@syv/join`:
    `JOIN_HOST_TOKENS=dev node node_modules/@syv/join/dist/server.js` and point the URL at
    `http://localhost:8080` with token `dev`.
-3. **The talk**: press **Start publikum** in the nav bar. Nothing connects before that, so
-   editing or clicking through the deck never opens a room. **Start øvelse** opens a rehearsal
-   room whose answers are kept apart and never shown in exports. **Stop publikum** ends it.
+3. **The talk** is run from presenter view, with next/previous only (see below).
 
-If the dev server restarts during a talk, it reconnects to the same room by itself (same code
-and QR code) for 12 hours after the room was opened, unless it was stopped.
+## Running the talk
+
+Editing the deck never opens a room. The talk runs from presenter view, and the projected
+window shows only slides: no session status or controls in it.
+
+1. **Before the talk**, **Test med telefon** in the deck's nav bar opens the room in **Øvelse**
+   (rehearsal), so you can try it with your own phone. Rehearsal answers are kept apart and never
+   shown in exports. **Stop publikum** closes the room. While the editor is locked, the nav bar
+   shows only the status.
+2. **Pop out presenter view** (the nav bar's pop-out menu, **Præsentationsvisning**) and the
+   slides window for the projector (**Slides**). Presenter view opens the room in **Øvelse**, or
+   takes over the room already open. Its panel, above the notes, shows Øvelse, Live or
+   Afsluttet, the connection, how many phones are connected, the code and the join address.
+3. **Gå live** in the panel starts the real session in the same room and code: phones stay
+   connected, the answers start over, and phones that answered in rehearsal can answer again.
+   Forgot it? When an audience slide comes on screen while presenter view is open, the session
+   goes live by itself, and the panel offers **Tilbage til øvelse** for 60 s ("Gået live ved
+   slide N"), which moves the answers since then back into the rehearsal. Opening presenter
+   view on an audience slide does not go live; moving to one does.
+4. **Polls, word clouds and Q&A** open when their slide is shown. The panel shows the answers
+   so far and **Nulstil** (asks twice) for the element on screen. For a Q&A it lists the
+   questions with their votes, each with **Skjul**, which hides it from the slide and the phones.
+5. **A quiz** takes one click step: arriving shows the question, and phones show "Gør dig klar"
+   with the options. **Next** starts the countdown. The answers are revealed at 0, or as soon as
+   every connected phone has answered ("Alle har svaret" in the panel). **Next** again leaves the
+   slide, and **Previous** never restarts or resets a started quiz.
+6. **The end slide** (the first slide with `layout: end`, or the last slide) shows phones
+   "Tak for i dag", and the room closes itself 30 min later, unless an earlier slide is shown
+   again. **Afslut nu** in the panel (asks twice) closes it at once.
+
+If the join server can't be reached, the panel says so and keeps retrying, and audience slides
+show the question and options without a QR code. If the dev server restarts during a talk, it
+reconnects to the same room by itself (same code and QR code, still in Øvelse or Live) for 12
+hours after the room was opened, unless it was closed.
 
 ## Writing the slides
 
@@ -55,13 +85,13 @@ element goes in `frame-content`, which centres it in the slide's height.
 |---|---|---|
 | `<AudiencePoll audience-id>` | question (`h2`), options (`ul > li`) | one vote per person, final once sent; `multi` lets people pick several (sent with Send) |
 | `<AudienceCloud audience-id>` | the prompt | up to 3 different words per person, 30 characters each |
-| `<AudienceQA audience-id>` | the prompt | `max="4"` questions shown; click one on the slide to hide it |
+| `<AudienceQA audience-id>` | the prompt | `max="4"` questions shown; hide one from presenter view's panel (**Skjul**) |
 | `<AudienceQuiz audience-id>` | question (`h2`, images allowed), options (`ul > li`), `data-correct` on the right one | `seconds="20"` |
 | `<AudienceLeaderboard>` | a heading | `top="10"`; quiz points summed over the session; only people with points |
 | `<AudienceJoin>` | heading and text | shows a big QR code, the code and the address |
 
 Every element except the leaderboard and the join slide shows its QR code and room code in a
-column beside it while live; `no-join` turns it off. A quiz waits for **Start** in the nav bar, counts down on
+column beside it while live; `no-join` turns it off. A quiz waits for **Next** (its click step), counts down on
 the slide and on phones, then reveals the right answer and how many picked each option. On
 phones the right option stands out and a wrong pick is struck through; a right one shows its
 points. Points run from 1000 for an instant answer down to 500 at the bell; wrong answers score 0.
@@ -73,7 +103,8 @@ the results, and also work on ordinary data slides.
 
 ## Results and privacy
 
-Answers are saved to `<deck>/audience/<date>-<code>.json`: anonymous names (random, such as
+Answers are saved to `<deck>/audience/<date>-<code>.json`, and a rehearsal's to
+`<date>-<code>-oevelse.json` beside it: anonymous names (random, such as
 `modig-odder`, or whatever a person typed), answers including free text, and times. No IP
 addresses or device data. The folder is gitignored in this repo; in a Holi vault it syncs
 with the vault. The join server keeps nothing on disk.
@@ -81,4 +112,5 @@ with the vault. The join server keeps nothing on disk.
 ## Rehearsing
 
 `prezzi audience simulate <code> --phones 30` joins a room with fake phones that answer every
-question a few seconds apart. Use it in a room opened with **Start øvelse**.
+question a few seconds apart. Use it in Øvelse, after **Test med telefon** or with presenter
+view open; once live, their answers count.

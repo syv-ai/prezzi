@@ -224,7 +224,8 @@ deck keeps its slide text inside components; treat it as delivered, not as a pat
 Polls, word clouds, Q&A and quizzes that the audience answers from their phones are theme
 components around slot text (`<AudiencePoll audience-id="k3f9xy">`, `<AudienceQuiz>` …), and
 the + menu inserts them. They need `audience: true` in the headmatter, a join server set up on
-the machine, and **Start publikum** in the nav bar during the talk.
+the machine, and presenter view during the talk: it opens the room, and its panel runs the
+session (**Gå live**, a quiz starts on Next, **Afslut nu**).
 `references/audience.md` has the components, the set-up and what is stored.
 
 ## Verifying a deck

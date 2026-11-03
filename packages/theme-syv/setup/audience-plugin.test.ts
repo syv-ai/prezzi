@@ -36,11 +36,14 @@ function recordingSession() {
   const calls: string[] = []
   const session = {
     status: 'idle', calls,
-    activate: (s: any) => calls.push(`activate ${s.id}`),
+    activate: (s: any, slide?: number) => calls.push(`activate ${s.id}${slide ? ` ${slide}` : ''}`),
     deactivate: (id: string) => calls.push(`deactivate ${id}`),
-    start: async () => { calls.push('start') }, stop: async () => {}, startQuiz: () => {}, reset: () => {}, hide: () => {},
-    resumeIfLive: async () => { calls.push('resume') },
-    snapshot: () => ({ status: 'idle', rehearsal: false, count: 0, summaries: {}, leaderboard: [] }),
+    openRehearsal: async () => { calls.push('test') }, goLive: async () => { calls.push('go-live') }, backToRehearsal: async () => { calls.push('back') },
+    presenterHello: (window: string, atEnd: boolean) => calls.push(`hello ${window} ${atEnd}`),
+    presenterGone: (window: string) => calls.push(`gone ${window}`),
+    stop: async () => {}, startQuiz: () => {}, reset: () => {}, hide: () => {},
+    resumeIfLive: async (): Promise<void> => { calls.push('resume') },
+    snapshot: () => ({ status: 'idle', phase: null, count: 0, summaries: {}, leaderboard: [] }),
     onChange: () => () => {}, close: async () => {}, flushSync: () => {},
   }
   return session
@@ -118,4 +121,93 @@ test('malformed events are ignored; hello gets the snapshot', async () => {
   assert.equal(session.calls.filter(c => c.startsWith('activate')).length, 0)
   server.handlers.get(audienceEvents.hello)!(undefined, client)
   assert.equal(client.received[0]?.event, audienceEvents.snapshot)
+})
+
+test('presenting is ignored without audience: true and forwarded with it; activate carries the slide', async () => {
+  const dir = await fsp.mkdtemp(path.join(tmpdir(), 'audience-plugin-'))
+  const session = recordingSession()
+  const headmatter: Record<string, unknown> = {}
+  const plugins = createAudiencePlugin(options(dir, 'dev', headmatter), { createSession: (() => session) as any, readJoinConfig: async () => null })
+  const server = fakeServer()
+  await (plugins[1]!.configureServer as any)(server)
+  const presenting = server.handlers.get(audienceEvents.presenting)!
+  const action = server.handlers.get(audienceEvents.action)!
+  presenting({ window: 'w1', atEnd: false }, fakeClient())
+  action({ type: 'test' }, fakeClient())
+  action({ type: 'go-live' }, fakeClient())
+  assert.equal(session.calls.filter(c => /^(hello|test|go-live)/.test(c)).length, 0)
+  headmatter.audience = true
+  presenting({ window: 'w1', atEnd: true }, fakeClient())
+  presenting({ window: 42 }, fakeClient())
+  action({ type: 'test' }, fakeClient())
+  action({ type: 'go-live' }, fakeClient())
+  action({ type: 'back-to-rehearsal' }, fakeClient())
+  assert.deepEqual(session.calls.filter(c => /^(hello|test|go-live|back)/.test(c)), ['hello w1 true', 'test', 'go-live', 'back'])
+  server.handlers.get(audienceEvents.activate)!({ ...spec, slide: 3 }, fakeClient())
+  assert.ok(session.calls.includes('activate poll01 3'))
+})
+
+test('a hello that arrives while resuming is forwarded after the resume, not before', async () => {
+  const dir = await fsp.mkdtemp(path.join(tmpdir(), 'audience-plugin-'))
+  const session = recordingSession()
+  let resumed!: () => void
+  session.resumeIfLive = () => { session.calls.push('resume'); return new Promise<void>(resolve => { resumed = () => { session.calls.push('resumed'); resolve() } }) }
+  const plugins = createAudiencePlugin(options(dir, 'dev', { audience: true }), { createSession: (() => session) as any, readJoinConfig: async () => null })
+  const server = fakeServer()
+  const configuring = (plugins[1]!.configureServer as any)(server)
+  const presenting = server.handlers.get(audienceEvents.presenting)!
+  presenting({ window: 'w0', atEnd: false }, fakeClient())
+  await sleep(20)
+  assert.ok(session.calls.includes('resume'))
+  presenting({ window: 'w1', atEnd: false }, fakeClient())
+  presenting({ window: 'w1', atEnd: true }, fakeClient())
+  assert.equal(session.calls.filter(c => c.startsWith('hello')).length, 0)
+  resumed()
+  await configuring
+  assert.deepEqual(session.calls.filter(c => /^(hello|resumed)/.test(c)), ['resumed', 'hello w0 false', 'hello w1 true'])
+  presenting({ window: 'w1', atEnd: false }, fakeClient())
+  assert.equal(session.calls.at(-1), 'hello w1 false')
+})
+
+test('with audience off at startup and on later, held hellos are released', async () => {
+  const dir = await fsp.mkdtemp(path.join(tmpdir(), 'audience-plugin-'))
+  const session = recordingSession()
+  const headmatter: Record<string, unknown> = {}
+  let configRead!: () => void
+  const readJoinConfig = () => new Promise<null>(resolve => { configRead = () => resolve(null) })
+  const plugins = createAudiencePlugin(options(dir, 'dev', headmatter), { createSession: (() => session) as any, readJoinConfig })
+  const server = fakeServer()
+  const configuring = (plugins[1]!.configureServer as any)(server)
+  const presenting = server.handlers.get(audienceEvents.presenting)!
+  // Turned on while the server was starting: held until the session is ready.
+  headmatter.audience = true
+  presenting({ window: 'w1', atEnd: false }, fakeClient())
+  headmatter.audience = false
+  configRead()
+  await configuring
+  assert.equal(session.calls.includes('resume'), false)
+  assert.ok(session.calls.includes('hello w1 false'), 'released at once when there is no resume to wait for')
+  headmatter.audience = true
+  presenting({ window: 'w2', atEnd: false }, fakeClient())
+  assert.equal(session.calls.at(-1), 'hello w2 false')
+})
+
+test('a presenter window that closes says goodbye; a held hello from it is dropped', async () => {
+  const dir = await fsp.mkdtemp(path.join(tmpdir(), 'audience-plugin-'))
+  const session = recordingSession()
+  let resumed!: () => void
+  session.resumeIfLive = () => new Promise<void>(resolve => { resumed = resolve })
+  const plugins = createAudiencePlugin(options(dir, 'dev', { audience: true }), { createSession: (() => session) as any, readJoinConfig: async () => null })
+  const server = fakeServer()
+  const configuring = (plugins[1]!.configureServer as any)(server)
+  await sleep(20)
+  const presenting = server.handlers.get(audienceEvents.presenting)!
+  presenting({ window: 'w1', atEnd: false }, fakeClient())
+  presenting({ window: 'w1', atEnd: false, gone: true }, fakeClient())
+  resumed()
+  await configuring
+  assert.equal(session.calls.filter(c => c.includes('w1')).length, 0)
+  presenting({ window: 'w2', atEnd: false }, fakeClient())
+  presenting({ window: 'w2', atEnd: false, gone: true }, fakeClient())
+  assert.deepEqual(session.calls.filter(c => c.includes('w2')), ['hello w2 false', 'gone w2'])
 })

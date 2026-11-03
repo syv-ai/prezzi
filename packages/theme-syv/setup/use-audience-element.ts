@@ -44,7 +44,8 @@ export function useAudienceElement(
     const json = JSON.stringify(spec)
     if (json === sent) return
     sent = json
-    import.meta.hot.send(audienceEvents.activate, spec)
+    // The slide number rides along for the presenter panel ("Gået live ved slide N").
+    import.meta.hot.send(audienceEvents.activate, { ...spec, slide: $page.value })
   }
   function leave() {
     if (!sent) return

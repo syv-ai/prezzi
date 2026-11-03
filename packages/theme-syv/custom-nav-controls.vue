@@ -14,6 +14,8 @@ import { type View, viewUrl } from './setup/views'
 // Slidev renders this inside its nav bar. The visual editor's controls and messages
 // live here, so the editor has one surface that matches Slidev's own chrome.
 const { isPresenter, currentLayout, currentSlideNo } = useNav()
+// Stage view (`?stage`, the projector) is marked on <html> before anything renders.
+const isStage = typeof document !== 'undefined' && 'syvStage' in document.documentElement.dataset
 const preset = ref<Preset>('night')
 const editorLocked = ref(typeof document !== 'undefined' && document.documentElement.dataset.visualEditorLocked === 'true')
 const showEditor = computed(() => editorUi.active && !isPresenter.value)
@@ -300,7 +302,7 @@ function toggle() {
       </div>
     </Transition>
   </Teleport>
-  <AudienceNavControls />
+  <AudienceNavControls v-if="!isPresenter && !isStage" :locked="editorLocked" />
   <template v-if="showEditor">
     <VerticalDivider />
     <button

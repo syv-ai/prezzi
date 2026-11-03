@@ -185,8 +185,9 @@ presenter view when the dev server goes away (in Holi: the deck's tab closed).
 charts they draw with (`BarChart`, `WordCloud`, `RankedList`) take data only and work on any
 slide. The dev-server side is `setup/audience-plugin.ts` (session in `audience-session.ts`,
 results rules in `audience-results.ts`, files in `audience-store.ts`); the browser side is
-`setup/audience-ui.ts` and `setup/use-audience-element.ts`; the nav-bar controls are
-`audience-nav-controls.vue`. Author's guide:
+`setup/audience-ui.ts` and `setup/use-audience-element.ts`. Presenter view's panel
+(`presenter-panel.vue`, through the engine's `#slidev/presenter-panel` hook) runs the talk; the
+editing view's nav-bar status and **Test med telefon** are `audience-nav-controls.vue`. Author's guide:
 `.agents/skills/syv-presentations/references/audience.md`.
 
 ## Extending the theme

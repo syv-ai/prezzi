@@ -2,7 +2,7 @@ import { dirname } from 'node:path'
 import type { ResolvedSlidevOptions } from '@slidev/types'
 import { readJoinConfig } from '@syv/prezzi/lib/join-config.mjs'
 import type { Plugin, ViteDevServer } from 'vite'
-import { type AudienceSnapshot, audienceEvents, readAction, readElementSpec } from './audience-events.ts'
+import { type AudienceSnapshot, audienceEvents, readAction, readElementSpec, readPresenting, readSlide } from './audience-events.ts'
 import { type ElementSpec, leaderboard, summarize, type Summary } from './audience-results.ts'
 import { createSession, type Session } from './audience-session.ts'
 import { findForExport } from './audience-store.ts'
@@ -58,11 +58,21 @@ export function createAudiencePlugin(options: ResolvedSlidevOptions, deps = { cr
     async configureServer(server: ViteDevServer) {
       /** Which windows show which element; the session sees only the union. */
       const showing = new Map<string, Set<Client>>()
-      const specs = new Map<string, ElementSpec>()
+      const specs = new Map<string, { spec: ElementSpec; slide?: number }>()
       const leaving = new Map<string, ReturnType<typeof setTimeout>>()
       let session: Session | null = null
+      /**
+       * Presenter view's hellos wait until a running room has been resumed (latest per window), so a
+       * restarted dev server adopts its room rather than opening a second one. Null once released.
+       */
+      let heldHellos: Map<string, boolean> | null = new Map()
+      const releaseHellos = () => {
+        const held = heldHellos
+        heldHellos = null
+        for (const [window, atEnd] of held ?? []) session?.presenterHello(window, atEnd)
+      }
 
-      const show = (client: Client, spec: ElementSpec) => {
+      const show = (client: Client, spec: ElementSpec, slide?: number) => {
         clearTimeout(leaving.get(spec.id))
         leaving.delete(spec.id)
         let windows = showing.get(spec.id)
@@ -71,8 +81,8 @@ export function createAudiencePlugin(options: ResolvedSlidevOptions, deps = { cr
           windows.add(client)
           client.socket?.once?.('close', () => hide(client, spec.id))
         }
-        specs.set(spec.id, spec)
-        session?.activate(spec)
+        specs.set(spec.id, { spec, slide })
+        session?.activate(spec, slide)
       }
       const hide = (client: Client, id: string) => {
         const windows = showing.get(id)
@@ -89,17 +99,31 @@ export function createAudiencePlugin(options: ResolvedSlidevOptions, deps = { cr
 
       server.ws.on(audienceEvents.activate, (data: unknown, client: Client) => {
         const spec = readElementSpec(data)
-        if (spec) show(client, spec)
+        if (spec) show(client, spec, readSlide(data))
       })
       server.ws.on(audienceEvents.deactivate, (data: unknown, client: Client) => {
         const id = (data as { id?: unknown } | null)?.id
         if (typeof id === 'string') hide(client, id)
       })
+      server.ws.on(audienceEvents.presenting, (data: unknown) => {
+        const hello = readPresenting(data)
+        if (!hello || !enabled()) return
+        if (hello.gone) {
+          if (heldHellos) heldHellos.delete(hello.window)
+          else session?.presenterGone(hello.window)
+        }
+        else if (heldHellos) heldHellos.set(hello.window, hello.atEnd)
+        else session?.presenterHello(hello.window, hello.atEnd)
+      })
       server.ws.on(audienceEvents.action, (data: unknown) => {
         const action = readAction(data)
         if (!action || !session) return
+        const failed = (what: string) => (error: unknown) => console.error(`[audience] could not ${what}:`, error)
         switch (action.type) {
-          case 'start': return void session.start({ rehearsal: action.rehearsal }).catch(error => console.error('[audience] could not start:', error))
+          // Opening a room, or changing its phase, needs `audience: true`; closing one never does.
+          case 'test': return void (enabled() && session.openRehearsal().catch(failed('open the room')))
+          case 'go-live': return void (enabled() && session.goLive().catch(failed('go live')))
+          case 'back-to-rehearsal': return void (enabled() && session.backToRehearsal().catch(failed('go back to rehearsal')))
           case 'stop': return void session.stop().catch(error => console.error('[audience] could not stop:', error))
           case 'start-quiz': return session.startQuiz(action.id)
           case 'reset': return session.reset(action.id)
@@ -112,7 +136,7 @@ export function createAudiencePlugin(options: ResolvedSlidevOptions, deps = { cr
 
       const config = await deps.readJoinConfig().catch(() => null)
       session = deps.createSession({ deckDir, locale, config })
-      for (const spec of specs.values()) session.activate(spec)
+      for (const { spec, slide } of specs.values()) session.activate(spec, slide)
 
       let pending: ReturnType<typeof setTimeout> | undefined
       session.onChange(() => {
@@ -131,6 +155,7 @@ export function createAudiencePlugin(options: ResolvedSlidevOptions, deps = { cr
       for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
         process.once(signal, () => { save(); process.kill(process.pid, signal) })
       if (enabled()) await session.resumeIfLive().catch(error => console.error('[audience] could not resume:', error))
+      releaseHellos()
     },
   }
   return [results, live]
