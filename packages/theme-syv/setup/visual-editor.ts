@@ -5,7 +5,7 @@ import { rebaseVisualPosition } from './visual-position'
 import { acknowledgeDraftText, createDraftTextState, draftTextForRender, draftTextIsDirty, nextDraftSave, recordDraftText } from './visual-draft-text'
 import { createVisualHistory } from './visual-history'
 import type { AuthorChange } from './visual-structure'
-import { elementKinds, freePlacement, insertedKind, type ElementKindName, type Placed } from './visual-elements'
+import { editorOwnsWidth, elementKinds, freePlacement, insertedKind, insertedTextBoxShape, type ElementKindName, type Placed } from './visual-elements'
 import type { VisualChange } from './visual-sync'
 import { classifyOwner, lockedMessage, propBinding, renderOwnerFile, sourceElement, sourceText } from './visual-source'
 import { formatMarker } from './visual-prop-marker'
@@ -13,7 +13,7 @@ import { audienceKinds } from './audience-markup'
 import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizeCursor, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, shownHandles, slideEdge, slidePoint, startsPress, visualTranslate } from './visual-gestures'
 import { snapMove, snapResize, snapScale, snaps, type Box, type Guide } from './visual-snap'
-import { SaveRefused, saveFailureMessage } from './visual-refusals'
+import { authoredTransforms, failureMessage, ForAuthor, gestureOwnership, lockedGesture, lockedTransformMessage, SaveRefused, saveFailureMessage, type Authored } from './visual-refusals'
 import { caretPlaceholder, domMarkup, formattingLockedMessage, logicalLength, logicalOffset, positionAt, renderMarkup, selectOffsets } from './visual-format'
 import { applyInlineFormat, deleteInlineRange, type FormatChange, type Mark, inlineFormatsAt, inlineLength, inlinePlainText, inlineWordAt, insertInlineText, isListHost, isListMarkup, listToMarkup, markupSourceHtml, markupToList } from './visual-inline'
 
@@ -48,6 +48,8 @@ interface Draft {
   rotation: number
   sourceKind?: string
   sourcePath?: number[]
+  /** What slides.md holds by hand, read once when the element is first picked up. */
+  authored?: Authored
   /** Found again by its text after slides.md changed elsewhere; its rendered path may be stale too. */
   relocated?: boolean
 }
@@ -247,9 +249,12 @@ const VisualEditor = defineComponent({
       && /^\d+(?:\.\d+)?px$/.test(node.style.width)
       ? Number.parseFloat(node.style.width) : layoutBoxSize(node).x
     // A textbox from the + menu has a percentage width the editor may replace.
+    // The server changes an inserted text box's width only while it keeps the + menu's shape.
     const insertedTextBox = (node: HTMLElement) => elementKinds[insertedKind(node.dataset.visualInserted) ?? 'image'].textBox
+      && insertedTextBoxShape(node.getAttribute('style') ?? '')
+    // Width dots show only where visual-sync.ts would save the width.
     const canResizeText = (draft: Draft) => !draft.textBox || draft.target.kind === 'cover'
-      || !draft.widthOriginal || draft.node.hasAttribute('data-visual-width') || insertedTextBox(draft.node)
+      || editorOwnsWidth(draft.widthOriginal || undefined, draft.node.hasAttribute('data-visual-width'), insertedTextBox(draft.node), draft.node.getAttribute('data-visual-width-source') ?? undefined)
     // offsetWidth/Height round CSS's fractional box sizes to integers. A resize
     // anchored against those rounded values drifts on percentage-sized elements.
     const layoutBoxSize = (node: HTMLElement): Position => {
@@ -283,7 +288,7 @@ const VisualEditor = defineComponent({
     const applyModifierToSelection = (draft?: Draft) => {
       if (!selected.value) return
       const canTransform = draft?.target.kind === 'cover' || draft?.sourceKind === 'html'
-      selected.value.dataset.visualRotateMode = String(modifiers.value.alt && !!canTransform)
+      selected.value.dataset.visualRotateMode = String(modifiers.value.alt && !!canTransform && !draft?.authored?.rotate && !draft?.authored?.move)
     }
     const captureCaret = () => {
       const node = selected.value
@@ -530,7 +535,7 @@ const VisualEditor = defineComponent({
       if (!draft) {
         const textCandidate = target.kind === 'prop' || (target.kind === 'html' && target.textNode !== undefined) || (![...node.children].some(child => !child.hasAttribute('data-visual-line-break')) && !['IMG', 'INPUT', 'VIDEO', 'IFRAME', 'BR'].includes(node.tagName))
         // Frontmatter-backed cover fields are always saved; HTML text waits for its source check below.
-        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: target.kind === 'cover' && textCandidate, textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node) }
+        draft = { node, slideNumber: no, target, textBefore: readText(node, target), textEditable: target.kind === 'cover' && textCandidate, textCandidate, widthBefore: savedTextWidth(node, target), width: savedTextWidth(node, target), widthInitial: Number(node.getAttribute('data-visual-width')) || savedTextWidth(node, target), widthOriginal: node.style.width, textState: createDraftTextState(readText(node, target)), htmlBefore: node.innerHTML, styleBefore: node.getAttribute('style'), editableBefore: node.getAttribute('contenteditable'), delta: { x: 0, y: 0 }, scaleBefore: renderedScale(node), scale: renderedScale(node), dimensionsBefore: renderedDimensions(node), dimensions: renderedDimensions(node), rotationBefore: renderedRotation(node), rotation: renderedRotation(node), ...(target.kind === 'html' && { authored: authoredTransforms(node.getAttribute('style'), { offset: node.hasAttribute('data-visual-offset'), scale: node.hasAttribute('data-visual-scale'), rotate: node.hasAttribute('data-visual-rotate') }) }) }
         draft.textBox = target.kind === 'cover' || (target.kind === 'html' && textCandidate && !!readText(node, target).trim())
         drafts.set(key, draft)
         // Text with inline formatting tags is text too, when every tag is one the editor can save.
@@ -808,6 +813,8 @@ const VisualEditor = defineComponent({
       if (locked.value || !dragging || event.pointerId !== dragging.pointerId) return
       const dx = event.clientX - dragging.startX, dy = event.clientY - dragging.startY
       if (!dragging.moved && Math.hypot(dx, dy) < 3) return
+      const blocked = lockedGesture(dragging.draft.authored, dragging.mode)
+      if (blocked) { event.preventDefault(); notice.value = lockedTransformMessage(blocked); return }
       dragging.moved = true
       if (dragging.draft.textEditable && priorUserSelect === undefined) {
         priorUserSelect = document.documentElement.style.userSelect
@@ -994,7 +1001,7 @@ const VisualEditor = defineComponent({
     }
     const diskRevision = async () => {
       const response = await fetch('/__pi_visual_edit/state')
-      if (!response.ok) throw new Error('Kunne ikke hente deck-versionen')
+      if (!response.ok) throw new ForAuthor('Kunne ikke hente deck-versionen')
       return (await response.json()).revision as string
     }
     const loadRevision = async () => { sourceRevision = await diskRevision() }
@@ -1016,6 +1023,15 @@ const VisualEditor = defineComponent({
     class PropRefused extends Error {
       constructor(readonly reason: string) { super(reason) }
     }
+    const refreshOwnership = (draft: Draft) => {
+      const ownership = gestureOwnership(draft.node.getAttribute('style'), draft.node.style.width, {
+        offset: draft.node.hasAttribute('data-visual-offset'),
+        scale: draft.node.hasAttribute('data-visual-scale'),
+        rotate: draft.node.hasAttribute('data-visual-rotate'),
+      })
+      draft.widthOriginal = ownership.widthOriginal
+      draft.authored = draft.target.kind === 'html' ? ownership.authored : undefined
+    }
     const relocate = async (draft: Draft) => {
       if (draft.target.kind !== 'html' || draft.sourceKind !== 'html') return
       const params = new URLSearchParams({
@@ -1027,8 +1043,11 @@ const VisualEditor = defineComponent({
       if (identity) params.set('identity', identity)
       const response = await fetch(`/__pi_visual_edit/receipt?${params}`)
       const result = await response.json().catch(() => ({}))
-      if (!response.ok || result.receipt?.kind !== 'html') throw new Error(result.error ?? 'Elementet findes ikke længere')
+      if (!response.ok || result.receipt?.kind !== 'html') throw result.error ? new SaveRefused(result.error, result.reason) : new ForAuthor('Elementet findes ikke længere.')
       draft.sourcePath = result.receipt.path
+      // HMR may have rebound this node to a changed source element. Rebase gesture
+      // ownership along with its source path, or the editor offers stale operations.
+      refreshOwnership(draft)
       draft.relocated = true
     }
     const followOutsideChange = async (revision: string) => {
@@ -1216,7 +1235,7 @@ const VisualEditor = defineComponent({
           clearSelection()
           history.step(direction); historyVersion.value++
           status.value = direction === 'undo' ? 'Elementet er gendannet.' : 'Elementet er slettet igen.'
-        } catch (error) { if (error instanceof OutsideChange) status.value = outsideUndo; else { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` } }
+        } catch (error) { if (error instanceof OutsideChange) status.value = outsideUndo; else { failed.value = true; status.value = failureMessage(direction === 'undo' ? 'fortryde' : 'gendanne', error) } }
         finally { syncing.value = false }
         return
       }
@@ -1246,7 +1265,7 @@ const VisualEditor = defineComponent({
           history.step(direction); historyVersion.value++
           status.value = direction === 'undo' ? 'Ændringen er fortrudt.' : 'Ændringen er gendannet.'
           if (op.action === 'insert' || op.action === 'author') await waitForIdentity(op.identity, op.slideNumber)
-        } catch (error) { if (error instanceof OutsideChange) status.value = outsideUndo; else { failed.value = true; status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}` } }
+        } catch (error) { if (error instanceof OutsideChange) status.value = outsideUndo; else { failed.value = true; status.value = failureMessage(direction === 'undo' ? 'fortryde' : 'gendanne', error) } }
         finally { syncing.value = false }
         return
       }
@@ -1265,7 +1284,7 @@ const VisualEditor = defineComponent({
         })
         const result = await response.json()
         if (!response.ok && await changedOutside(response.status)) throw new OutsideChange()
-        if (!response.ok) throw new Error(result.error ?? 'Kunne ikke fortryde ændringen')
+        if (!response.ok) throw new SaveRefused(result.error ?? 'Undo refused', result.reason)
         sourceRevision = result.revision
         // HMR may replace the slide later than this response. Apply the
         // confirmed inverse to the old node now, so undo visibly takes effect.
@@ -1327,7 +1346,7 @@ const VisualEditor = defineComponent({
       } catch (error) {
         if (error instanceof OutsideChange) { status.value = outsideUndo; return }
         failed.value = true
-        status.value = `Kunne ikke ${direction === 'undo' ? 'fortryde' : 'gendanne'}: ${error instanceof Error ? error.message : String(error)}. Ingen ændringer blev overskrevet.`
+        status.value = `${failureMessage(direction === 'undo' ? 'fortryde' : 'gendanne', error)} Ingen ændringer blev overskrevet.`
       } finally { syncing.value = false }
     }
     const selectedHtmlPath = () => {
@@ -1351,7 +1370,7 @@ const VisualEditor = defineComponent({
       const hints = expected && written ? `&tag=${encodeURIComponent(written.tag)}&className=${encodeURIComponent(written.className)}&text=${encodeURIComponent(writtenText)}${identity ? `&identity=${encodeURIComponent(identity)}` : `&occurrence=${occurrence}&candidateCount=${rendered.length}`}` : ''
       const response = await fetch(`/__pi_visual_edit/receipt?slideNumber=${slideNo}&path=${path.join(',')}${hints}`)
       const result = await response.json()
-      if (!response.ok) throw new Error(result.error ?? 'Kunne ikke hente komponenten')
+      if (!response.ok) throw new SaveRefused(result.error ?? 'Component receipt refused', result.reason)
       const source = result.receipt
       if (expected && written && source.kind === 'html' && (source.tag !== written.tag
         || source.className !== written.className
@@ -1366,7 +1385,7 @@ const VisualEditor = defineComponent({
       const result = await response.json().catch(() => ({}))
       // The server read slides.md and said why it cannot save this prop.
       if (!response.ok && result.reason in propRefusals) throw new PropRefused(result.reason)
-      if (!response.ok) throw new Error(result.error ?? `Prop receipt failed (${response.status})`)
+      if (!response.ok) throw new SaveRefused(result.error ?? `Prop receipt failed (${response.status})`, result.reason)
       return result.receipt as { kind: 'prop'; path: number[] }
     }
     // An insert, delete or paste checks its own target, so after slides.md changed
@@ -1379,7 +1398,7 @@ const VisualEditor = defineComponent({
         if (!retry) throw new OutsideChange()
         return postStructure(change, { retry: false })
       }
-      if (!response.ok) throw new Error(result.error ?? 'Structural change failed')
+      if (!response.ok) throw new SaveRefused(result.error ?? 'Structural change failed', result.reason)
       sourceRevision = result.revision
       return result
     }
@@ -1408,7 +1427,7 @@ const VisualEditor = defineComponent({
         historyVersion.value++
         clearSelection()
         status.value = 'Elementet er slettet. Fortryd for at gendanne det.'
-      } catch (error) { failed.value = true; status.value = `Kunne ikke slette elementet: ${error instanceof Error ? error.message : String(error)}` }
+      } catch (error) { failed.value = true; status.value = failureMessage('slette elementet', error) }
       finally { syncing.value = false; structuring = false }
     }
     const waitForIdentity = async (identity: string, slideNo = slideNumber()) => {
@@ -1423,7 +1442,7 @@ const VisualEditor = defineComponent({
     const placementFor = (kind: ElementKindName) => {
       const page = slide()
       const layout = page?.querySelector<HTMLElement>('.slidev-layout.default')
-      if (!page || !layout) throw new Error('Elementer kan kun tilføjes på slides skrevet som HTML.')
+      if (!page || !layout) throw new ForAuthor('Elementer kan kun tilføjes på slides skrevet som HTML.')
       const bounds = page.getBoundingClientRect()
       const percent = (rect: DOMRect): Placed => ({
         x: (rect.left + rect.width / 2 - bounds.left) / bounds.width * 100, y: (rect.top + rect.height / 2 - bounds.top) / bounds.height * 100,
@@ -1445,22 +1464,22 @@ const VisualEditor = defineComponent({
       const response = await fetch('/__syv_upload', { method: 'POST', body: form })
       const result = await response.json().catch(() => ({}))
       if (!response.ok || typeof result.url !== 'string')
-        throw new Error(response.status === 413 ? 'Billedet er for stort (højst 10 MB).' : response.status === 415 ? 'Billedet skal være PNG eller JPEG.' : 'Billedet kunne ikke uploades.')
+        throw new ForAuthor(response.status === 413 ? 'Billedet er for stort (højst 10 MB).' : response.status === 415 ? 'Billedet skal være PNG eller JPEG.' : 'Billedet kunne ikke uploades.')
       return result.url as string
     }
     /** Adds a `kind` element to the shown slide; a kind that takes a file gets `file` uploaded first. */
     const insertElement = async (kind: ElementKindName, file?: File) => {
       if (locked.value || structuring || failed.value || composing || dragging || (syncing.value && !syncPromise))
-        throw new Error('Editoren er optaget; prøv igen om et øjeblik.')
+        throw new ForAuthor('Editoren er optaget; prøv igen om et øjeblik.')
       const slideNo = slideNumber()
       structuring = true
       let url: string | undefined
       try {
         if (!(await flushDrafts()) || locked.value || slideNo !== slideNumber())
-          throw new Error('Editoren er optaget; prøv igen om et øjeblik.')
+          throw new ForAuthor('Editoren er optaget; prøv igen om et øjeblik.')
         // Placed before anything is uploaded, so a slide that can't take it leaves no file behind.
         const placement = placementFor(kind)
-        if ('accept' in elementKinds[kind] && !file) throw new Error('Vælg en fil.')
+        if ('accept' in elementKinds[kind] && !file) throw new ForAuthor('Vælg en fil.')
         syncing.value = true
         if (file) url = await upload(file)
         const identity = crypto.randomUUID()
@@ -1498,7 +1517,7 @@ const VisualEditor = defineComponent({
           clipboardReceipt = await receiptFor(sourceSlide, path, sourceNode)
           clipboardVersion.value++
           status.value = 'Komponent kopieret.'
-        } catch (error) { failed.value = true; status.value = `Kunne ikke kopiere: ${error instanceof Error ? error.message : String(error)}` }
+        } catch (error) { failed.value = true; status.value = failureMessage('kopiere', error) }
       })()
       pendingCopy = request
       void request.finally(() => { if (pendingCopy === request) pendingCopy = undefined })
@@ -1530,7 +1549,7 @@ const VisualEditor = defineComponent({
         clearSelection()
         status.value = 'Komponent indsat.'
         await waitForIdentity(id)
-      } catch (error) { failed.value = true; status.value = `Kunne ikke indsætte: ${error instanceof Error ? error.message : String(error)}` }
+      } catch (error) { failed.value = true; status.value = failureMessage('indsætte', error) }
       finally { syncing.value = false; structuring = false }
     }
     const discard = () => {
@@ -2074,10 +2093,11 @@ const VisualEditor = defineComponent({
       const selectionDraft = [...drafts.values()].find(draft => draft.node === selected.value)
       const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
       const movable = !selectionDraft || standsAlone(selectionDraft.target)
-      const rotateMode = canTransform && modifiers.value.alt
+      const rotateMode = canTransform && modifiers.value.alt && !selectionDraft?.authored?.rotate && !selectionDraft?.authored?.move
+      const moveCursor = rotateMode || selectionDraft?.authored?.move ? '' : ';cursor:move'
       const handleNames = (draft?: Draft) => {
         const canvas = slide()?.getBoundingClientRect()
-        if (!selected.value || !canvas) return []
+        if (!selected.value || !canvas || draft?.authored?.move || !draft?.textBox && draft?.authored?.scale) return []
         const size = renderedBoxSize(selected.value, canvas)
         return shownHandles(!!draft?.textBox, size.x, size.y)
       }
@@ -2106,7 +2126,7 @@ const VisualEditor = defineComponent({
           ]
           return targets.map(({ name, handle, w, h: targetHeight }) => {
             const point = rotatedHandlePoint(center, width, height, angle, handle)
-            return h('div', { 'data-visual-move-border': name, ...(rotateMode ? { 'data-visual-rotate-mode': 'true' } : {}), style: `position:fixed;left:${point.x - w / 2}px;top:${point.y - targetHeight / 2}px;width:${w}px;height:${targetHeight}px;z-index:2147483645;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center${rotateMode ? '' : ';cursor:move'}` })
+            return h('div', { 'data-visual-move-border': name, ...(rotateMode ? { 'data-visual-rotate-mode': 'true' } : {}), style: `position:fixed;left:${point.x - w / 2}px;top:${point.y - targetHeight / 2}px;width:${w}px;height:${targetHeight}px;z-index:2147483645;pointer-events:${active ? 'auto' : 'none'};touch-action:none;transform:rotate(${angle}deg);transform-origin:center${moveCursor}` })
           })
         })()) : null,
         // Text boxes resize width only; vertical and corner handles imply scaling.

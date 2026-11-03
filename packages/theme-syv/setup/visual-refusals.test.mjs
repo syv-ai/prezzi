@@ -33,3 +33,78 @@ test('the editor explains a refusal in plain Danish, and never shows the server\
   assert.match(unknown, /Kunne ikke gemme/)
   assert.match(saveFailureMessage('Cover text changed'), /Markdown/)
 })
+
+test('a place, size or turn written by hand in slides.md is locked; one the editor wrote is not', async () => {
+  const { authoredTransforms } = await import('./visual-refusals.ts')
+  const none = { offset: false, scale: false, rotate: false }
+  assert.deepEqual(authoredTransforms(null, none), { move: false, scale: false, rotate: false })
+  assert.deepEqual(authoredTransforms('position:absolute;left:10%;transform:translate(-50%,-50%)', none), { move: false, scale: false, rotate: false })
+  assert.deepEqual(authoredTransforms('translate: 10px 0px; scale: 2; rotate: 5deg', none), { move: true, scale: true, rotate: true })
+  assert.deepEqual(authoredTransforms('translate: 10px 0px; scale: 2; rotate: 5deg', { offset: true, scale: true, rotate: true }), { move: false, scale: false, rotate: false })
+  assert.deepEqual(authoredTransforms('color: red; rotate:0.1turn', none), { move: false, scale: false, rotate: true })
+})
+
+test('gesture ownership is rebased when an external source update rebinds the element', async () => {
+  const { gestureOwnership } = await import('./visual-refusals.ts')
+  const none = { offset: false, scale: false, rotate: false }
+  const oldSource = gestureOwnership('width: 30%; translate: 10px 0px', '30%', none)
+  assert.deepEqual(oldSource, { widthOriginal: '30%', authored: { move: true, scale: false, rotate: false } })
+
+  const updatedSource = gestureOwnership('width: 45%; scale: 1.2', '45%', none)
+  assert.deepEqual(updatedSource, { widthOriginal: '45%', authored: { move: false, scale: true, rotate: false } })
+})
+
+test('the external-change rebind refreshes gesture ownership before accepting more edits', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const editor = await readFile(new URL('./visual-editor.ts', import.meta.url), 'utf8')
+  assert.match(editor, /draft\.sourcePath = result\.receipt\.path[\s\S]{0,250}refreshOwnership\(draft\)/)
+  assert.match(editor, /draft\.widthOriginal = ownership\.widthOriginal/)
+  assert.match(editor, /draft\.authored = draft\.target\.kind === 'html' \? ownership\.authored/)
+})
+
+test('a locked change is explained before anything moves', async () => {
+  const { lockedTransformMessage } = await import('./visual-refusals.ts')
+  assert.match(lockedTransformMessage('move'), /^Låst: placeringen er skrevet direkte i slides\.md/)
+  assert.match(lockedTransformMessage('scale'), /størrelsen/)
+  assert.match(lockedTransformMessage('rotate'), /drejningen/)
+})
+
+test('undo, delete, copy, paste and insert explain failures in Danish, keeping the editor\'s own Danish reasons', async () => {
+  const { failureMessage, ForAuthor, SaveRefused } = await import('./visual-refusals.ts')
+  assert.equal(failureMessage('kopiere', new ForAuthor('Editoren er optaget; prøv igen om et øjeblik.')), 'Kunne ikke kopiere: Editoren er optaget; prøv igen om et øjeblik.')
+  assert.equal(failureMessage('slette elementet', new SaveRefused('Element changed')), 'Kunne ikke slette elementet. Prøv igen, eller genindlæs siden.')
+  assert.equal(failureMessage('slette elementet', new Error('Deletion receipt is unavailable')), 'Kunne ikke slette elementet. Prøv igen, eller genindlæs siden.')
+  assert.match(failureMessage('fortryde', new SaveRefused('Existing rotate belongs to this slide', 'authored-rotate')), /^Kunne ikke fortryde: drejningen er skrevet direkte i slides\.md/)
+})
+
+test('a text box keeps the + menu\'s shape to have its width changed; a hand-edited one does not', async () => {
+  const { insertedTextBoxShape } = await import('./visual-elements.ts')
+  assert.equal(insertedTextBoxShape('position:absolute;left:25%;top:45%;width:30%;height:12%;transform:translate(-50%,-50%);margin:0'), true)
+  assert.equal(insertedTextBoxShape('position:absolute;left:25%;top:45%;width:30%;height:12%;transform:translate(-50%,-50%);margin:0; translate: 4px 0px'), true)
+  assert.equal(insertedTextBoxShape('position:absolute;left:10%;top:40%;width:30%;margin:0'), false)
+})
+
+test('resizing or turning something whose place is written by hand is locked too, since both shift its place', async () => {
+  const { lockedGesture } = await import('./visual-refusals.ts')
+  const placed = { move: true, scale: false, rotate: false }
+  assert.equal(lockedGesture(placed, 'move'), 'move')
+  assert.equal(lockedGesture(placed, 'resize'), 'move')
+  assert.equal(lockedGesture(placed, 'resize-width'), 'move')
+  assert.equal(lockedGesture(placed, 'rotate'), 'move')
+  assert.equal(lockedGesture({ move: false, scale: true, rotate: false }, 'resize'), 'scale')
+  assert.equal(lockedGesture({ move: false, scale: false, rotate: true }, 'rotate'), 'rotate')
+  assert.equal(lockedGesture({ move: false, scale: false, rotate: false }, 'resize-width'), undefined)
+  assert.equal(lockedGesture(undefined, 'move'), undefined)
+})
+
+test('the editor owns a width it wrote, none at all, or a + text box\'s first percentage width', async () => {
+  const { editorOwnsWidth } = await import('./visual-elements.ts')
+  assert.equal(editorOwnsWidth(undefined, false, false), true)
+  assert.equal(editorOwnsWidth('120px', true, false), true)
+  assert.equal(editorOwnsWidth('30%', false, true), true)
+  assert.equal(editorOwnsWidth('30%', false, true, '30%'), true)
+  assert.equal(editorOwnsWidth('30%', false, true, '29%'), false)
+  // A + text box whose width was changed to pixels by hand.
+  assert.equal(editorOwnsWidth('120px', false, true), false)
+  assert.equal(editorOwnsWidth('30%', false, false), false)
+})

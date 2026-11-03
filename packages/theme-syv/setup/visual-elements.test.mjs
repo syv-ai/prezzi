@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { elementKinds, freePlacement, insertedKind } from './visual-elements.ts'
+import { editorOwnsWidth, elementKinds, freePlacement, insertedKind, insertedTextBoxShape } from './visual-elements.ts'
 
 test('a new element starts below the title area and clear of the others', () => {
   assert.ok(freePlacement([{ x: 50, y: 25, width: 70, height: 20 }], 30, 12).y > 35)
@@ -19,6 +19,17 @@ test('each kind marks its markup with its name, and only kinds in the table are 
     assert.match(kind.markup(input, `data-visual-inserted="${name}"`, 'left:1%'), new RegExp(`^<[A-Za-z]+ [^>]*data-visual-inserted="${name}"`))
   }
   for (const marker of ['', 'video', 'constructor', 'toString', undefined, null]) assert.equal(insertedKind(marker), undefined)
+})
+
+test('a resized inserted textbox loses width ownership when its source shape changes', () => {
+  const sourceShape = 'position:absolute; left:50%; top:50%; height:12%; transform:translate(-50%, -50%); width:30%'
+  assert.equal(editorOwnsWidth('310px', true, insertedTextBoxShape(sourceShape), '30%'), true)
+
+  for (const style of [
+    sourceShape.replace('left:50%', 'left:45px'),
+    sourceShape.replace('height:12%', 'height:120px'),
+    sourceShape.replace('position:absolute', 'position:relative'),
+  ]) assert.equal(editorOwnsWidth('310px', true, insertedTextBoxShape(style), '30%'), false)
 })
 
 test('text is escaped and images must be uploads', () => {

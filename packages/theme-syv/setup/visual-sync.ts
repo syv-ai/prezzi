@@ -6,7 +6,7 @@ import { parseSync } from '@slidev/parser'
 import { fieldMarkup, fieldValue, isListHost, isListMarkup, markupSourceHtml, parseInlineMarkup, serializeInline } from './visual-inline.ts'
 import { sourceInlineMarkup } from './visual-inline-source.ts'
 import { applyStructureChange, type StructureChange } from './visual-structure.ts'
-import { insertedKind } from './visual-elements.ts'
+import { editorOwnsWidth, insertedKind, insertedTextBoxShape } from './visual-elements.ts'
 import { findPropNode, propSource, type PropTarget } from './visual-props.ts'
 import { type SlideResolver, VisualSyncError, slideLayout, visibleSlide } from './visual-slides.ts'
 
@@ -227,13 +227,10 @@ function editHTML(content: string, changes: VisualChange[]): string {
         const sourceWidthAdded = sourceAttribute('data-visual-width-source-added')
         const sourceWidth = String(sourceWidthMarker?.value?.content ?? '')
         const insertedTextbox = insertedKind(String(sourceAttribute('data-visual-inserted')?.value?.content ?? '')) === 'text'
-          && /(?:^|;)\s*position\s*:\s*absolute\s*(?:;|$)/i.test(style)
-          && ['left', 'top', 'height'].every(name => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*\\d+(?:\\.\\d+)?%\\s*(?:;|$)`, 'i').test(style))
-          && /(?:^|;)\s*transform\s*:\s*translate\(-50%\s*,\s*-50%\)\s*(?:;|$)/i.test(style)
+          && insertedTextBoxShape(style)
         if (sourceWidthMarker && !insertedTextbox) throw new VisualSyncError('Textbox width ownership no longer matches', 409)
-        const percentWidth = current && /^\d+(?:\.\d+)?%$/i.test(current[1].trim())
-        const firstPercentResize = !widthMarker && !!percentWidth && insertedTextbox
-          && (!sourceWidthMarker || sourceWidth === current![1].trim())
+        const firstPercentResize = !!current && !widthMarker
+          && editorOwnsWidth(current[1], false, insertedTextbox, sourceWidthMarker ? sourceWidth : undefined)
         if (current && !widthMarker && !firstPercentResize) throw new VisualSyncError('Existing width belongs to this slide, not the visual editor', 400, 'authored-width')
         if (current && !firstPercentResize && (!/^-?(?:\d+\.?\d*|\.\d+)px$/i.test(current[1].trim()) || Math.abs(Number.parseFloat(current[1]) - change.width!.before) > 0.01))
           throw new VisualSyncError('Width no longer matches', 409)

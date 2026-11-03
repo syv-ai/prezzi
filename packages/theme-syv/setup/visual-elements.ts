@@ -70,6 +70,30 @@ export const elementKinds = {
 
 export type ElementKindName = keyof typeof elementKinds
 
+/**
+ * Whether a text box still has the shape the + menu gives it: placed absolutely by
+ * percentages and centred. Only then is its width the editor's to change.
+ */
+export function insertedTextBoxShape(style: string): boolean {
+  return /(?:^|;)\s*position\s*:\s*absolute\s*(?:;|$)/i.test(style)
+    && ['left', 'top', 'height'].every(name => new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*\\d+(?:\\.\\d+)?%\\s*(?:;|$)`, 'i').test(style))
+    && /(?:^|;)\s*transform\s*:\s*translate\(-50%\s*,\s*-50%\)\s*(?:;|$)/i.test(style)
+}
+
+/**
+ * Whether the editor may change an element's width, as visual-sync.ts decides it: no width
+ * is written, the editor wrote it (`data-visual-width`), or it is a + text box's first
+ * percentage width (still the one recorded in `data-visual-width-source`, if any).
+ */
+export function editorOwnsWidth(width: string | undefined, widthMarker: boolean, insertedTextBox: boolean, sourceWidth?: string): boolean {
+  // A recorded source width is a promise that the inserted textbox still has its
+  // original shape. The server enforces that promise even after the editor added
+  // its width marker, so don't offer a gesture it will refuse.
+  if (sourceWidth !== undefined && !insertedTextBox) return false
+  if (!width || widthMarker) return true
+  return insertedTextBox && /^\d+(?:\.\d+)?%$/.test(width.trim()) && (sourceWidth === undefined || sourceWidth === width.trim())
+}
+
 /** The kind a `data-visual-inserted` value names, if it names one. */
 export function insertedKind(marker: string | null | undefined): ElementKindName | undefined {
   return marker && Object.hasOwn(elementKinds, marker) ? marker as ElementKindName : undefined

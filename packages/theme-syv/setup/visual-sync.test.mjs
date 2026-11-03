@@ -221,7 +221,9 @@ test('rotation cursor reaches the active drag surfaces without changing released
   const surfaces = editorSource.match(/const rotateMode = canTransform && modifiers\.value\.alt[\s\S]*?\/\/ Text boxes resize width only/)?.[0]
   assert.ok(surfaces, 'rotation mode is limited to transformable selections and drives the move border')
   assert.equal((surfaces.match(/data-visual-rotate-mode/g) ?? []).length, 1)
-  assert.equal((surfaces.match(/rotateMode \? '' : ';cursor:move'/g) ?? []).length, 1)
+  // Neither rotating nor a place slides.md holds by hand shows the move cursor.
+  assert.match(surfaces, /const moveCursor = rotateMode \|\| selectionDraft\?\.authored\?\.move \? '' : ';cursor:move'/)
+  assert.equal((surfaces.match(/transform-origin:center\$\{moveCursor\}/g) ?? []).length, 1)
   assert.match(surfaces, /pointer-events:\$\{active \? 'auto' : 'none'\}/)
   assert.match(editorSource, /cursor:\$\{resizeCursor\(handle, angle\)\}/)
 })

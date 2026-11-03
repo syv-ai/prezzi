@@ -8,6 +8,7 @@ import VerticalDivider from '@slidev/client/internals/VerticalDivider.vue'
 import AudienceNavControls from './audience-nav-controls.vue'
 import { choosePreset, type Preset } from './setup/preset'
 import { editorUi } from './setup/visual-editor-ui'
+import { failureMessage } from './setup/visual-refusals'
 import { type ElementKindName, elementKinds } from './setup/visual-elements'
 import { type View, viewUrl } from './setup/views'
 
@@ -130,7 +131,7 @@ async function insert(kind: ElementKindName, file?: File) {
     await editorUi.insert(kind, file)
     closeMenu()
   } catch (error) {
-    menuError.value = error instanceof Error ? error.message : String(error)
+    menuError.value = failureMessage('tilføje elementet', error)
   } finally { menuBusy.value = false }
 }
 function onMenuKeydown(event: KeyboardEvent) {
