@@ -84,7 +84,7 @@
   list-style: none;
 }
 
-/* Editor resize targets are rendered at the selected element's eight bounds. */
+/* Editor resize targets are shown at the selected element's corners and edge midpoints. */
 :root {
   --visual-rotate-cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M25 11a10 10 0 1 0 1 9' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M21 5l6 6-8 1' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, crosshair;
 }
@@ -98,19 +98,18 @@
   border: 0;
   background: transparent;
 }
-.visual-handle-corner,
-.visual-handle-edge::after {
-  border: 1px solid white;
-  border-radius: 50%;
-  background: var(--accent, #4263eb);
-}
-.visual-handle-edge::after {
+/* A 10px dot centred in the 16px target. */
+[data-visual-handle]::after {
   content: '';
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 20px;
-  height: 20px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 1px solid white;
+  border-radius: 50%;
+  background: var(--accent, #4263eb);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }

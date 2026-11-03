@@ -125,8 +125,16 @@ export function slidePoint(client: Point, bounds: { left: number; top: number; w
  * a press places the caret and a drag selects, so it moves only by its border.
  * Any other element moves with the press, selected or not.
  */
-export function pressGesture(press: { wasSelected: boolean; inEditedText: boolean; alt: boolean; rotate: boolean }): 'text' | 'rotate' | 'move' {
-  if (press.wasSelected && (press.alt || press.rotate)) return 'rotate'
+export function pressGesture(press: { wasSelected: boolean; inEditedText: boolean; alt: boolean }): 'text' | 'rotate' | 'move' {
+  if (press.wasSelected && press.alt) return 'rotate'
   if (press.wasSelected && press.inEditedText) return 'text'
   return 'move'
+}
+
+/**
+ * Whether a press may start a drag. On a Mac, Ctrl-press arrives as a right press; on the
+ * selection, its dots or its border it still drags, just without snapping.
+ */
+export function startsPress(press: { button: number; ctrlKey: boolean; metaKey: boolean }, onSelection: boolean): boolean {
+  return press.button === 0 || press.button === 2 && (press.ctrlKey || press.metaKey) && onSelection
 }

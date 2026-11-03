@@ -75,12 +75,42 @@ export function snapMove(box: Box, offset: Point, targets: Box[], threshold: num
 }
 
 /**
- * Snap the edge being dragged while a box is resized horizontally: `diff` is how far that
- * edge should move to sit on the nearest slide or element line, and the guides are the
- * lines it then shares.
+ * Snap the edge being dragged while a box is resized: `diff` is how far that edge should
+ * move to sit on the nearest slide or element line, and the guides are the lines it then
+ * shares.
  */
-export function snapResize(box: Box, edge: 'left' | 'right', targets: Box[], threshold: number): { diff: number; guides: Guide[] } {
-  const diff = nearest([box[edge]], 'x', targets, threshold) ?? 0
+export function snapResize(box: Box, edge: 'left' | 'right' | 'top' | 'bottom', targets: Box[], threshold: number): { diff: number; guides: Guide[] } {
+  const axis = edge === 'left' || edge === 'right' ? 'x' : 'y'
+  const diff = nearest([box[edge]], axis, targets, threshold) ?? 0
   const placed = { ...box, [edge]: box[edge] + diff }
-  return { diff, guides: guidesFor(placed, [placed[edge]], 'x', targets) }
+  return { diff, guides: guidesFor(placed, [placed[edge]], axis, targets) }
+}
+
+/** Moving and resizing snap unless Cmd or Ctrl is held, checked on every step of the drag. */
+export function snaps(keys: { ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): boolean {
+  return !keys.ctrlKey && !keys.metaKey
+}
+
+/**
+ * Snap the edges being dragged while a box is scaled. Each `edge` is a slide edge of the
+ * box, and `axis` the box's own dimension that moves it. `snapped` is true when any edge
+ * moved, even onto a slide border, which draws no guide. Sizes keep three decimals: on a
+ * wide elements need scale precision finer than three decimals to stay on the line.
+ */
+export function snapScale(box: Box, edges: { axis: 'x' | 'y'; edge: 'left' | 'right' | 'top' | 'bottom' }[], dimensions: Point, targets: Box[], threshold: number): { dimensions: Point; guides: Guide[]; snapped: boolean } {
+  const clamp = (value: number) => Math.round(Math.min(4, Math.max(0.25, value)) * 1_000_000) / 1_000_000
+  const next = { ...dimensions }
+  const guides: Guide[] = []
+  let snapped = false
+  for (const { axis, edge } of edges) {
+    const { diff, guides: edgeGuides } = snapResize(box, edge, targets, threshold)
+    if (!diff) continue
+    const size = edge === 'left' || edge === 'right' ? box.right - box.left : box.bottom - box.top
+    if (size <= 0) continue
+    const grow = edge === 'right' || edge === 'bottom' ? diff : -diff
+    next[axis] = clamp(dimensions[axis] * (size + grow) / size)
+    guides.push(...edgeGuides)
+    snapped = true
+  }
+  return { dimensions: next, guides, snapped }
 }

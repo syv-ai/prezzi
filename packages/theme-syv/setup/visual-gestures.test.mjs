@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { anchoredResizeDelta, anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
+import { startsPress, anchoredResizeDelta, anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
 
 test('visual translate parses CSSOM and whitespace-formatted inline source', () => {
   assert.deepEqual(visualTranslate('10px'), { x: 10, y: 0 })
@@ -224,16 +224,22 @@ test('text width resize projects pointer movement onto rotated local horizontal 
   }
 })
 
-test('a press in text being edited selects text; other presses move, and modifiers rotate the selection', () => {
-  const press = (over = {}) => pressGesture({ wasSelected: false, inEditedText: false, alt: false, rotate: false, ...over })
+test('a press in text being edited selects text; other presses move, and Alt rotates the selection', () => {
+  const press = (over = {}) => pressGesture({ wasSelected: false, inEditedText: false, alt: false, ...over })
   assert.equal(press({ wasSelected: true, inEditedText: true }), 'text')
   // Grab-and-move: an element not yet selected moves in the same gesture.
   assert.equal(press(), 'move')
   // Selected but not yet being typed into: the second click starts typing, a drag moves it.
   assert.equal(press({ wasSelected: true }), 'move')
   assert.equal(press({ wasSelected: true, inEditedText: true, alt: true }), 'rotate')
-  assert.equal(press({ wasSelected: true, inEditedText: true, rotate: true }), 'rotate')
-  assert.equal(press({ wasSelected: true, rotate: true }), 'rotate')
-  // Modifiers on an element not yet selected only select and move it.
+  assert.equal(press({ wasSelected: true, alt: true }), 'rotate')
+  // Alt on an element not yet selected only selects and moves it.
   assert.equal(press({ alt: true }), 'move')
+})
+
+test('a Mac Ctrl-press (a right press) starts a drag on the selection, its dots or its border', () => {
+  assert.equal(startsPress({ button: 0, ctrlKey: false, metaKey: false }, false), true)
+  assert.equal(startsPress({ button: 2, ctrlKey: true, metaKey: false }, true), true)
+  assert.equal(startsPress({ button: 2, ctrlKey: true, metaKey: false }, false), false)
+  assert.equal(startsPress({ button: 2, ctrlKey: false, metaKey: false }, true), false)
 })

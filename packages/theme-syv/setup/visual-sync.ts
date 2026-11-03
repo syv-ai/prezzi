@@ -87,6 +87,8 @@ function applyPatches(source: string, patches: Patch[]): string {
 const escapeHTML = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const offsetRe = /(?:^|;)\s*translate\s*:\s*(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s*(?=;|$)/i
 function rounded(n: number): number { return Math.round(n * 100) / 100 }
+/** Scales keep six decimals so even wide elements stay aligned with guide lines. */
+function roundedScale(n: number): number { return Math.round(n * 1_000_000) / 1_000_000 }
 
 function openingTagInsertion(content: string, start: number): number {
   if (content[start] !== '<') throw new VisualSyncError('Unsupported HTML opening tag')
@@ -196,7 +198,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
           const start = scaleMarker.loc.start.offset
           patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: scaleMarker.loc.end.offset, text: '' })
         } else {
-          const value = `${rounded(next.x)} ${rounded(next.y)}`
+          const value = `${roundedScale(next.x)} ${roundedScale(next.y)}`
           if (current) style = style.replace(/((?:^|;)\s*scale\s*:\s*)[\d.]+(?:\s+[\d.]+)?/i, `$1${value}`)
           else { appendStyle(`scale: ${value}`); if (!scaleMarker) patches.push({ start: insertion, end: insertion, text: ' data-visual-scale=""' }) }
         }
@@ -210,9 +212,9 @@ function editHTML(content: string, changes: VisualChange[]): string {
           const start = scaleMarker.loc.start.offset
           patches.push({ start: start - (content[start - 1] === ' ' ? 1 : 0), end: scaleMarker.loc.end.offset, text: '' })
         }
-        else if (current) style = style.replace(/((?:^|;)\s*scale\s*:\s*)[\d.]+/i, `$1${rounded(change.scale!.after)}`)
+        else if (current) style = style.replace(/((?:^|;)\s*scale\s*:\s*)[\d.]+/i, `$1${roundedScale(change.scale!.after)}`)
         else {
-          appendStyle(`scale: ${rounded(change.scale!.after)}`)
+          appendStyle(`scale: ${roundedScale(change.scale!.after)}`)
           if (!scaleMarker) patches.push({ start: insertion, end: insertion, text: ' data-visual-scale=""' })
         }
       }
