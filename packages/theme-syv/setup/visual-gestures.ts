@@ -131,6 +131,39 @@ export function pressGesture(press: { wasSelected: boolean; inEditedText: boolea
   return 'move'
 }
 
+const handleDirection: Record<string, number> = { n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315 }
+const resizeCursors = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize']
+
+/** The resize cursor for a handle on an element turned by `angle` degrees, to the nearest 45°. */
+export function resizeCursor(handle: string, angle: number): string {
+  const direction = (((handleDirection[handle] ?? 135) + angle) % 180 + 180) % 180
+  return resizeCursors[Math.round(direction / 45) % 4]
+}
+
+/** Below this rendered size, a side's middle dot would crowd its corners. */
+const MIDDLE_DOT_MIN = 48
+
+/** The resize dots to show: text boxes resize their width only; small sides drop their middle dot. */
+export function shownHandles(textBox: boolean, width: number, height: number): string[] {
+  if (textBox) return ['e', 'w']
+  const wide = width >= MIDDLE_DOT_MIN, tall = height >= MIDDLE_DOT_MIN
+  return ['nw', ...(wide ? ['n'] : []), 'ne', ...(tall ? ['e'] : []), 'se', ...(wide ? ['s'] : []), 'sw', ...(tall ? ['w'] : [])]
+}
+
+const sideNormal: Record<'n' | 'e' | 's' | 'w', Point> = { n: { x: 0, y: -1 }, e: { x: 1, y: 0 }, s: { x: 0, y: 1 }, w: { x: -1, y: 0 } }
+
+/**
+ * The slide edge an element's side faces once turned by `angle` degrees, or undefined
+ * when the turn is not a right angle and the side runs along no slide line.
+ */
+export function slideEdge(side: 'n' | 'e' | 's' | 'w', angle: number): 'left' | 'right' | 'top' | 'bottom' | undefined {
+  const turns = angle / 90
+  if (Math.abs(turns - Math.round(turns)) > 0.01) return undefined
+  const facing = rotateDelta(sideNormal[side], Math.round(turns) * 90)
+  const x = Math.round(facing.x), y = Math.round(facing.y)
+  return x === 1 ? 'right' : x === -1 ? 'left' : y === 1 ? 'bottom' : 'top'
+}
+
 /**
  * Whether a press may start a drag. On a Mac, Ctrl-press arrives as a right press; on the
  * selection, its dots or its border it still drags, just without snapping.

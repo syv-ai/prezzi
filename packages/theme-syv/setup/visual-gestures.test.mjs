@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { startsPress, anchoredResizeDelta, anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
+import { resizeCursor, startsPress, shownHandles, slideEdge, anchoredResizeDelta, anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
 
 test('visual translate parses CSSOM and whitespace-formatted inline source', () => {
   assert.deepEqual(visualTranslate('10px'), { x: 10, y: 0 })
@@ -235,6 +235,35 @@ test('a press in text being edited selects text; other presses move, and Alt rot
   assert.equal(press({ wasSelected: true, alt: true }), 'rotate')
   // Alt on an element not yet selected only selects and moves it.
   assert.equal(press({ alt: true }), 'move')
+})
+
+test('a handle\'s cursor turns with the element, to the nearest of the four resize cursors', () => {
+  assert.equal(resizeCursor('e', 0), 'ew-resize')
+  assert.equal(resizeCursor('n', 0), 'ns-resize')
+  assert.equal(resizeCursor('ne', 0), 'nesw-resize')
+  assert.equal(resizeCursor('se', 0), 'nwse-resize')
+  assert.equal(resizeCursor('e', 90), 'ns-resize')
+  assert.equal(resizeCursor('e', 45), 'nwse-resize')
+  assert.equal(resizeCursor('n', -45), 'nwse-resize')
+  assert.equal(resizeCursor('e', 30), 'nwse-resize')
+  assert.equal(resizeCursor('e', 10), 'ew-resize')
+})
+
+test('small elements show only their corner dots; text boxes always show their side dots', () => {
+  assert.deepEqual(shownHandles(false, 200, 100), ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'])
+  assert.deepEqual(shownHandles(false, 30, 100), ['nw', 'ne', 'e', 'se', 'sw', 'w'])
+  assert.deepEqual(shownHandles(false, 200, 30), ['nw', 'n', 'ne', 'se', 's', 'sw'])
+  assert.deepEqual(shownHandles(true, 30, 20), ['e', 'w'])
+})
+
+test('a dragged side lines up with the slide edge it faces after a right-angle turn, and not at other angles', () => {
+  assert.equal(slideEdge('e', 0), 'right')
+  assert.equal(slideEdge('n', 0), 'top')
+  assert.equal(slideEdge('e', 90), 'bottom')
+  assert.equal(slideEdge('e', 180), 'left')
+  assert.equal(slideEdge('e', -90), 'top')
+  assert.equal(slideEdge('s', 270), 'right')
+  assert.equal(slideEdge('e', 30), undefined)
 })
 
 test('a Mac Ctrl-press (a right press) starts a drag on the selection, its dots or its border', () => {

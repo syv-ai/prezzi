@@ -11,7 +11,7 @@ import { classifyOwner, lockedMessage, propBinding, renderOwnerFile, sourceEleme
 import { formatMarker } from './visual-prop-marker'
 import { audienceKinds } from './audience-markup'
 import { editorUi } from './visual-editor-ui'
-import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, startsPress, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
+import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizeCursor, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, shownHandles, slideEdge, slidePoint, startsPress, visualTranslate } from './visual-gestures'
 import { snapMove, snapResize, snapScale, snaps, type Box, type Guide } from './visual-snap'
 import { SaveRefused, saveFailureMessage } from './visual-refusals'
 import { caretPlaceholder, domMarkup, formattingLockedMessage, logicalLength, logicalOffset, positionAt, renderMarkup, selectOffsets } from './visual-format'
@@ -867,18 +867,16 @@ const VisualEditor = defineComponent({
         }
         const width = Math.min(1280, resizedWidth(start, point, dragging.width, dragging.handle, dragging.angle) / dragging.dimensions.x)
         place(width)
-        // The dragged edge snaps like a moved box; a rotated box's edges are not its bounds.
+        // The dragged side snaps like a moved box's edge, upright or turned by a right
+        // angle; at any other angle the side runs along no slide line.
         guides.value = []
-        if (!dragging.angle && snaps(event)) {
-          const rect = draft.node.getBoundingClientRect()
-          const startPoint = slidePoint({ x: rect.left, y: rect.top }, canvas), endPoint = slidePoint({ x: rect.right, y: rect.bottom }, canvas)
-          const edge = dragging.handle.includes('e') ? 'right' : 'left'
-          const snapped = snapResize({ left: startPoint.x, top: startPoint.y, right: endPoint.x, bottom: endPoint.y }, edge, dragging.snap.targets, 6 * 1280 / canvas.width)
-          if (snapped.diff) place(Math.min(1280, Math.max(24, Math.round((width + (edge === 'right' ? snapped.diff : -snapped.diff) / dragging.dimensions.x) * 100) / 100)))
+        const edge = slideEdge(dragging.handle.includes('e') ? 'e' : 'w', dragging.angle)
+        if (edge && snaps(event)) {
+          const snapped = snapResize(slideBox(draft.node, canvas), edge, dragging.snap.targets, 6 * 1280 / canvas.width)
+          if (snapped.diff) place(Math.min(1280, Math.max(24, Math.round((width + (edge === 'right' || edge === 'bottom' ? snapped.diff : -snapped.diff) / dragging.dimensions.x) * 100) / 100)))
           // A clamp, min/max-width or reflow can stop the edge short of the line; guide only where it landed.
-          const landed = draft.node.getBoundingClientRect()
-          const landedEdge = slidePoint({ x: edge === 'right' ? landed.right : landed.left, y: landed.top }, canvas).x
-          guides.value = snapped.guides.filter(guide => Math.abs(guide.at - landedEdge) < 0.5)
+          const landed = slideBox(draft.node, canvas)[edge]
+          guides.value = snapped.guides.filter(guide => Math.abs(guide.at - landed) < 0.5)
         }
       } else {
         dragging.snap ??= snapContext(draft.node, canvas)
@@ -906,21 +904,18 @@ const VisualEditor = defineComponent({
           dragging.width, dragging.height, dragging.dimensions, dragging.handle, dragging.angle,
         )
         place(nextDimensions)
-        // Each dragged edge snaps like a moved box's; a rotated box's edges are not its bounds.
+        // Each dragged side snaps like a moved box's edge, upright or turned by a right
+        // angle; at any other angle the sides run along no slide line.
         guides.value = []
-        if (!dragging.angle && snaps(event)) {
-          const slideBox = (): Box => {
-            const rect = draft.node.getBoundingClientRect()
-            const start = slidePoint({ x: rect.left, y: rect.top }, canvas), end = slidePoint({ x: rect.right, y: rect.bottom }, canvas)
-            return { left: start.x, top: start.y, right: end.x, bottom: end.y }
-          }
-          const edges = ([['e', 'right', 'x'], ['w', 'left', 'x'], ['s', 'bottom', 'y'], ['n', 'top', 'y']] as const)
-            .filter(([letter]) => active.handle.includes(letter)).map(([, edge, axis]) => ({ edge, axis }))
-          const result = snapScale(slideBox(), edges, nextDimensions, dragging.snap.targets, 6 * 1280 / canvas.width)
+        const edges = (['e', 'w', 's', 'n'] as const).filter(side => active.handle.includes(side))
+          .map(side => ({ axis: side === 'e' || side === 'w' ? 'x' as const : 'y' as const, edge: slideEdge(side, active.angle) }))
+          .filter((side): side is { axis: 'x' | 'y'; edge: 'left' | 'right' | 'top' | 'bottom' } => !!side.edge)
+        if (edges.length && snaps(event)) {
+          const result = snapScale(slideBox(draft.node, canvas), edges, nextDimensions, dragging.snap.targets, 6 * 1280 / canvas.width)
           if (result.snapped) {
             place(result.dimensions)
             // A clamp can stop the edge short of the line; guide only where it landed.
-            const landed = slideBox()
+            const landed = slideBox(draft.node, canvas)
             guides.value = result.guides.filter(guide => edges.some(({ edge }) => (guide.axis === 'x') === (edge === 'left' || edge === 'right') && Math.abs(guide.at - landed[edge]) < 0.5))
           }
         }
@@ -931,6 +926,12 @@ const VisualEditor = defineComponent({
     // What a moved element can line up with: the boxes of everything else on the slide,
     // except its own ancestors and descendants, inline text runs, hidden click steps and
     // the slide-wide frame.
+    // An element's rendered bounds in slide coordinates.
+    const slideBox = (node: HTMLElement, canvas: DOMRect): Box => {
+      const rect = node.getBoundingClientRect()
+      const start = slidePoint({ x: rect.left, y: rect.top }, canvas), end = slidePoint({ x: rect.right, y: rect.bottom }, canvas)
+      return { left: start.x, top: start.y, right: end.x, bottom: end.y }
+    }
     const snapContext = (node: HTMLElement, canvas: DOMRect): { box: Box; targets: Box[] } => {
       const toBox = (rect: DOMRect): Box => {
         const start = slidePoint({ x: rect.left, y: rect.top }, canvas), end = slidePoint({ x: rect.right, y: rect.bottom }, canvas)
@@ -2074,6 +2075,12 @@ const VisualEditor = defineComponent({
       const canTransform = selectionDraft?.target.kind === 'cover' || selectionDraft?.sourceKind === 'html'
       const movable = !selectionDraft || standsAlone(selectionDraft.target)
       const rotateMode = canTransform && modifiers.value.alt
+      const handleNames = (draft?: Draft) => {
+        const canvas = slide()?.getBoundingClientRect()
+        if (!selected.value || !canvas) return []
+        const size = renderedBoxSize(selected.value, canvas)
+        return shownHandles(!!draft?.textBox, size.x, size.y)
+      }
       const canvasRect = guides.value.length ? slide()?.getBoundingClientRect() : undefined
       return [
         canvasRect ? h('div', { 'data-visual-editor': '', 'aria-hidden': 'true' }, guides.value.map(({ axis, at, from, to }) => {
@@ -2103,7 +2110,7 @@ const VisualEditor = defineComponent({
           })
         })()) : null,
         // Text boxes resize width only; vertical and corner handles imply scaling.
-        !locked.value && selected.value && canTransform && (!selectionDraft || canResizeText(selectionDraft)) ? h('div', { 'data-visual-editor': '', 'aria-label': 'Resize handles' }, (selectionDraft?.textBox ? ['e','w'] : ['nw','n','ne','e','se','s','sw','w']).map((handle) => {
+        !locked.value && selected.value && canTransform && (!selectionDraft || canResizeText(selectionDraft)) ? h('div', { 'data-visual-editor': '', 'aria-label': 'Resize handles' }, handleNames(selectionDraft).map((handle) => {
           const node = selected.value!
           const rect = node.getBoundingClientRect()
           const canvas = slide()?.getBoundingClientRect()
@@ -2116,7 +2123,7 @@ const VisualEditor = defineComponent({
           const size = 16
           return h('button', { 'data-visual-handle': handle, class: 'visual-handle',
             'aria-label': `Resize ${handle}`, title: `${selectionDraft?.textBox ? 'Træk for at ændre bredden' : 'Træk for at ændre størrelsen'} · Hold Cmd/Ctrl for at slå hjælpelinjerne fra · Alt/Option-træk på elementet roterer`,
-            style: `position:fixed;left:${point.x - size / 2}px;top:${point.y - size / 2}px;width:${size}px;height:${size}px;padding:0;z-index:2147483647;cursor:${handle}-resize;touch-action:none;transform:rotate(${angle}deg);transform-origin:center` })
+            style: `position:fixed;left:${point.x - size / 2}px;top:${point.y - size / 2}px;width:${size}px;height:${size}px;padding:0;z-index:2147483647;cursor:${resizeCursor(handle, angle)};touch-action:none;transform:rotate(${angle}deg);transform-origin:center` })
         })) : null,
       ]
     }

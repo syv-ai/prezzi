@@ -74,11 +74,31 @@ test('everything snaps unless Cmd or Ctrl is held, whenever it is pressed', () =
   assert.equal(snaps({ ctrlKey: false, metaKey: false, altKey: true, shiftKey: false }), true)
 })
 
-test('a scaled edge reaches the slide border, though the border draws no guide', () => {
-  const result = snapScale({ left: 100, top: 100, right: 1276, bottom: 200 }, [{ axis: 'x', edge: 'right' }], { x: 1, y: 1 }, [], 6)
+test('a rotated resize applies its border snap even though the border draws no guide', () => {
+  // At 90°, the horizontal resize handle maps to the right slide edge.
+  const box = { left: 1100, top: 200, right: 1276, bottom: 400 }
+  const correction = snapResize(box, 'right', [], 6)
+  assert.equal(correction.diff, 4)
+  assert.deepEqual(correction.guides, [])
+
+  const result = snapScale(box, [{ axis: 'x', edge: 'right' }], { x: 1, y: 1 }, [], 6)
   assert.equal(result.snapped, true)
   assert.deepEqual(result.guides, [])
-  assert.equal(result.dimensions.x, Math.round(1180 / 1176 * 1_000_000) / 1_000_000)
+  assert.equal(result.dimensions.x, Math.round(180 / 176 * 1_000_000) / 1_000_000)
+})
+
+test('an upright corner resize applies both slide-border corrections without guides', () => {
+  const box = { left: 100, top: 100, right: 1276, bottom: 716 }
+  const result = snapScale(box, [
+    { axis: 'x', edge: 'right' },
+    { axis: 'y', edge: 'bottom' },
+  ], { x: 1, y: 1 }, [], 6)
+  assert.equal(result.snapped, true)
+  assert.deepEqual(result.guides, [])
+  assert.deepEqual(result.dimensions, {
+    x: Math.round(1180 / 1176 * 1_000_000) / 1_000_000,
+    y: Math.round(620 / 616 * 1_000_000) / 1_000_000,
+  })
 })
 
 test('a snapped scale keeps enough precision for wide images to land on their line', () => {

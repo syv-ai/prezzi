@@ -97,6 +97,7 @@ export function snaps(keys: { ctrlKey: boolean; metaKey: boolean; altKey: boolea
  * moved, even onto a slide border, which draws no guide. Sizes keep three decimals: on a
  * wide elements need scale precision finer than three decimals to stay on the line.
  */
+/** Snap scaled edges; `snapped` reports a correction even when a slide border has no guide. */
 export function snapScale(box: Box, edges: { axis: 'x' | 'y'; edge: 'left' | 'right' | 'top' | 'bottom' }[], dimensions: Point, targets: Box[], threshold: number): { dimensions: Point; guides: Guide[]; snapped: boolean } {
   const clamp = (value: number) => Math.round(Math.min(4, Math.max(0.25, value)) * 1_000_000) / 1_000_000
   const next = { ...dimensions }
