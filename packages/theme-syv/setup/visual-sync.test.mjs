@@ -510,7 +510,7 @@ test('in-flight snapshots leave newer typing editable and schedule another seria
 
 test('sync errors retain drafts and expose discard', () => {
   assert.match(editorSource, /failed\.value = true/)
-  assert.match(editorSource, /Ændringerne er beholdt/)
+  assert.match(editorSource, /status\.value = saveFailureMessage\(message/)
   assert.match(editorSource, /editorUi\.failure = failed\.value \? status\.value : ''/)
   assert.match(editorSource, /editorUi\.discard = discard/)
   assert.match(controlsSource, /:role="editorUi\.failure \? 'alert' : 'status'"/)

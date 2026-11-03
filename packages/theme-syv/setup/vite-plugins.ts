@@ -204,7 +204,7 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
       })
       server.middlewares.use('/__pi_visual_edit', async (req, res) => {
         res.setHeader('content-type', 'application/json; charset=utf-8')
-        const fail = (code: number, message: string) => { res.statusCode = code; res.end(JSON.stringify({ error: message })) }
+        const fail = (code: number, message: string, reason?: string) => { res.statusCode = code; res.end(JSON.stringify({ error: message, ...(reason && { reason }) })) }
         const problem = localRequestProblem(req)
         if (problem) return fail(403, problem)
         if (req.method === 'GET' && req.url === '/state') {
@@ -276,7 +276,7 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
           pending = next.then(() => {}, () => {})
           res.end(JSON.stringify(await next))
         } catch (error) {
-          fail(error instanceof VisualSyncError ? error.status : 400, error instanceof Error ? error.message : 'Invalid sync request')
+          fail(error instanceof VisualSyncError ? error.status : 400, error instanceof Error ? error.message : 'Invalid sync request', error instanceof VisualSyncError ? error.reason : undefined)
         }
       })
     },

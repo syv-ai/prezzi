@@ -187,7 +187,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
       const appendStyle = (declaration: string) => style = style.trim() ? `${style.trim().replace(/;?$/, ';')} ${declaration}` : declaration
       if (dimensioning) {
         const current = style.match(/(?:^|;)\s*scale\s*:\s*([\d.]+)(?:\s+([\d.]+))?\s*(?=;|$)/i)
-        if (current && !scaleMarker) throw new VisualSyncError('Existing scale belongs to this slide, not the visual editor')
+        if (current && !scaleMarker) throw new VisualSyncError('Existing scale belongs to this slide, not the visual editor', 400, 'authored-scale')
         const x = Number(current?.[1] ?? 1), y = Number(current?.[2] ?? current?.[1] ?? 1)
         if (Math.abs(x - change.dimensions!.before.x) > 0.001 || Math.abs(y - change.dimensions!.before.y) > 0.001) throw new VisualSyncError('Dimensions no longer match', 409)
         const next = change.dimensions!.after
@@ -202,7 +202,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
         }
       } else if (scaling) {
         const current = style.match(/(?:^|;)\s*scale\s*:\s*([\d.]+)\s*(?=;|$)/i)
-        if (current && !scaleMarker) throw new VisualSyncError('Existing scale belongs to this slide, not the visual editor')
+        if (current && !scaleMarker) throw new VisualSyncError('Existing scale belongs to this slide, not the visual editor', 400, 'authored-scale')
         if (Math.abs(Number(current?.[1] ?? 1) - change.scale!.before) > 0.001)
           throw new VisualSyncError('Scale no longer matches', 409)
         if (change.scale!.after === 1 && scaleMarker) {
@@ -232,7 +232,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
         const percentWidth = current && /^\d+(?:\.\d+)?%$/i.test(current[1].trim())
         const firstPercentResize = !widthMarker && !!percentWidth && insertedTextbox
           && (!sourceWidthMarker || sourceWidth === current![1].trim())
-        if (current && !widthMarker && !firstPercentResize) throw new VisualSyncError('Existing width belongs to this slide, not the visual editor')
+        if (current && !widthMarker && !firstPercentResize) throw new VisualSyncError('Existing width belongs to this slide, not the visual editor', 400, 'authored-width')
         if (current && !firstPercentResize && (!/^-?(?:\d+\.?\d*|\.\d+)px$/i.test(current[1].trim()) || Math.abs(Number.parseFloat(current[1]) - change.width!.before) > 0.01))
           throw new VisualSyncError('Width no longer matches', 409)
         if (change.width!.after <= 0 || !Number.isFinite(change.width!.after)) throw new VisualSyncError('Invalid width')
@@ -262,7 +262,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
       }
       if (rotating) {
         const current = style.match(/(?:^|;)\s*rotate\s*:\s*(-?\d+(?:\.\d+)?)deg\s*(?=;|$)/i)
-        if (current && !rotateMarker) throw new VisualSyncError('Existing rotate belongs to this slide, not the visual editor')
+        if (current && !rotateMarker) throw new VisualSyncError('Existing rotate belongs to this slide, not the visual editor', 400, 'authored-rotate')
         const currentDegrees = Number(current?.[1] ?? 0)
         if (Math.abs(currentDegrees - change.rotation!.before) > 0.001) throw new VisualSyncError('Rotation no longer matches', 409)
         if (change.rotation!.after === 0 && rotateMarker) {
@@ -278,7 +278,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
       }
       if (moving) {
         const current = style.match(offsetRe)
-        if (current && !offsetMarker) throw new VisualSyncError('Existing translate belongs to this slide, not the visual editor')
+        if (current && !offsetMarker) throw new VisualSyncError('Existing translate belongs to this slide, not the visual editor', 400, 'authored-translate')
         const x = rounded(Number(current?.[1] ?? 0) + change.delta.x)
         const y = rounded(Number(current?.[2] ?? 0) + change.delta.y)
         if (current && x === 0 && y === 0 && offsetMarker) {

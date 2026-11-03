@@ -13,6 +13,7 @@ import { audienceKinds } from './audience-markup'
 import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures'
 import { snapMove, snapResize, type Box, type Guide } from './visual-snap'
+import { SaveRefused, saveFailureMessage } from './visual-refusals'
 import { caretPlaceholder, domMarkup, formattingLockedMessage, logicalLength, logicalOffset, positionAt, renderMarkup, selectOffsets } from './visual-format'
 import { applyInlineFormat, deleteInlineRange, type FormatChange, type Mark, inlineFormatsAt, inlineLength, inlinePlainText, inlineWordAt, insertInlineText, isListHost, isListMarkup, listToMarkup, markupSourceHtml, markupToList } from './visual-inline'
 
@@ -1089,7 +1090,7 @@ const VisualEditor = defineComponent({
           // Refused because slides.md changed elsewhere: the drafts are found again
           // in the new file and saved from there by the next sync (finally below).
           if (!response.ok && await changedOutside(response.status)) return
-          if (!response.ok) throw new Error(result.error ?? 'Synkronisering fejlede')
+          if (!response.ok) throw new SaveRefused(result.error ?? 'Synkronisering fejlede', result.reason)
           sourceRevision = result.revision
           history.record(changes, save?.format)
           historyVersion.value++
@@ -1120,9 +1121,8 @@ const VisualEditor = defineComponent({
           for (const snapshot of snapshots) failedDrafts.add(snapshot.draft)
           failed.value = true
           const message = error instanceof Error ? error.message : String(error)
-          status.value = message === 'Cover text changed'
-            ? 'Den viste tekst og Markdown stemmer ikke længere overens. Intet blev overskrevet. Ændringerne er beholdt her; kopiér dem før genindlæsning.'
-            : `Kunne ikke gemme: ${message.replace(/\.$/, '')}. Ændringerne er beholdt her; kopiér dem før genindlæsning.`
+          console.warn('[visual editor] save refused:', message)
+          status.value = saveFailureMessage(message, error instanceof SaveRefused ? error.reason : undefined)
         } finally {
           inFlightMoves.clear()
           syncing.value = false
