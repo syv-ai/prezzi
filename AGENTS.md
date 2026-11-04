@@ -269,14 +269,10 @@ overriding a built-in.
 
 ## Working style
 
-Work directly on `main` in the primary checkout. Create or switch to a feature
-branch, or use an isolated worktree, only when the user explicitly asks for one.
-Do not create a branch or worktree just to delegate implementation work; use
-read-only subagents or implement directly on `main`. Commit completed work and
-push `main` to the remote.
-
-Presentations must live in `presentations/`, with directory names in the form
-`DD-MM-YYYY-<name-in-kebab-case>`.
+Create or edit each presentation on a feature branch. Presentations must live in
+`presentations/`, with directory names in the form
+`DD-MM-YYYY-<name-in-kebab-case>`. When the presentation is complete, merge the
+feature branch into `main` and push `main` to the remote.
 
 Resolve ambiguity about slugs, titles, slide intent, and whether one-off styling
 should be promoted to the theme from the request or code where possible. Ask the
