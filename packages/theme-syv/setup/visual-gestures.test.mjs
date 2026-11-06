@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { resizeCursor, startsPress, shownHandles, slideEdge, anchoredResizeDelta, anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
+import { resizeCursor, rotationPinPoint, shownHandles, slideEdge, anchoredResizeDelta, anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizedDimensions, resizeAxis, resizeScale, rotateDelta, rotatedHandlePoint, rotationDegrees, slidePoint, visualTranslate } from './visual-gestures.ts'
 
 test('visual translate parses CSSOM and whitespace-formatted inline source', () => {
   assert.deepEqual(visualTranslate('10px'), { x: 10, y: 0 })
@@ -224,17 +224,13 @@ test('text width resize projects pointer movement onto rotated local horizontal 
   }
 })
 
-test('a press in text being edited selects text; other presses move, and Alt rotates the selection', () => {
-  const press = (over = {}) => pressGesture({ wasSelected: false, inEditedText: false, alt: false, ...over })
+test('a press in text being edited selects text; every other press moves, and no key rotates', () => {
+  const press = (over = {}) => pressGesture({ wasSelected: false, inEditedText: false, ...over })
   assert.equal(press({ wasSelected: true, inEditedText: true }), 'text')
   // Grab-and-move: an element not yet selected moves in the same gesture.
   assert.equal(press(), 'move')
   // Selected but not yet being typed into: the second click starts typing, a drag moves it.
   assert.equal(press({ wasSelected: true }), 'move')
-  assert.equal(press({ wasSelected: true, inEditedText: true, alt: true }), 'rotate')
-  assert.equal(press({ wasSelected: true, alt: true }), 'rotate')
-  // Alt on an element not yet selected only selects and moves it.
-  assert.equal(press({ alt: true }), 'move')
 })
 
 test('a handle\'s cursor turns with the element, to the nearest of the four resize cursors', () => {
@@ -266,9 +262,21 @@ test('a dragged side lines up with the slide edge it faces after a right-angle t
   assert.equal(slideEdge('e', 30), undefined)
 })
 
-test('a Mac Ctrl-press (a right press) starts a drag on the selection, its dots or its border', () => {
-  assert.equal(startsPress({ button: 0, ctrlKey: false, metaKey: false }, false), true)
-  assert.equal(startsPress({ button: 2, ctrlKey: true, metaKey: false }, true), true)
-  assert.equal(startsPress({ button: 2, ctrlKey: true, metaKey: false }, false), false)
-  assert.equal(startsPress({ button: 2, ctrlKey: false, metaKey: false }, true), false)
+test('the rotation pin sits just above the top edge, and turns with the element', () => {
+  assert.deepEqual(rotationPinPoint({ x: 100, y: 100 }, 80, 40, 0), { x: 100, y: 100 - 20 - 28 })
+  const turned = rotationPinPoint({ x: 100, y: 100 }, 80, 40, 90)
+  assert.ok(Math.abs(turned.x - (100 + 48)) < 1e-9 && Math.abs(turned.y - 100) < 1e-9)
+})
+
+test('the rotation pin stays on screen: inside the top edge when there is no room above, else clamped', () => {
+  const screen = { left: 0, top: 0, right: 1280, bottom: 720 }
+  assert.deepEqual(rotationPinPoint({ x: 640, y: 400 }, 200, 100, 0, screen), { x: 640, y: 400 - 50 - 28 })
+  // A full-slide image: the pin goes 28px inside its top edge.
+  assert.deepEqual(rotationPinPoint({ x: 640, y: 360 }, 1280, 720, 0, screen), { x: 640, y: 28 })
+  // Turned so its top edge faces off the right side of the screen.
+  const turned = rotationPinPoint({ x: 1150, y: 360 }, 300, 200, 90, screen)
+  assert.ok(Math.abs(turned.x - (1150 + 100 - 28)) < 1e-9 && Math.abs(turned.y - 360) < 1e-9)
+  // Too small to hold it inside, in a corner: clamped onto the screen.
+  const corner = rotationPinPoint({ x: 4, y: 4 }, 10, 10, 0, screen)
+  assert.ok(corner.x >= 12 && corner.y >= 12)
 })

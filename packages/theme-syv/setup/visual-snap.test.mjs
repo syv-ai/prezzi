@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { snapMove, snapResize, snapScale, snaps } from './visual-snap.ts'
+import { holdsKey, snapMove, snapResize, snapScale, snaps } from './visual-snap.ts'
 
 const box = { left: 100, top: 100, right: 300, bottom: 200 }
 
@@ -66,12 +66,18 @@ test('a top or bottom edge being scaled snaps vertically, guiding only that edge
   })
 })
 
-test('everything snaps unless Cmd or Ctrl is held, whenever it is pressed', () => {
-  assert.equal(snaps({ ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }), true)
-  assert.equal(snaps({ ctrlKey: true, metaKey: false, altKey: false, shiftKey: false }), false)
-  assert.equal(snaps({ ctrlKey: false, metaKey: true, altKey: false, shiftKey: false }), false)
-  // Alt only rotates; it no longer turns snapping off.
-  assert.equal(snaps({ ctrlKey: false, metaKey: false, altKey: true, shiftKey: false }), true)
+test('the one key is Cmd on a Mac and Ctrl elsewhere; holding it turns snapping off', () => {
+  const keys = (over = {}) => ({ ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...over })
+  assert.equal(holdsKey(keys({ metaKey: true }), true), true)
+  // On a Mac, Ctrl is a right click, never the key.
+  assert.equal(holdsKey(keys({ ctrlKey: true }), true), false)
+  assert.equal(holdsKey(keys({ ctrlKey: true }), false), true)
+  assert.equal(holdsKey(keys({ metaKey: true }), false), false)
+  assert.equal(snaps(keys(), true), true)
+  assert.equal(snaps(keys({ metaKey: true }), true), false)
+  assert.equal(snaps(keys({ ctrlKey: true }), false), false)
+  // Alt and Shift do nothing to snapping.
+  assert.equal(snaps(keys({ altKey: true, shiftKey: true }), true), true)
 })
 
 test('a rotated resize applies its border snap even though the border draws no guide', () => {

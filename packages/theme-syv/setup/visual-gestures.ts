@@ -123,10 +123,9 @@ export function slidePoint(client: Point, bounds: { left: number; top: number; w
 /**
  * What a primary press on an element starts. Text being edited is a text field:
  * a press places the caret and a drag selects, so it moves only by its border.
- * Any other element moves with the press, selected or not.
+ * Any other element moves with the press, selected or not. Only the rotation pin rotates.
  */
-export function pressGesture(press: { wasSelected: boolean; inEditedText: boolean; alt: boolean }): 'text' | 'rotate' | 'move' {
-  if (press.wasSelected && press.alt) return 'rotate'
+export function pressGesture(press: { wasSelected: boolean; inEditedText: boolean }): 'text' | 'move' {
   if (press.wasSelected && press.inEditedText) return 'text'
   return 'move'
 }
@@ -164,10 +163,26 @@ export function slideEdge(side: 'n' | 'e' | 's' | 'w', angle: number): 'left' | 
   return x === 1 ? 'right' : x === -1 ? 'left' : y === 1 ? 'bottom' : 'top'
 }
 
+/** Where the rotation pin sits: `offset` pixels above the element's top edge, turned with it. */
+export interface Bounds { left: number; top: number; right: number; bottom: number }
+
 /**
- * Whether a press may start a drag. On a Mac, Ctrl-press arrives as a right press; on the
- * selection, its dots or its border it still drags, just without snapping.
+ * Where the rotation pin sits: `offset` px above the element's top edge, turning with it.
+ * Given the screen's bounds it stays reachable: with no room above it goes `offset` px
+ * inside the top edge, and if that is off screen too (a small element in a corner) it is
+ * moved onto the screen.
  */
-export function startsPress(press: { button: number; ctrlKey: boolean; metaKey: boolean }, onSelection: boolean): boolean {
-  return press.button === 0 || press.button === 2 && (press.ctrlKey || press.metaKey) && onSelection
+export function rotationPinPoint(center: Point, width: number, height: number, angle: number, bounds?: Bounds, offset = 28): Point {
+  const outside = rotateDelta({ x: 0, y: -(height / 2 + offset) }, angle, center)
+  if (!bounds) return outside
+  const margin = 12
+  const fits = (point: Point) => point.x >= bounds.left + margin && point.x <= bounds.right - margin
+    && point.y >= bounds.top + margin && point.y <= bounds.bottom - margin
+  if (fits(outside)) return outside
+  const inside = rotateDelta({ x: 0, y: -Math.max(0, height / 2 - offset) }, angle, center)
+  if (fits(inside)) return inside
+  return {
+    x: Math.min(Math.max(inside.x, bounds.left + margin), bounds.right - margin),
+    y: Math.min(Math.max(inside.y, bounds.top + margin), bounds.bottom - margin),
+  }
 }

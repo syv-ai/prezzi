@@ -35,11 +35,13 @@ plugin automatically in dev mode. The Slidev side editor starts closed but can
 still be opened from its toolbar. Click a component to mark it, or press and drag it to
 move it in one gesture. Click marked source-backed HTML text again to type in it;
 while you type, dragging inside the text selects characters, as in a text field, and
-the element moves by its border (the move cursor shows along its edges and corners). Hold Alt/Option while dragging a selected
-component's edge or corner to scale it uniformly, keeping the opposite edge or
-corner in place. Hold Ctrl/Cmd while dragging the selected component to rotate;
-rotation takes precedence over scaling, and the cursor changes to a rotation
-symbol. Rotation snaps within 6° of each 45° step. Changes save on release or
+the element moves by its border (the move cursor shows along its edges and corners).
+Drag one of the dots around a selected component to resize it, keeping the
+opposite edge or corner in place. Moving and resizing line up with the slide and
+other elements. The editor has one key, Cmd on a Mac and Ctrl elsewhere: hold it
+while dragging to stop things lining up, or hold it to show a rotation pin above
+the selection and drag the pin to rotate. Rotation snaps within 6° of each 45° step.
+Changes save on release or
 after a short typing pause. Saves go to that
 deck's `slides.md` with source-revision checks; conflicts preserve the draft
 instead of overwriting it. Undo and redo icons appear after an edit;
@@ -50,8 +52,7 @@ reverts if the Markdown changed outside the editor.
 Supported: `cover` and `cover-classic` frontmatter text, position, scale, and
 rotation; raw-HTML components on `default` slides support editing, gestures, and
 copy/paste/duplicate. Unambiguous plain Markdown headings and paragraphs support
-component copy/duplicate, but not direct text edits or transforms yet. The eight
-edge/corner scale affordances appear while Alt/Option is held. Ctrl/Cmd+C/V/D
+component copy/duplicate, but not direct text edits or transforms yet. Ctrl/Cmd+C/V/D
 are the only component copy/paste/duplicate controls. Copies use verified
 Markdown source receipts (not serialized DOM or an agent). Same-slide duplicates are inserted
 beside the source, and cross-slide paste targets the current default slide. The

@@ -136,7 +136,10 @@ test('text selection requires a second click to enter editing and add-menu color
   const editor = await readEditorFile(new URL('./visual-editor.ts', import.meta.url), 'utf8')
   const controls = await readEditorFile(new URL('../custom-nav-controls.vue', import.meta.url), 'utf8')
   // The second click replaces the first click's shortcut lock instead of stacking another.
-  assert.match(editor, /if \(selected\.value === node\) \{[\s\S]*?unlockShortcuts\?\.\(\)\s*unlockShortcuts = lockShortcuts\(\)\s*startTextEditing\(draft, lastPointer\)/)
+  assert.match(editor, /const enterText = \(draft: Draft\) => \{[\s\S]*?unlockShortcuts\?\.\(\)\s*unlockShortcuts = lockShortcuts\(\)\s*startTextEditing\(draft, lastPointer\)/)
+  assert.match(editor, /if \(selected\.value === node\) \{[\s\S]*?enterText\(draft\)[\s\S]*?editPending = node/)
+  // A double-click that lands before the source check enters the text once it finishes.
+  assert.match(editor, /if \(editPending === draft!\.node && selected\.value === draft!\.node && draft!\.textEditable[^\n]*enterText\(draft!\)/)
   assert.match(editor, /Selection is the first click; text editing begins only on a subsequent click/)
   assert.match(controls, /class="syv-element-menu /)
   assert.match(controls, /v-for="kind in kinds"/)
@@ -165,7 +168,7 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /data-visual-move-border/)
   assert.match(editorSource, /name: 'n'[\s\S]*name: 'w'[\s\S]*\['nw','ne','se','sw'\]/)
   assert.match(editorSource, /rotatedHandlePoint\(center, width, height, angle, handle\)/)
-  assert.match(editorSource, /moveBorder && selected\.value && !event\.altKey\) \{/)
+  assert.match(editorSource, /if \(moveBorder && selected\.value\) \{/)
   assert.match(editorSource, /refused\(draft\)/)
   assert.match(editorSource, /pointer-events:\$\{active \? 'auto' : 'none'\}/)
   assert.match(editorSource, /z-index:2147483645/)
@@ -173,7 +176,7 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.doesNotMatch(editorSource, /data-visual-text-drag/)
   // Whether the press is in edited text is read before the press can change the selection.
   assert.match(editorSource, /const inEditedText = wasSelected && node\.isContentEditable && raw instanceof HTMLElement && raw\.isContentEditable\s*\/\/[^\n]*\n\s*if \(!wasSelected\) \{ choose\(node\); justSelectedOnPointerDown = node \}/)
-  assert.match(editorSource, /const gesture = pressGesture\(\{ wasSelected, inEditedText, alt: event\.altKey \}\)\s*if \(gesture === 'text'\) return/)
+  assert.match(editorSource, /const gesture = pressGesture\(\{ wasSelected, inEditedText \}\)\s*if \(gesture === 'text'\) return/)
   assert.match(editorSource, /const active = !modifiers\.value\.shift/)
   assert.doesNotMatch(editorSource, /node\.isContentEditable && !event\.altKey/)
   assert.doesNotMatch(editorSource, /const insideSelected = selected\.value\?\.contains\(target\)/)
@@ -203,7 +206,7 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(editorSource, /const onDragStart/)
   assert.match(editorSource, /if \(handle && selected\.value\) \{/)
   assert.match(editorSource, /const mode = gesture/)
-  assert.match(editorSource, /moveBorder && selected\.value && event\.altKey\) \{/)
+  assert.match(editorSource, /if \(pin && selected\.value\) \{/)
   assert.match(editorSource, /const centerShift = centeredResizeCompensation\(active\.width, active\.height, nextWidth, nextHeight, active\.angle\)/)
   assert.match(editorSource, /resizePoint\(\{ x: dragging\.startX, y: dragging\.startY \}, canvas, draft\.node\)/)
   assert.match(editorSource, /const centerPoint = resizePoint\(\{ x: rect\.left \+ rect\.width \/ 2, y: rect\.top \+ rect\.height \/ 2 \}, canvas, node\)/)
@@ -214,17 +217,16 @@ test('the shared editor exposes selection and supports selecting-and-dragging fr
   assert.match(controlsSource, /<span class="sr-only">Gendan<\/span>/)
 })
 
-test('rotation cursor reaches the active drag surfaces without changing released or resize cursors', async () => {
+test('only the rotation pin rotates: it shows while the key is held, with the rotate cursor', async () => {
   const styles = await readFile(new URL('../styles/layout.css', import.meta.url), 'utf8')
   assert.match(styles, /--visual-rotate-cursor:\s*url\("data:image\/svg\+xml,/)
-  assert.match(styles, /\[data-visual-selected="true"\]\[data-visual-rotate-mode="true"\],[\s\S]*?\[data-visual-move-border\]\[data-visual-rotate-mode="true"\][\s\S]*?cursor:\s*var\(--visual-rotate-cursor\)/)
-  const surfaces = editorSource.match(/const rotateMode = canTransform && modifiers\.value\.alt[\s\S]*?\/\/ Text boxes resize width only/)?.[0]
-  assert.ok(surfaces, 'rotation mode is limited to transformable selections and drives the move border')
-  assert.equal((surfaces.match(/data-visual-rotate-mode/g) ?? []).length, 1)
-  // Neither rotating nor a place slides.md holds by hand shows the move cursor.
-  assert.match(surfaces, /const moveCursor = rotateMode \|\| selectionDraft\?\.authored\?\.move \? '' : ';cursor:move'/)
-  assert.equal((surfaces.match(/transform-origin:center\$\{moveCursor\}/g) ?? []).length, 1)
-  assert.match(surfaces, /pointer-events:\$\{active \? 'auto' : 'none'\}/)
+  assert.match(styles, /\.visual-rotate-pin \{[\s\S]*?cursor:\s*var\(--visual-rotate-cursor\)/)
+  assert.match(editorSource, /const pinShown = [^\n]*modifiers\.value\.key && !selected\.value\.isContentEditable && !selectionDraft\?\.authored\?\.rotate && !selectionDraft\?\.authored\?\.move/)
+  assert.match(editorSource, /'data-visual-rotate-pin': ''/)
+  // The border and the element always move; neither switches to rotating.
+  assert.doesNotMatch(editorSource, /'data-visual-rotate-mode': 'true'/)
+  assert.match(editorSource, /const moveCursor = selectionDraft\?\.authored\?\.move \? '' : ';cursor:move'/)
+  assert.match(editorSource, /pointer-events:\$\{active \? 'auto' : 'none'\}/)
   assert.match(editorSource, /cursor:\$\{resizeCursor\(handle, angle\)\}/)
 })
 
@@ -1240,4 +1242,10 @@ test('"- " makes a list only in an HTML element, and the list is a format of its
   // The space is typed before the list is made, so undoing the list gives "- " back, not "-".
   assert.match(editorSource, /writeFormatted\(draft, insertInlineText\(markup, 1, 1, ' '\), 2, 'insertText'\)[\s\S]{0,240}?writeFormatted\(draft, list, 0, 'formatIndent'\)/)
   assert.match(editorSource, /undo \? 2 : 0, 'formatOutdent'\)/)
+})
+
+test('a right click, Ctrl-click on a Mac included, opens the context menu; only a rotation in progress blocks it', () => {
+  const handler = editorSource.match(/const onContextMenu = \(event: MouseEvent\) => \{[\s\S]*?\n    \}\n/)?.[0] ?? ''
+  assert.match(handler, /dragging\?\.mode === 'rotate'/)
+  assert.doesNotMatch(handler, /ctrlKey|metaKey|altKey/)
 })

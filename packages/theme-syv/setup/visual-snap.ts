@@ -86,9 +86,19 @@ export function snapResize(box: Box, edge: 'left' | 'right' | 'top' | 'bottom', 
   return { diff, guides: guidesFor(placed, [placed[edge]], axis, targets) }
 }
 
-/** Moving and resizing snap unless Cmd or Ctrl is held, checked on every step of the drag. */
-export function snaps(keys: { ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): boolean {
-  return !keys.ctrlKey && !keys.metaKey
+type Keys = { ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }
+
+/**
+ * The editor's one key: Cmd on a Mac, Ctrl elsewhere. Holding it shows the rotation pin and
+ * turns snapping off. On a Mac, Ctrl stays a right click.
+ */
+export function holdsKey(keys: Keys, mac: boolean): boolean {
+  return mac ? keys.metaKey : keys.ctrlKey
+}
+
+/** Moving and resizing snap unless the key is held, checked on every step of the drag. */
+export function snaps(keys: Keys, mac: boolean): boolean {
+  return !holdsKey(keys, mac)
 }
 
 /**
