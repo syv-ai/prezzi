@@ -1,8 +1,10 @@
 import type { Plugin } from 'vite'
 import { regexSlideSourceId } from './common'
+import { patchSlideHmr } from './hmrRerender'
 
 /**
- * force reload slide component to ensure v-click resolves correctly
+ * Re-render a slide on a hot update when its script and clicks are unchanged, and
+ * remount it otherwise so v-click resolves correctly (hmrRerender.ts).
  */
 export function createHmrPatchPlugin(): Plugin {
   return {
@@ -14,9 +16,10 @@ export function createHmrPatchPlugin(): Plugin {
         },
       },
       handler(code, id) {
-        if (!id.match(regexSlideSourceId))
+        const match = id.match(regexSlideSourceId)
+        if (!match)
           return
-        return code.replace('if (_rerender_only)', 'if (false)')
+        return patchSlideHmr(code, Number(match[1]))
       },
     },
   }

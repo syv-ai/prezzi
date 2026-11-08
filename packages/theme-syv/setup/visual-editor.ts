@@ -14,6 +14,7 @@ import { editorUi } from './visual-editor-ui'
 import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizeCursor, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, rotationPinPoint, shownHandles, slideEdge, slidePoint, visualTranslate } from './visual-gestures'
 import { holdsKey, snapMove, snapResize, snapScale, snaps, type Box, type Guide } from './visual-snap'
 import { authoredTransforms, failureMessage, ForAuthor, gestureOwnership, lockedGesture, lockedTransformMessage, SaveRefused, saveFailureMessage, type Authored } from './visual-refusals'
+import { renderedVNode, restoreRendered } from './visual-rendered'
 import { caretPlaceholder, domMarkup, formattingLockedMessage, logicalLength, logicalOffset, positionAt, renderMarkup, selectOffsets } from './visual-format'
 import { applyInlineFormat, deleteInlineRange, type FormatChange, type Mark, inlineFormatsAt, inlineLength, inlinePlainText, inlineWordAt, insertInlineText, isListHost, isListMarkup, listToMarkup, markupSourceHtml, markupToList } from './visual-inline'
 
@@ -56,9 +57,13 @@ interface Draft {
 
 const rotationCursor = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M25 11a10 10 0 1 0 1 9' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round'/%3E%3Cpath d='M21 5l6 6-8 1' fill='none' stroke='%2318243a' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") 16 16, crosshair`
 
+/** Elements whose text the editor changed in the page since their slide last rendered. */
+const typedInto = new Set<HTMLElement>()
+
 const enableTextEditing = (node: HTMLElement, onEditableKeyDown: (event: KeyboardEvent) => void) => {
   node.contentEditable = 'true'
   node.spellcheck = false
+  typedInto.add(node)
   node.removeEventListener('keydown', onEditableKeyDown)
   node.addEventListener('keydown', onEditableKeyDown)
 }
@@ -222,6 +227,7 @@ const VisualEditor = defineComponent({
       return fragment
     }
     const writeText = (node: HTMLElement, target: Target, text: string) => {
+      typedInto.add(node)
       if (text.includes('\n')) node.setAttribute('data-visual-multiline', '')
       else node.removeAttribute('data-visual-multiline')
       if (formattedText(target) && renderMarkup(node, text)) return
@@ -665,6 +671,7 @@ const VisualEditor = defineComponent({
       if (locked.value) return
       const node = event.target
       if (!(node instanceof HTMLElement)) return
+      typedInto.add(node)
       let draft = [...drafts.values()].find(item => item.node === node)
       // HMR may replace the editable before the scheduled rebind; accept input on
       // that replacement immediately so the live DOM is never the sole copy.
@@ -1607,7 +1614,7 @@ const VisualEditor = defineComponent({
     window.addEventListener('blur', clearModifier)
     const onCompositionStart = () => { composing = true }
     const onCompositionEnd = () => { composing = false; if (dirty.value) scheduleSync() }
-    // Each autosave rewrites slides.md, and applying its hot update remounts the
+    // Each autosave rewrites slides.md, and applying its hot update re-renders the
     // slide under the caret. While text on the slide has focus, its updates are
     // held, and once focus leaves the dev server sends them again (vite-plugins.ts).
     type HotUpdate = { type: string; path: string }
@@ -1637,6 +1644,18 @@ const VisualEditor = defineComponent({
       heldUpdates.clear()
     }
     import.meta.hot?.on('vite:beforeUpdate', holdUpdates)
+    // A hot update re-renders the slide instead of remounting it when it can (the engine's
+    // hmrRerender.ts), and Vue patches against what it last rendered: put text the editor
+    // changed in the page back as Vue rendered it first, so the patch does not add it twice.
+    // An element stays listed while it is on the page: putting back what Vue already shows changes nothing.
+    const restoreTypedText = () => {
+      for (const node of typedInto) {
+        const vnode = node.isConnected ? renderedVNode(node) : undefined
+        if (vnode) restoreRendered(vnode)
+        else typedInto.delete(node)
+      }
+    }
+    window.addEventListener('slidev:before-rerender', restoreTypedText)
     const onBlur = (event: FocusEvent) => {
       // Focus settles after focusout; another text on the slide may take it.
       setTimeout(releaseUpdates)
@@ -2066,6 +2085,7 @@ const VisualEditor = defineComponent({
       document.removeEventListener('focusout', onBlur, true)
       document.removeEventListener('focusin', onFocusIn, true)
       import.meta.hot?.off('vite:beforeUpdate', holdUpdates)
+      window.removeEventListener('slidev:before-rerender', restoreTypedText)
       if (heldUpdates.size) import.meta.hot?.send('syv:release-updates', { updates: [...heldUpdates.values()] })
       document.removeEventListener('keydown', onKeyDown, true)
       document.removeEventListener('selectionchange', onSelectionChange)

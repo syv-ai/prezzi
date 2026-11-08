@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ClicksContext, RenderContext, SlideRoute } from '@slidev/types'
 import type { CSSProperties, PropType } from 'vue'
-import { provideLocal } from '@vueuse/core'
+import { provideLocal, useEventListener } from '@vueuse/core'
 import { computed, ref, toRef } from 'vue'
 import { SlideBottom, SlideTop } from '#slidev/global-layers'
 import { injectionClicksContext, injectionCurrentPage, injectionFrontmatter, injectionRenderContext, injectionRoute, injectionSlideZoom } from '../constants'
@@ -31,6 +31,16 @@ provideLocal(injectionCurrentPage, ref(props.route.no))
 provideLocal(injectionRenderContext, ref(props.renderContext))
 provideLocal(injectionClicksContext, toRef(props, 'clicksContext'))
 provideLocal(injectionSlideZoom, zoom)
+
+// A hot update re-renders a slide instead of remounting it only when the slide has no
+// clicks (hmrRerender.ts). Clicks are numbered once, at mount, so any registered here
+// (a code block's highlight steps, a component's own) would go stale: ask for a remount.
+if (import.meta.hot) {
+  useEventListener(window, 'slidev:before-rerender', (event: CustomEvent<{ no: number }>) => {
+    if (event.detail?.no === props.route.no && props.clicksContext.maxMap.size)
+      event.preventDefault()
+  })
+}
 
 const style = computed<CSSProperties>(() => ({
   'user-select': configs.selectable ? undefined : 'none',

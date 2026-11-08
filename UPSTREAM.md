@@ -35,6 +35,7 @@ last touched it: this list is what an upstream sync merges against.
 - `internals/NavControls.vue` — bar items centred, and a `slidev-nav-bar` class the theme styles from its preset tokens
 - `internals/ShikiEditor.vue` — mounts @syv/slidev-blocks BlockFieldHints
 - `internals/SideEditor.vue` — schema-driven widget form (@syv/slidev-blocks BlockForm) for block slides, with a widgets/code toggle and a frontmatter-patch save
+- `internals/SlideWrapper.vue` — in dev, cancels `slidev:before-rerender` for its slide when its clicks context has anything registered, so a hot update remounts that slide instead of re-rendering it (`node/vite/hmrRerender.ts`)
 - `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (Syv: the night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the preset
 - `pages/play.vue` — nav dock centred at the bottom; the nav slides up from the bottom edge (hover strip, focus) instead of fading, and stays up while `navPinned` is set (the theme's editor controls pin it for unsaved work and messages)
 - `pages/presenter.vue` — renders `#slidev/presenter-panel` (a theme's `presenter-panel.vue`) as the first row of the notes section, capped at 45% of its height and scrolling; with no theme panel the row is empty
@@ -47,6 +48,8 @@ last touched it: this list is what an upstream sync merges against.
 - `node/virtual/configs.ts` — reactive/HMR config virtual module
 - `node/virtual/index.ts` — registers `templatePresenterPanel`
 - `node/virtual/presenter-panel.ts` (added) — virtual module `/@slidev/presenter-panel`: renders every root's `presenter-panel.vue`/`PresenterPanel.vue` with no props, or nothing; mirrors `nav-controls.ts`
+- `node/vite/hmrPatch.ts` — upstream forces every hot update to remount the slide (`if (false)`, so v-click resolves); it now re-renders when `hmrRerender.ts` allows it, so an edit no longer replays the slide's animations or remounts its components
+- `node/vite/hmrRerender.ts` (added) — `rerenderSignature`: a hash of a compiled slide's script, plus its whole markup when it uses clicks; `patchSlideHmr` exports it from the module and re-renders on a hot update only when old and new match and the cancelable `slidev:before-rerender` it dispatches on window (detail: the slide's `no`) is not cancelled. Click use is read from the markup (click directives, `v-click`-family components, code, KaTeX and magic-move blocks) and from the page (`SlideWrapper.vue`). A slide without clicks re-renders on any markup edit, a slide with clicks remounts as upstream does. Tested against Vue's compiler output by `hmrRerender.test.ts` (added; `node --test`)
 - `node/vite/importGuard.ts` — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow
 - `node/vite/loaders.ts` — flag frontmatter-patch saves for HMR (hmrSlidesIndexes) so the canvas $frontmatter repaints live; without it a frontmatter-only patch leaves the slide's virtual module stale
 
