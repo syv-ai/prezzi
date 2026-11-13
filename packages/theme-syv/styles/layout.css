@@ -21,6 +21,11 @@
   white-space: pre-line;
 }
 
+/* A collapsed trailing space still needs a layout box for the live caret. */
+.slidev-layout [contenteditable="true"] {
+  white-space: pre-wrap;
+}
+
 /* Visible affordance for the shared visual editor; outline does not affect layout. */
 .slidev-page [data-visual-selected="true"] {
   outline: 2px solid var(--accent);
