@@ -1,0 +1,155 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile, copyFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { createServer } from 'node:net'
+import { chromium } from 'playwright-chromium'
+
+const root = resolve(new URL('../../..', import.meta.url).pathname)
+const theme = join(root, 'packages/theme-syv')
+const cli = join(root, 'packages/slidev/bin/slidev.mjs')
+const source = (extra = '') => `---\ntheme: ${theme}\nlayout: default\n---\n<div class="frame-shell"><h1>Editor regression</h1><p class="review-box">before</p><p class="nbsp-box">10\u00a0kg</p>${extra}</div>\n`
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+async function freePort() {
+  const server = createServer()
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+  await new Promise(resolve => server.close(resolve))
+  return port
+}
+
+async function waitForServer(url, child) {
+  const until = Date.now() + 60_000
+  while (Date.now() < until) {
+    if (child.exitCode !== null) throw new Error(`Slidev exited: ${child.exitCode}`)
+    try { if ((await fetch(url)).ok) return } catch { /* startup */ }
+    await sleep(300)
+  }
+  throw new Error('Slidev did not start')
+}
+
+test('browser editor saves, recovers, and reopens whitespace-rich text', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezzi-visual-editor-'))
+  const slides = join(dir, 'slides.md')
+  const port = await freePort()
+  const url = `http://localhost:${port}`
+  await writeFile(slides, source())
+  const child = spawn(process.execPath, [cli, slides, `--port=${port}`, '--log=error'], {
+    cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let serverLog = ''
+  child.stdout.on('data', chunk => serverLog += chunk)
+  child.stderr.on('data', chunk => serverLog += chunk)
+  let browser
+  try {
+    await waitForServer(url, child)
+    browser = await chromium.launch({ headless: true })
+    const videoPath = process.env.VISUAL_BROWSER_VIDEO
+    const context = await browser.newContext(videoPath ? { recordVideo: { dir: dirname(videoPath) } } : {})
+    const page = await context.newPage()
+    const syncs = []
+    page.on('response', async response => {
+      if (response.url().includes('/__pi_visual_edit/sync')) syncs.push(response.status())
+    })
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const box = page.locator('.review-box')
+    const canonicalText = () => box.evaluate(node => {
+      const read = current => [...current.childNodes].map(child => child instanceof HTMLElement
+        && child.matches('[data-visual-space]') ? ' ' : child.textContent ?? '').join('')
+      return read(node)
+    })
+    const select = async () => {
+      await box.dblclick()
+      await page.waitForFunction(() => document.querySelector('.review-box')?.isContentEditable)
+    }
+    const saved = async () => {
+      await page.waitForTimeout(1200)
+      assert.ok(syncs.at(-1) === 200, `latest save failed: ${syncs}`)
+    }
+
+    await select()
+    // Hold the first actual server response while later typing proceeds.
+    let delayFirst = true
+    await page.route('**/__pi_visual_edit/sync', async route => {
+      if (delayFirst) { delayFirst = false; await sleep(900) }
+      await route.continue()
+    })
+    await box.fill('Rapid  draft  ')
+    await sleep(850)
+    for (let i = 0; i < 8; i++) { await box.fill(`Rapid  ${i}`); await sleep(45) }
+    await box.fill('Rapid  final  ')
+    await saved()
+    await page.unroute('**/__pi_visual_edit/sync')
+    assert.match(await readFile(slides, 'utf8'), /Rapid(?:<span data-visual-space>&nbsp;<\/span>){2}final/)
+
+    await page.reload({ waitUntil: 'networkidle' })
+    assert.equal(await canonicalText(), 'Rapid  final  ')
+    await select()
+    assert.equal(await box.evaluate(node => node.isContentEditable), true)
+    await page.locator('.nbsp-box').click()
+    await box.dblclick()
+    await page.waitForFunction(() => document.querySelector('.review-box')?.isContentEditable)
+    assert.equal(await box.evaluate(node => node.isContentEditable), true)
+
+    // Format only the word; the unformatted boundary space must remain editable.
+    await box.fill('before ')
+    await saved()
+    await box.evaluate(node => {
+      const range = document.createRange()
+      range.setStart(node.firstChild, 0)
+      range.setEnd(node.firstChild, 6)
+      const selection = getSelection()
+      selection.removeAllRanges(); selection.addRange(range)
+    })
+    await page.keyboard.press('Control+b')
+    await saved()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.type('!')
+    await saved()
+    assert.equal(await canonicalText(), 'before! ')
+    assert.ok(syncs.every(status => status === 200), `sync statuses: ${syncs}`)
+
+    // Failed sync then discard must restore a writable, source-backed element.
+    await page.unroute('**/__pi_visual_edit/sync')
+    let failOnce = true
+    await page.route('**/__pi_visual_edit/sync', async route => {
+      if (failOnce) {
+        failOnce = false
+        await route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"injected"}' })
+      } else await route.continue()
+    })
+    await box.fill('failed draft')
+    await page.getByRole('button', { name: 'Kassér' }).waitFor()
+    await page.getByRole('button', { name: 'Kassér' }).click()
+    await page.unroute('**/__pi_visual_edit/sync')
+    await select()
+    await box.fill('Recovered  text')
+    await saved()
+    assert.equal(await canonicalText(), 'Recovered  text')
+
+    // An authored NBSP remains a NBSP after initial render and a saved edit elsewhere.
+    assert.equal(await page.locator('.nbsp-box').evaluate(node => node.textContent), '10\u00a0kg')
+    await box.fill('Recovered  text!')
+    await saved()
+    await page.reload({ waitUntil: 'networkidle' })
+    await select()
+    assert.equal(await box.evaluate(node => node.isContentEditable), true)
+    assert.equal(await page.locator('.nbsp-box').evaluate(node => node.textContent), '10\u00a0kg')
+
+    const recording = videoPath ? page.video() : null
+    if (recording) await page.close()
+    const recordedVideo = recording ? await recording.path() : null
+    await context.close()
+    if (recordedVideo) await copyFile(recordedVideo, videoPath)
+  } catch (error) {
+    if (serverLog) error.message += `\nSlidev log:\n${serverLog}`
+    throw error
+  } finally {
+    await browser?.close()
+    child.kill('SIGTERM')
+    await rm(dir, { recursive: true, force: true })
+  }
+})

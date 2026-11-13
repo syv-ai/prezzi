@@ -529,7 +529,12 @@ describe('image from prompt', () => {
 
   it('gives up after the timeout', () => withDeck(async (root) => {
     const fetch = ((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
-      init.signal!.addEventListener('abort', () => reject(init.signal!.reason))
+      // A real HTTP request keeps Node alive; AbortSignal.timeout alone does not.
+      const pendingRequest = setTimeout(() => reject(new Error('Generation timeout did not abort')), 1000)
+      init.signal!.addEventListener('abort', () => {
+        clearTimeout(pendingRequest)
+        reject(init.signal!.reason)
+      }, { once: true })
     })) as unknown as typeof globalThis.fetch
     const result = await call(imageRoute(root, { readConfig: configured, fetch, timeoutMs: 20 }).generate, 'POST', jsonOrigin, { prompt: 'x' }).done
     assert.deepEqual([result.status, result.body.reason], [502, 'timeout'])

@@ -85,6 +85,27 @@ function applyPatches(source: string, patches: Patch[]): string {
 }
 
 const escapeHTML = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const preserveSpaces = (html: string) => {
+  const parts = html.split(/(<[^>]*>)/g)
+  const stack: string[] = []
+  return parts.map((part, index) => {
+    if (index % 2) {
+      const tag = part.match(/^<\/?([a-z][\w-]*)/i)?.[1]?.toLowerCase()
+      if (tag && tag !== 'br' && !part.startsWith('</') && !part.endsWith('/>')) stack.push(tag)
+      else if (tag && part.startsWith('</')) stack.pop()
+      return part
+    }
+    const previous = parts[index - 1] ?? ''
+    const next = parts[index + 1] ?? ''
+    const opening = previous.match(/^<([a-z][\w-]*)/i)?.[1]?.toLowerCase()
+    const closing = next.match(/^<\/([a-z][\w-]*)/i)?.[1]?.toLowerCase()
+    const edgeSpace = /^ +$/.test(part) && (stack.at(-1)
+      ? opening === stack.at(-1) || closing === stack.at(-1)
+      : index === 0 || index === parts.length - 1)
+    if (edgeSpace) return part.replace(/ /g, '<span data-visual-space>&nbsp;</span>')
+    return part.replace(/ {2,}/g, spaces => spaces.replace(/ /g, '<span data-visual-space>&nbsp;</span>'))
+  }).join('')
+}
 const offsetRe = /(?:^|;)\s*translate\s*:\s*(-?\d+(?:\.\d+)?)px\s+(-?\d+(?:\.\d+)?)px\s*(?=;|$)/i
 function rounded(n: number): number { return Math.round(n * 100) / 100 }
 /** Scales keep six decimals so even wide elements stay aligned with guide lines. */
@@ -140,9 +161,13 @@ function editHTML(content: string, changes: VisualChange[]): string {
     if (node.tag.toLowerCase() !== change.target.tag) throw new VisualSyncError('Element changed', 409)
     const isSavedBreak = (child: any) => child.type === NodeTypes.ELEMENT && child.tag === 'br'
       && child.props.some((prop: any) => prop.type === NodeTypes.ATTRIBUTE && prop.name === 'data-visual-line-break')
+    const isSavedSpace = (child: any) => child.type === NodeTypes.ELEMENT && child.tag === 'span'
+      && child.props.length === 1 && child.props[0].type === NodeTypes.ATTRIBUTE
+      && child.props[0].name === 'data-visual-space' && child.children.length === 1
+      && child.children[0].type === NodeTypes.TEXT && child.children[0].content === '\u00a0'
     const editableNodes: any[] = []
     for (const child of node.children) {
-      if (child.type !== NodeTypes.TEXT && !isSavedBreak(child)) break
+      if (child.type !== NodeTypes.TEXT && !isSavedBreak(child) && !isSavedSpace(child)) break
       editableNodes.push(child)
     }
     if (change.textAfter !== change.textBefore) {
@@ -162,7 +187,11 @@ function editHTML(content: string, changes: VisualChange[]): string {
       if (change.rich && isListMarkup(change.textAfter) && !isListHost(node.tag)) throw new VisualSyncError('This element cannot hold a list')
       const replaced = formatted ? node.children : editableNodes
       // Vue condenses literal HTML newlines, so use authored <br> nodes for display/export.
-      const currentText = formatted ? sourceInlineMarkup(node) : editableNodes.map(child => isSavedBreak(child) ? '\n' : child.content).join('')
+      const currentText = formatted ? sourceInlineMarkup(node) : editableNodes.map(child => {
+        if (isSavedBreak(child)) return '\n'
+        if (isSavedSpace(child)) return ' '
+        return child.content
+      }).join('')
       const plainElement = formatted || (change.target.textNode === undefined && editableNodes.length === node.children.length)
       const mixedHeading = change.target.textNode === 0 && (editableNodes.length > 0 || change.textBefore === '')
       if ((!plainElement && !mixedHeading) || currentText !== change.textBefore)
@@ -171,7 +200,7 @@ function editHTML(content: string, changes: VisualChange[]): string {
       const end = replaced.at(-1)?.loc.end.offset ?? start
       if (!replaced.length && (content[start - 1] !== '>' || !new RegExp(`</${node.tag}\\s*>$`, 'i').test(node.loc.source)))
         throw new VisualSyncError('This element cannot contain editable text')
-      patches.push({ start, end, text: sourceHtml !== null ? sourceHtml : change.textAfter.split('\n').map(escapeHTML).join('<br data-visual-line-break>') })
+      patches.push({ start, end, text: preserveSpaces(sourceHtml !== null ? sourceHtml : change.textAfter.split('\n').map(escapeHTML).join('<br data-visual-line-break>')) })
     }
     const scaling = change.scale && change.scale.after !== change.scale.before
     const dimensioning = change.dimensions && (change.dimensions.after.x !== change.dimensions.before.x || change.dimensions.after.y !== change.dimensions.before.y)

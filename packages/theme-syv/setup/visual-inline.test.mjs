@@ -10,6 +10,43 @@ const edit = (source, before, after, path = [0, 0], tag = 'p') =>
   applyVisualChanges(source, [{ slideNumber: 1, target: { kind: 'html', path, tag }, textBefore: before, textAfter: after, delta: { x: 0, y: 0 }, rich: true }])
 const markupOf = (source, path = [0, 0]) => inspectStructureSource(source, 1, path).markup
 
+test('a saved edit can be applied again after a source receipt roundtrip', () => {
+  for (const [textAfter, rich] of [
+    ['a  quick edit', false], ['a quick edit  ', false],
+    ['<strong>a  quick edit</strong>  ', true],
+  ]) {
+    let source = deck('<p>before</p>')
+    const first = applyVisualChanges(source, [{ slideNumber: 1,
+      target: { kind: 'html', path: [0, 0], tag: 'p' }, textBefore: 'before',
+      textAfter, rich, delta: { x: 0, y: 0 } }])
+    const receipt = inspectStructureSource(first, 1, [0, 0])
+    assert.equal(receipt.markup, textAfter)
+    source = applyVisualChanges(first, [{ slideNumber: 1,
+      target: { kind: 'html', path: receipt.path, tag: receipt.tag },
+      textBefore: receipt.markup, textAfter: rich ? '<strong>a  quick edit!</strong>  ' : `${textAfter}!`,
+      rich, delta: { x: 0, y: 0 } }])
+    assert.equal(inspectStructureSource(source, 1, [0, 0]).markup,
+      rich ? '<strong>a  quick edit!</strong>  ' : `${textAfter}!`)
+  }
+})
+
+test('rich source encoding round-trips boundary spaces without changing authored NBSP', () => {
+  for (const markup of ['', ' ', '  ', '<strong>x</strong> ', ' <strong>x</strong>', 'x\n ', '10\u00a0kg',
+    '<strong>x</strong> ', 'before <strong>after</strong>',
+    '<strong>\u00a0</strong>', '<span style="color: teal">\u00a0</span>',
+    '\u00a0<strong>x</strong>', '<strong>x</strong>\u00a0',
+    '<strong> </strong>', '<strong>  </strong>',
+    ' <strong>x</strong> ', '  <strong>x</strong>  ']) {
+    const source = edit(deck('<p>before</p>'), 'before', markup)
+    assert.equal(markupOf(source), markup)
+    const receipt = inspectStructureSource(source, 1, [0, 0])
+    const edited = edit(source, receipt.markup, `${markup}!`)
+    assert.equal(markupOf(edited), `${markup}!`)
+  }
+  assert.throws(() => edit(deck('<p><a href="/unsafe">before</a></p>'), 'before', '<strong>after</strong>'))
+  assert.throws(() => edit(deck('<p>changed externally</p>'), 'before', 'after'))
+})
+
 test('markup parses only text, saved breaks and the listed inline tags', () => {
   for (const markup of ['plain', 'a &amp; b &lt;c&gt;', '<strong>a</strong> <em>b</em> <u>c</u> <s>d</s>', 'one\ntwo', '<span style="font-size: 1.5em; color: #ff0000">x</span>', '<strong><em>both</em></strong>'])
     assert.equal(serializeInline(parseInlineMarkup(markup)), markup)

@@ -1579,6 +1579,7 @@ const VisualEditor = defineComponent({
         if (draft.editableBefore === null) draft.node.removeAttribute('contenteditable'); else draft.node.setAttribute('contenteditable', draft.editableBefore)
         draft.node.removeAttribute('data-visual-selected')
         draft.node.removeAttribute('data-visual-rotate-mode')
+        draft.node.removeAttribute('data-visual-readonly')
       }
       selected.value = null
       unlockShortcuts?.()

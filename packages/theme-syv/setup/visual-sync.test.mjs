@@ -132,6 +132,12 @@ test('authored elements reject stale deck revisions and return their identity', 
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
 
+test('plain and mixed text reads retain genuine nonbreaking spaces', () => {
+  assert.match(editorSource, /return node\.textContent \?\? ''/)
+  assert.match(editorSource, /child\.textContent \?\? ''\)\.replaceAll\(caretPlaceholder, ''\)/)
+  assert.doesNotMatch(editorSource, /replaceAll\('\\u00a0', ' '\)/)
+})
+
 test('text selection requires a second click to enter editing and add-menu colors follow the preset chrome', async () => {
   const editor = await readEditorFile(new URL('./visual-editor.ts', import.meta.url), 'utf8')
   const controls = await readEditorFile(new URL('../custom-nav-controls.vue', import.meta.url), 'utf8')
@@ -310,6 +316,20 @@ test('cover text can save and reload a newline', () => {
   assert.equal(parseSync(saved, 'slides.md').slides[0].frontmatter.title, text)
   const restored = applyVisualChanges(saved, [cover('Shared presentation', { x: 0, y: 0 }, text)])
   assert.equal(parseSync(restored, 'slides.md').slides[0].frontmatter.title, 'Shared presentation')
+})
+
+test('malformed saved-space markers are not treated as editable whitespace', () => {
+  for (const marker of [
+    '<span data-visual-space>&nbsp;<a href="/unsafe">link</a></span>',
+    '<span data-visual-space>&nbsp;extra</span>',
+    '<span data-visual-space v-if="visible">&nbsp;</span>',
+  ]) {
+    const deck = `---\nlayout: default\n---\n<h1>${marker}</h1>\n`
+    assert.throws(() => applyVisualChanges(deck, [{
+      slideNumber: 1, target: { kind: 'html', path: [0], tag: 'h1' },
+      textBefore: ' ', textAfter: 'edited', delta: { x: 0, y: 0 },
+    }]), { status: 409 })
+  }
 })
 
 test('authored whitespace still matches rendered text when editing', () => {
@@ -663,6 +683,26 @@ test('a format undone back to the saved text leaves no steps to replay', () => {
   assert.equal(draftTextIsDirty(draft), false)
   recordDraftText(draft, 'xy')
   assert.deepEqual(nextDraftSave(draft), { text: 'xy', format: false })
+})
+
+test('rapid edits serialize through the save seam without losing the newest text', () => {
+  const draft = createDraftTextState('Textbox')
+  recordDraftText(draft, 'Textbox one')
+  const firstSave = nextDraftSave(draft)
+  recordDraftText(draft, 'Textbox one two')
+  acknowledgeDraftText(draft, firstSave.text)
+
+  assert.deepEqual(nextDraftSave(draft), { text: 'Textbox one two', format: false })
+  acknowledgeDraftText(draft, nextDraftSave(draft).text)
+  assert.equal(draft.baseline, 'Textbox one two')
+  assert.equal(draft.latest, 'Textbox one two')
+  assert.equal(draftTextIsDirty(draft), false)
+})
+
+test('discard clears readonly markup state before the same element is selected again', () => {
+  const discard = editorSource.slice(editorSource.indexOf('const discard = () => {'), editorSource.indexOf("document.addEventListener('click', onClick"))
+  assert.match(discard, /removeAttribute\('data-visual-readonly'\)/)
+  assert.match(discard, /drafts\.clear\(\); failedDrafts\.clear\(\)/)
 })
 
 test('draft text acknowledges a save without losing newer in-flight edits', () => {

@@ -24,6 +24,12 @@ export function domInline(node: Node): InlineNode[] | null {
     if (!(child instanceof HTMLElement)) return null
     const tag = child.tagName.toLowerCase()
     const attributes = [...child.attributes].filter(attribute => !renderedOnly(attribute.name))
+    if (tag === 'span' && attributes.length === 1 && attributes[0].name === 'data-visual-space'
+      && child.textContent === '\u00a0' && child.childNodes.length === 1
+      && child.firstChild?.nodeType === Node.TEXT_NODE) {
+      nodes.push({ type: 'text', text: ' ' })
+      continue
+    }
     if (tag === 'br') {
       if (attributes.length !== 1 || attributes[0].name !== 'data-visual-line-break') return null
       nodes.push({ type: 'br' })

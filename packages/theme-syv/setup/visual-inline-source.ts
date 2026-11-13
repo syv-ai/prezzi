@@ -13,6 +13,14 @@ export function sourceInline(children: any[]): InlineNode[] | null {
     if (child.type !== NodeTypes.ELEMENT) return null
     const tag = String(child.tag).toLowerCase()
     const props: any[] = child.props
+    // The compiler drops whitespace-only text nodes at inline-tag boundaries.
+    // The editor marks only its own encoded spaces so authored NBSP remains distinct.
+    if (tag === 'span' && props.length === 1 && props[0].type === NodeTypes.ATTRIBUTE
+      && props[0].name === 'data-visual-space' && child.children.length === 1
+      && child.children[0].type === NodeTypes.TEXT && child.children[0].content === '\u00a0') {
+      nodes.push({ type: 'text', text: ' ' })
+      continue
+    }
     if (tag === 'br') {
       if (props.length !== 1 || props[0].type !== NodeTypes.ATTRIBUTE || props[0].name !== 'data-visual-line-break' || child.children.length) return null
       nodes.push({ type: 'br' })
