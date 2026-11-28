@@ -141,9 +141,6 @@ name in slides or import explicitly in block layouts.
 - **`<SyvLogo>`** — preset-aware. Reads the active `data-preset` and serves either
   `assets/syv-logo-light.png` (under `night`) or `assets/syv-logo-dark.png` (under
   `paper`). Props: `class`, `alt`.
-- **`<SyvCustomerLogo name="logo-NN">`** — looks up `assets/customer-logos/<name>.png`
-  via `import.meta.glob`. 21 numbered placeholders currently shipped; renaming a file
-  requires updating every `name` prop that references it.
 - **`<SyvFooter>`** — page-number footer. Accepts optional `source` prop rendered next
   to the page number. Auto-hides on `cover` and `end` layouts.
 - **`<SlideFrame>`** — the universal content-slide skeleton. Block layouts in
@@ -178,7 +175,7 @@ Theme-provided layouts (decks pick via slide frontmatter):
 - `end` — centered logo + `$frontmatter.message` + slot. Auto-hides footer.
 
 Pre-built slide patterns beyond these live in `@syv/slidev-blocks` — see
-`.agents/skills/syv-presentations/references/blocks/` for the catalogue.
+`.agents/skills/prezzi-dev/references/blocks/README.md` for the catalogue.
 
 ## Presenting from other windows
 
@@ -199,7 +196,7 @@ results rules in `audience-results.ts`, files in `audience-store.ts`); the brows
 `setup/audience-ui.ts` and `setup/use-audience-element.ts`. Presenter view's panel
 (`presenter-panel.vue`, through the engine's `#slidev/presenter-panel` hook) runs the talk; the
 editing view's nav-bar status and **Test med telefon** are `audience-nav-controls.vue`. Author's guide:
-`.agents/skills/syv-presentations/references/audience.md`.
+`.agents/skills/prezzi-dev/references/audience.md`.
 
 ## Extending the theme
 

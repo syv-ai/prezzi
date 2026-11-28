@@ -21,9 +21,9 @@ Usage
   prezzi help                this help (also -h, --help)
 
 <deck>
-  A directory name under presentations/ or a unique part of one, e.g. "northwind"
-  for 08-10-2026-northwind-agentic-coding-workshop. An unknown or ambiguous name
-  fails and lists the decks. Archived decks (archive/) are not accepted.
+  A directory name under presentations/ or a unique part of one, e.g. "demo"
+  for 29-11-2026-prezzi-demo. An unknown or ambiguous name fails and lists
+  the decks.
   Or a path to any deck folder or its slides.md, such as a Holi vault's
   prezzis/talk.deck: it runs on this checkout's theme and blocks, and outputs
   land in that folder unless --output says otherwise.
@@ -85,9 +85,9 @@ Behaviour
              Unknown flags are errors.
 
 Examples
-  prezzi export northwind --format html
-  prezzi export northwind --format pdf --with-clicks --output ~/Desktop/northwind.pdf
-  prezzi export northwind --format png --range 3-5 --output /tmp/check
+  prezzi export demo --format html
+  prezzi export demo --format pdf --with-clicks --output ~/Desktop/demo.pdf
+  prezzi export demo --format png --range 3-5 --output /tmp/check
   prezzi export ~/vault/prezzis/talk.deck --format pptx
   prezzi new "C25 Summit" --subtitle "Keynote" --preset night --yes`
 

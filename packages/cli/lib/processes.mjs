@@ -1,8 +1,5 @@
 import { spawn } from 'node:child_process'
-import { createReadStream, existsSync, statSync } from 'node:fs'
-import http from 'node:http'
 import net from 'node:net'
-import path from 'node:path'
 
 // The user keeps their own servers around 3011–3031; start ours above them.
 const FIRST_PORT = 3040
@@ -123,41 +120,6 @@ export class ServerRegistry {
     return server
   }
 
-  // Serves an archived deck's static build. Slidev builds are single-page
-  // apps, so unknown paths fall back to index.html.
-  async startStatic({ key, label, dir }) {
-    const port = await findFreePort(this.ports())
-    const httpServer = http.createServer((req, res) => {
-      let urlPath
-      try {
-        urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname)
-      }
-      catch {
-        // A malformed escape such as /%ZZ must not take down the CLI and its servers.
-        res.writeHead(400).end('Bad request')
-        return
-      }
-      let file = path.join(dir, path.normalize(urlPath))
-      if (!file.startsWith(dir + path.sep) || !existsSync(file) || statSync(file).isDirectory())
-        file = path.join(dir, 'index.html')
-      res.setHeader('Content-Type', CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream')
-      createReadStream(file).pipe(res)
-    })
-    await new Promise(resolve => httpServer.listen(port, 'localhost', resolve))
-    const server = {
-      key,
-      label,
-      port,
-      url: `http://localhost:${port}/`,
-      log: [`Serving ${dir}`],
-      exited: false,
-      stop: () => new Promise(resolve => httpServer.close(resolve)),
-      killNow: () => httpServer.close(),
-    }
-    this.servers.set(key, server)
-    return server
-  }
-
   async stop(key) {
     const server = this.servers.get(key)
     this.servers.delete(key)
@@ -174,25 +136,6 @@ export class ServerRegistry {
       server.killNow()
     this.servers.clear()
   }
-}
-
-const CONTENT_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript',
-  '.mjs': 'text/javascript',
-  '.css': 'text/css',
-  '.json': 'application/json',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.pdf': 'application/pdf',
-  '.mp4': 'video/mp4',
 }
 
 function killGroup(child, signal) {

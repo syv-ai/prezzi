@@ -25,7 +25,6 @@ export function repoPaths(root) {
   return {
     root,
     presentations: path.join(root, 'presentations'),
-    archive: path.join(root, 'archive'),
     template: path.join(root, 'presentations', '_template'),
     slidevBin: path.join(root, 'packages', 'slidev', 'bin', 'slidev.mjs'),
     engineDist: path.join(root, 'packages', 'slidev', 'dist', 'cli.mjs'),

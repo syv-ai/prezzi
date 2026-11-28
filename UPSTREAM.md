@@ -12,6 +12,9 @@ These packages are vendored from https://github.com/slidevjs/slidev
 - **Vendored pnpm patch:** patches/@hedgedoc__markdown-it-plugins@2.1.4.patch (referenced
   from pnpm-workspace.yaml `patchedDependencies`) — upstream's markdown-it token.mjs fix.
 
+- **License:** Slidev is MIT. `packages/slidev/LICENSE` is upstream's; `client`, `parser`
+  and `types` carry copies of it, since upstream ships none in those directories.
+
 To sync a newer upstream: fetch the new tag, and three-way merge the four
 package dirs against this base. Our packages (packages/theme-syv, packages/blocks)
 have distinct names and are never touched by an upstream sync.

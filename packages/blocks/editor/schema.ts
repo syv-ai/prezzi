@@ -135,7 +135,7 @@ export const blockSchema: Record<string, FieldSpec[]> = {
       items: [
         { name: 'key', type: 'string', required: true, note: 'Stable id for focus/selection' },
         { name: 'label', type: 'string', required: true, max: 40 },
-        { name: 'logo', type: 'image', note: 'Customer logo name (logo-NN)' },
+        { name: 'logo', type: 'image', note: "Logo image in the deck's public/, e.g. /logos/acme.png" },
         { name: 'title', type: 'string', max: 60 },
         { name: 'body', type: 'string', required: true, max: 300 },
       ],

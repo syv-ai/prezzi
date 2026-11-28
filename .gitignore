@@ -31,7 +31,7 @@ presentations/*/audience/
 *.swp
 *.swo
 
-# Local-only superpowers docs (specs, plans) — kept out of repo by user preference
+# Plans and specs are local working notes, never committed
 docs/superpowers/
 docs/specs/
 docs/plans/

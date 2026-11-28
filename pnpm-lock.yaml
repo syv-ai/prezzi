@@ -797,59 +797,7 @@ importers:
         specifier: catalog:dev
         version: 0.1.2(rolldown@1.2.7)(tsdown@0.22.3(typescript@6.0.3))
 
-  presentations/07-10-2026-team-workshop-3:
-    dependencies:
-      '@syv/slidev-blocks':
-        specifier: workspace:*
-        version: link:../../packages/blocks
-      slidev-theme-syv:
-        specifier: workspace:*
-        version: link:../../packages/theme-syv
-    devDependencies:
-      '@slidev/cli':
-        specifier: workspace:*
-        version: link:../../packages/slidev
-
-  presentations/08-10-2026-northwind-agentic-coding-workshop:
-    dependencies:
-      '@syv/slidev-blocks':
-        specifier: workspace:*
-        version: link:../../packages/blocks
-      slidev-theme-syv:
-        specifier: workspace:*
-        version: link:../../packages/theme-syv
-    devDependencies:
-      '@slidev/cli':
-        specifier: workspace:*
-        version: link:../../packages/slidev
-
-  presentations/16-09-2026-fleet-fotovalidering-kickoff:
-    dependencies:
-      '@syv/slidev-blocks':
-        specifier: workspace:*
-        version: link:../../packages/blocks
-      slidev-theme-syv:
-        specifier: workspace:*
-        version: link:../../packages/theme-syv
-    devDependencies:
-      '@slidev/cli':
-        specifier: workspace:*
-        version: link:../../packages/slidev
-
-  presentations/16-09-2026-team-workshop-2:
-    dependencies:
-      '@syv/slidev-blocks':
-        specifier: workspace:*
-        version: link:../../packages/blocks
-      slidev-theme-syv:
-        specifier: workspace:*
-        version: link:../../packages/theme-syv
-    devDependencies:
-      '@slidev/cli':
-        specifier: workspace:*
-        version: link:../../packages/slidev
-
-  presentations/28-09-2026-dev-agentic-coding:
+  presentations/29-11-2026-prezzi-demo:
     dependencies:
       '@syv/slidev-blocks':
         specifier: workspace:*

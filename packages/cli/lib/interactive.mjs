@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { styleText } from 'node:util'
 import { confirm, intro, isCancel, log, note, outro, select } from '@clack/prompts'
 import { buildDeck, exportDeck, newDeck, startDeck } from './actions.mjs'
@@ -39,7 +38,6 @@ export async function interactive(ctx) {
   for (;;) {
     reportExited(ctx)
     const decks = listDecks(ctx.paths.presentations)
-    const archived = listDecks(ctx.paths.archive)
     const running = ctx.servers.size
     const choice = await select({
       message: running ? `Presentations ${dim(`(${plural(running, 'server')} running)`)}` : 'Presentations',
@@ -48,7 +46,6 @@ export async function interactive(ctx) {
       options: [
         ...decks.map(deck => ({ value: deck.name, label: deckLabel(deck, ctx.servers.get(deck.dir)), hint: deck.name })),
         { value: ':new', label: '+ New presentation' },
-        ...(archived.length ? [{ value: ':archive', label: `Archive ${dim(`(${archived.length})`)}` }] : []),
         { value: ':quit', label: running ? `Quit and stop ${plural(running, 'server')}` : 'Quit' },
       ],
     })
@@ -59,9 +56,6 @@ export async function interactive(ctx) {
     last = choice
     if (choice === ':new') {
       await attempt(() => newDeckMenu(ctx))
-    }
-    else if (choice === ':archive') {
-      await archiveMenu(ctx, archived)
     }
     else {
       await deckMenu(ctx, decks.find(deck => deck.name === choice))
@@ -147,51 +141,5 @@ async function newDeckMenu(ctx) {
   if (await confirm({ message: 'Start it now?' }) === true) {
     const server = await startDeck(ctx, deck)
     openInBrowser(server.url)
-  }
-}
-
-// Archived decks are not workspaces and cannot run on the current engine, but
-// most keep a local build from when they were delivered; serve that.
-async function archiveMenu(ctx, archived) {
-  for (;;) {
-    const choice = await select({
-      message: 'Archive',
-      maxItems: 12,
-      options: [
-        ...archived.map(deck => ({
-          value: deck.name,
-          label: `${deck.title}${ctx.servers.get(deck.dir) ? green(`  ● :${ctx.servers.get(deck.dir).port}`) : deck.hasBuild ? '' : dim('  no local build')}`,
-          hint: deck.name,
-        })),
-        { value: ':back', label: 'Back' },
-      ],
-    })
-    if (isCancel(choice) || choice === ':back')
-      return
-    const deck = archived.find(candidate => candidate.name === choice)
-    const server = ctx.servers.get(deck.dir)
-    if (server) {
-      const action = await select({
-        message: `${deck.title} ${dim(server.url)}`,
-        options: [
-          { value: 'open', label: 'Open in browser' },
-          { value: 'stop', label: 'Stop serving' },
-          { value: 'back', label: 'Back' },
-        ],
-      })
-      if (action === 'open')
-        openInBrowser(server.url)
-      if (action === 'stop')
-        await ctx.servers.stop(deck.dir)
-    }
-    else if (deck.hasBuild) {
-      const started = await ctx.servers.startStatic({ key: deck.dir, label: deck.title, dir: path.join(deck.dir, 'dist') })
-      log.success(`Serving the last build of ${deck.name} at ${started.url}`)
-      openInBrowser(started.url)
-      return
-    }
-    else {
-      log.warn(`${deck.name} has no local build (dist/). Archived decks don't run on the current engine; restore it into presentations/ to work on it.`)
-    }
   }
 }

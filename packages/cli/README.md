@@ -1,17 +1,17 @@
 # prezzi
 
-Interactive launcher for the decks in this repo.
+Interactive launcher for the decks in this checkout, and a one-shot CLI for any deck folder.
 
 ```bash
 make install       # once, from the repo root: pnpm install, engine build, then
                    # pnpm prezzi:link (symlinks ~/.local/bin/prezzi to this package's bin)
-prezzi             # pick a deck: start/stop, open, export HTML/PDF/PNGs, build, new, archive
-prezzi dev northwind   # run one deck until Ctrl+C (--no-open to skip the browser)
+prezzi             # pick a deck: start/stop, open, export HTML/PDF/PNGs, build, new
+prezzi dev demo    # run one deck until Ctrl+C (--no-open to skip the browser)
 prezzi new "C25 Summit" --preset night   # presentations/DD-MM-YYYY-c25-summit
-prezzi export northwind --format html        # one file to share; keeps animations
-prezzi export northwind --format png         # into the deck's slides-export/ (gitignored)
+prezzi export demo --format html         # one file to share; keeps animations
+prezzi export demo --format png          # into the deck's slides-export/ (gitignored)
 prezzi --help                            # every command, flag, default and output path
-prezzi build northwind
+prezzi build demo
 ```
 
 `<deck>` is a directory under `presentations/` or a unique part of its name.
@@ -33,7 +33,5 @@ prezzi build northwind
   of the deck with hash routing and no code splitting, then inlines the script,
   styles and every referenced file, with images re-encoded to at most 2560px
   in headless Chromium.
-- **Archive.** Archived decks aren't workspaces and don't run on the current
-  engine. If one has a local `dist/` from when it was delivered, `prezzi` serves it.
 
 Tests: `pnpm --filter @syv/prezzi test`.

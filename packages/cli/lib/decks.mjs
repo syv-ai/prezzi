@@ -64,7 +64,6 @@ function readDeck(dir, name) {
     preset: meta.preset ?? null,
     author: meta.author ?? null,
     date: deckDate(name),
-    hasBuild: existsSync(path.join(dir, 'dist', 'index.html')),
   }
 }
 
@@ -79,7 +78,7 @@ export function listDecks(parentDir) {
     .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name))
 }
 
-// Exact directory name, or a unique substring of it (`prezzi dev northwind`).
+// Exact directory name, or a unique substring of it (`prezzi dev demo`).
 export function findDeck(decks, query) {
   const exact = decks.find(deck => deck.name === query)
   if (exact)

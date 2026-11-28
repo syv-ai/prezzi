@@ -17,6 +17,6 @@ requires a slug in `DD-MM-YYYY-<lowercase-kebab>` form. Build or export the gene
 deck with `DECK=__TEMPLATE_SLUG__ pnpm build` or
 `DECK=__TEMPLATE_SLUG__ pnpm export`.
 
-Edit `slides.md`. Deck-specific images go in `public/` and are referenced as
-`/image.png`. Brand assets come from the theme — use `<SyvLogo />` and
-`<SyvCustomerLogo name="..." />` rather than copying them into `public/`.
+Edit `slides.md`. Deck images, customer logos included, go in `public/` and are
+referenced as `/image.png`. The Syv logo comes from the theme: use `<SyvLogo />`
+rather than copying it into `public/`.

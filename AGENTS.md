@@ -1,8 +1,14 @@
-# Syv.ai Slidev presentations
+# prezzi
 
-This pnpm workspace monorepo contains Syv.ai's [Slidev](https://sli.dev)
-presentations. It vendors the Slidev engine, provides a shared theme and blocks,
-and organizes each deck as a workspace.
+prezzi is Syv.ai's slide tool, built on [Slidev](https://sli.dev). This pnpm
+workspace monorepo vendors the Slidev engine and holds the Syv theme, the slide
+blocks, the visual editor, the `prezzi` CLI and the Holi plugin.
+
+Real decks do not live here. They live with the material they belong to (in a Holi
+vault, as `<name>.deck` folders) and open through the plugin. `presentations/` holds
+only the scaffold (`_template/`) and example decks that show prezzi itself, such as
+`29-11-2026-prezzi-demo`. Never commit a customer deck, a customer's name or logo,
+or material from a real talk.
 
 ## Stack and commands
 
@@ -26,11 +32,8 @@ and organizes each deck as a workspace.
 
   `export` writes `slides-export.pdf`, which is gitignored. `engine:build` rebuilds
   the vendored engine after editing `packages/{slidev,parser,types}`. The `new`
-  script scaffolds from `presentations/_template/`. At present, `presentations/`
-  contains only `_template`, so scaffold a deck before selecting one. Only
-  directories matching `presentations/[!_]*` are workspaces; `archive/` decks are
-  historical and cannot be selected with `$DECK` unless restored or scaffolded into
-  `presentations/`.
+  script scaffolds from `presentations/_template/`. Only directories matching
+  `presentations/[!_]*` are workspaces.
 - `prezzi` (`packages/cli`) is the interactive launcher on top of the same engine.
   Set up a checkout once with `make install` (`pnpm install`, `pnpm engine:build`, then
   `pnpm prezzi:link`, which symlinks `~/.local/bin/prezzi`), then run
@@ -65,8 +68,10 @@ a frame's `window.open` to the system); the deck's Holi tab must stay open, sinc
 
 The plugin ships two skills to a vault's agent: `holi/skills/prezzi` (decks in a vault, the
 Syv conventions, rendering slides to check them, and filing issues here), whose `references`
-links to `.agents/skills/syv-presentations/references`, and `.agents/skills/slidev`. Keep the
-vault skill in step with `syv-presentations` when conventions change. To release, bump `version` in
+and `template.md` are symlinks to `.agents/skills/prezzi-dev/references` and
+`presentations/_template/slides.md`, and `.agents/skills/slidev`. The authoring rules and the
+block catalogue therefore have one source; the vault `SKILL.md` holds only what is specific
+to a vault. To release, bump `version` in
 `holi-plugin.json`: Holi installs tags, not branches, and merging a bump to `main` tags that
 commit `v<version>` (`.github/workflows/holi-release.yml`, `scripts/holi-release.mjs`). A PR that
 changes what the plugin ships without a bump gets a warning; a version that goes backwards fails.
@@ -129,7 +134,7 @@ is pressed in the nav bar, and only for a deck with `audience: true`. A room ope
 `PREZZI_JOIN_URL` / `PREZZI_JOIN_TOKEN`. Answers are saved to `<deck>/audience/` (gitignored),
 and exports show the newest real session's results (rehearsals are `-oevelse` files). The pieces live in
 `packages/theme-syv/setup/audience-*.ts`, the components are `Audience*.vue`, and
-`prezzi audience simulate` fakes phones. `.agents/skills/syv-presentations/references/audience.md`
+`prezzi audience simulate` fakes phones. `.agents/skills/prezzi-dev/references/audience.md`
 is the author's guide.
 
 ## Owning the engine
@@ -190,7 +195,7 @@ fallback.
 **Slides are written as inline HTML on the `default` layout.** The visual editor can
 only edit that form, and decks are edited in the browser during review. The block
 compositions in `@syv/slidev-blocks` are the reference: their styles ship globally, and
-`.agents/skills/syv-presentations/references/blocks/html-form.md` has the HTML for each.
+`.agents/skills/prezzi-dev/references/blocks/README.md` lists them, with the HTML for each.
 The theme's `frame-shell` class is the slide skeleton (title zone plus a centred content
 pane that ends above the footer). `layout: <block>` frontmatter is the legacy form and
 is not editable.
@@ -201,15 +206,11 @@ is not editable.
 - `<SyvLogo />` imports both `assets/syv-logo-light.png` and
   `assets/syv-logo-dark.png` via ESM, then selects between them from the active
   `night`/`paper` preset (`light` for `night`, `dark` for `paper`).
-- `<SyvCustomerLogo name="logo-NN" />` looks up
-  `assets/customer-logos/<name>.png` via `import.meta.glob`. Logos are still numbered
-  (`logo-01` … `logo-21`); rename the file and every `name` prop usage together when
-  brand identities are confirmed.
 - `<SyvFooter />` is the global page-number footer, embedded by each layout. It
   auto-hides on `cover` and `end` layouts.
 
-**Deck-specific assets** go in `presentations/<slug>/public/` and are referenced as
-`/file.png`. Do not put brand assets there.
+**Deck-specific assets**, customer logos included, go in the deck's `public/` and are
+referenced as `/file.png`. Do not put Syv brand assets there.
 
 ## Slide text and the visual editor
 
@@ -235,7 +236,7 @@ way: never make text look editable unless an edit to it will be saved.
   `string[]` prop without the marker fails to load (`setup/prop-text-check.ts`, run by the
   `syv-editable-prop-text` Vite plugin in dev, export and build).
 
-The `syv-presentations` skill has the full rule with examples.
+`.agents/skills/prezzi-dev/references/authoring.md` has the full rule with examples.
 
 The editor has one UI surface: Slidev's nav bar. Its controls (lock, save state, undo,
 redo, and while text is selected or edited, bold/italic/underline/strikethrough and a size and
@@ -269,14 +270,12 @@ overriding a built-in.
 
 ## Working style
 
-Create or edit each presentation on a feature branch. Presentations must live in
-`presentations/`, with directory names in the form
-`DD-MM-YYYY-<name-in-kebab-case>`. When the presentation is complete, merge the
-feature branch into `main` and push `main` to the remote.
+Work on a feature branch and open a pull request. Example decks are named
+`DD-MM-YYYY-<name-in-kebab-case>` like any deck.
 
-Resolve ambiguity about slugs, titles, slide intent, and whether one-off styling
-should be promoted to the theme from the request or code where possible. Ask the
-user when that information is genuinely missing rather than guessing.
+Resolve ambiguity about slide intent and whether one-off styling should be promoted
+to the theme from the request or code where possible. Ask the user when that
+information is genuinely missing rather than guessing.
 
 If a change moves away from theme conventions (inlining brand styling, bypassing
 `<SyvLogo />`, or adding a new layout's structure to one slide), flag it and offer
@@ -284,14 +283,13 @@ to fix it in the appropriate place. Do not silently refactor either direction.
 
 ## Skills
 
-Canonical skills live in `.agents/skills/` and are available to coding agents. The
-`.claude/skills` path is a compatibility symlink to the same directory for Claude
-Code; do not duplicate the skill files.
+Skills live in `.agents/skills/`. Do not duplicate skill files elsewhere; link to them.
 
 - **`slidev/`** — general Slidev knowledge (syntax, layouts, code blocks, animations,
   and exporting). It originated in a third-party skills manager and is now manually
   maintained here; refresh it against upstream (`slidevjs/slidev`) by hand.
-- **`syv-presentations/`** — project-specific conventions for this repo: workflow,
-  Syv theme idioms, theme-extension recipes, content and voice patterns extracted
-  from the acme deck, and when to update the theme instead of inlining. Use it for
-  presentation work.
+- **`prezzi-dev/`** — working on prezzi itself: where a change belongs (token,
+  primitive, block, directive, component, editor element), the editor's text
+  contract, promoting a pattern to a block, the engine, verification and the plugin.
+  Its `references/` (`authoring.md`, `blocks/`, `audience.md`) are the rules for
+  writing slides, shared with the vault skill `holi/skills/prezzi`.

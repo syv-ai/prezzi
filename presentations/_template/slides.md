@@ -5,7 +5,6 @@ themeConfig:
 addons:
   - '@syv/slidev-blocks'
 title: __TEMPLATE_TITLE__
-author: nicolai@syv.ai
 colorSchema: __TEMPLATE_COLORSCHEMA__
 fonts:
   sans: Raleway
@@ -63,7 +62,7 @@ subtitle: __TEMPLATE_SUBTITLE__
 <div class="frame-shell">
   <div class="frame-title">
     <h1 class="frame-title-text">First content slide</h1>
-    <div class="frame-subtitle">Replace me. Snippets for every block: .agents/skills/syv-presentations/references/blocks/html-form.md</div>
+    <div class="frame-subtitle">Replace me. The HTML for every block is in the skill: references/blocks/README.md</div>
   </div>
   <div class="frame-content">
     <div class="body-prose">Slides are written as HTML on the default layout so they can be edited in the browser.</div>

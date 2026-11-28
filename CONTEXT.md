@@ -1,20 +1,20 @@
 # Glossary
 
-Canonical terms for Syv.ai Slidev presentations. Keep this file a glossary only: use
+Canonical terms for prezzi. Keep this file a glossary only: use
 plans and implementation notes elsewhere.
 
 ## workspace
 
 The pnpm workspace includes `packages/*` and active decks matching
 `presentations/[!_]*`, as defined in `pnpm-workspace.yaml`. The starter scaffold at
-`presentations/_template/` and historical decks in `archive/` are not workspace
-members.
+`presentations/_template/` is not a workspace member.
 
 ## deck
 
-An active Slidev presentation in `presentations/<slug>/`. Run one from the repository
-root with `DECK=<slug> pnpm dev`, build it with `DECK=<slug> pnpm build`, or export it
-with `DECK=<slug> pnpm export`. Extra Slidev arguments follow `--`.
+A folder with a `slides.md` that uses the Syv theme. In this repository, decks are
+examples in `presentations/<slug>/`: run one with `DECK=<slug> pnpm dev`, build it with
+`DECK=<slug> pnpm build`, or export it with `DECK=<slug> pnpm export`. Real decks live
+elsewhere, typically as `<name>.deck` folders in a Holi vault.
 
 ## scaffolder
 
@@ -22,11 +22,6 @@ with `DECK=<slug> pnpm export`. Extra Slidev arguments follow `--`.
 --preset=paper|night`. It copies `presentations/_template/`, substitutes its
 placeholders, and requires a slug in `DD-MM-YYYY-<lowercase-kebab>` form. Run `pnpm
 install` afterwards so pnpm links the new workspace.
-
-## archive
-
-The `archive/` directory holds historical decks. It is intentionally outside the pnpm
-workspace and is not a source of active deck names or current run commands.
 
 ## theme
 
@@ -71,9 +66,10 @@ they look right in either preset.
 ## block
 
 A slide-level pattern shipped in the `@syv/slidev-blocks` package at
-`packages/blocks/`. Blocks are mostly Slidev layouts with frontmatter-driven data;
-Vue components are reserved for the rare cases that need reactivity inside slide
-content.
+`packages/blocks/`. A block is global CSS that makes a `frame-shell` slide written
+as inline HTML look like the block; that HTML form is what slides use, because the
+visual editor can edit it. Each block also has a legacy Slidev layout driven by
+frontmatter, kept for older decks and for the few blocks without an HTML form yet.
 
 A deck enables blocks by declaring the package as a Slidev addon in headmatter:
 
@@ -85,8 +81,8 @@ addons:
 ## family
 
 A group of related block variants centered on one concept, such as `cover`. The
-catalog in the `syv-presentations` skill groups blocks by family; layout names in
-Slidev are flat with hyphens.
+catalogue in `.agents/skills/prezzi-dev/references/blocks/` gives each family one
+page; layout names in Slidev are flat with hyphens.
 
 ## variant
 
@@ -103,7 +99,7 @@ rather than baking in colors or fonts.
 ## brand chrome
 
 Vue components in `packages/theme-syv/` that render Syv identity surfaces:
-`<SyvLogo>`, `<SyvCustomerLogo>`, and `<SyvFooter>`. Chrome is distinct from blocks:
+`<SyvLogo>` and `<SyvFooter>`. Customer logos are deck images, not theme assets. Chrome is distinct from blocks:
 chrome lives in the theme, while blocks live in `packages/blocks/`.
 
 ## SlideFrame

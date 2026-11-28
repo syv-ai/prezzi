@@ -60,11 +60,11 @@ test('titles with YAML syntax land in the frontmatter as plain strings', async (
   const templateDir = fileURLToPath(new URL('../../../presentations/_template', import.meta.url))
   try {
     const title = 'AI: Launch "v2"'
-    const subtitle = '#1 · the client: del 3'
+    const subtitle = '#1 · Workshop: del 3'
     const dir = await createDeck({ presentationsDir, templateDir, slug: '09-10-2026-ai-launch', title, subtitle, preset: 'paper' })
     const slides = await readFile(path.join(dir, 'slides.md'), 'utf8')
     assert.match(slides, /^title: "AI: Launch \\"v2\\""$/m)
-    assert.match(slides, /^subtitle: "#1 · the client: del 3"$/m)
+    assert.match(slides, /^subtitle: "#1 · Workshop: del 3"$/m)
     assert.equal(parseHeadmatter(slides).title, title)
     assert.match(await readFile(path.join(dir, 'README.md'), 'utf8'), /^# AI: Launch "v2"$/m)
   }

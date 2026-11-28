@@ -46,12 +46,10 @@ test('decks list newest first and skip _template and dirs without slides.md', as
       if (title)
         await writeFile(path.join(dir, name, 'slides.md'), `---\ntitle: ${title}\n---\n`)
     }
-    await mkdir(path.join(dir, '07-10-2026-a', 'dist'))
-    await writeFile(path.join(dir, '07-10-2026-a', 'dist', 'index.html'), '')
     const decks = listDecks(dir)
-    assert.deepEqual(decks.map(deck => [deck.name, deck.title, deck.hasBuild]), [
-      ['07-10-2026-a', 'A', true],
-      ['16-09-2026-b', 'B', false],
+    assert.deepEqual(decks.map(deck => [deck.name, deck.title]), [
+      ['07-10-2026-a', 'A'],
+      ['16-09-2026-b', 'B'],
     ])
   }
   finally {
@@ -60,8 +58,8 @@ test('decks list newest first and skip _template and dirs without slides.md', as
 })
 
 test('a deck is found by exact name or a unique part of it', () => {
-  const decks = [{ name: '07-10-2026-team-workshop-3' }, { name: '16-09-2026-team-workshop-2' }, { name: '08-10-2026-northwind' }]
-  assert.equal(findDeck(decks, 'northwind').name, '08-10-2026-northwind')
+  const decks = [{ name: '07-10-2026-team-workshop-3' }, { name: '16-09-2026-team-workshop-2' }, { name: '08-10-2026-harbour-kickoff' }]
+  assert.equal(findDeck(decks, 'harbour').name, '08-10-2026-harbour-kickoff')
   assert.equal(findDeck(decks, '16-09-2026-team-workshop-2').name, '16-09-2026-team-workshop-2')
   assert.throws(() => findDeck(decks, 'workshop'), /matches several decks/)
   assert.throws(() => findDeck(decks, 'nope'), /No deck matches/)
@@ -78,7 +76,7 @@ test('a deck is found by the path to its folder or its slides.md', async () => {
     assert.equal(deckAt(path.join(dir, 'slides.md')).title, 'Talk')
     assert.equal(deckAt(path.join(dir, 'notes.md')), null)
     assert.equal(deckAt('prezzis', vault), null)
-    assert.equal(deckAt('northwind', vault), null)
+    assert.equal(deckAt('harbour', vault), null)
   }
   finally {
     await rm(vault, { recursive: true })

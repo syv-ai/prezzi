@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import SlideFrame from 'slidev-theme-syv/components/SlideFrame.vue'
-import SyvCustomerLogo from 'slidev-theme-syv/components/SyvCustomerLogo.vue'
 import BlockError from '../components/BlockError.vue'
 import { validateEachMaxLength, validateFrameText, validateMaxCount } from '../utils/assert-count'
 import { itemMax } from '../editor/schema'
@@ -98,9 +97,10 @@ const isFirstRow = (i: number) => i < layout.value.cols
           }"
           @click="activeKey = cell.key"
         >
-          <SyvCustomerLogo
+          <img
             v-if="cell.logo"
-            :name="cell.logo"
+            :src="cell.logo"
+            :alt="cell.label"
             class="logos-cell-img"
           />
           <span v-else class="logos-cell-text">{{ cell.label }}</span>

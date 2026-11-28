@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Interactive launcher for the Syv.ai Slidev decks in this repo",
+  "description": "The prezzi CLI: run, export, build and scaffold Syv-themed Slidev decks",
   "bin": {
     "prezzi": "./bin/prezzi.mjs"
   },

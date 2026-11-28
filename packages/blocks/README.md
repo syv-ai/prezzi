@@ -9,9 +9,11 @@ addons:
 ```
 
 All content layouts use `<SlideFrame>` from `slidev-theme-syv` for the universal slide
-chrome (title at top, content centered, footer at bottom). Documentation for individual
-blocks lives in the `syv-presentations` skill at
-`.agents/skills/syv-presentations/references/blocks/`.
+chrome (title at top, content centered, footer at bottom). The block CSS ships
+globally, so a `frame-shell` slide written as inline HTML with a block's classes renders
+like the block; that is how new slides use blocks, since the visual editor can edit it.
+The catalogue, with the HTML for each block, is
+`.agents/skills/prezzi-dev/references/blocks/README.md`.
 
 ## Shipped layouts
 
@@ -83,7 +85,7 @@ two-column layouts.
 ### customer-logos
 
 - `customer-logos` — interactive logo grid; click cells to switch the focused project
-  panel.
+  panel. Each cell's `logo` is an image path in the deck's own `public/`.
 
 ### plots
 
@@ -92,7 +94,7 @@ two-column layouts.
 - `probability-bars` — probability distributions accepting proportions totaling 1 or percentage points totaling 100; validates totals and uses a fixed 0–100% axis.
 - `dot-and-whisker` — estimates and low/high intervals; requires explicit bounds and an uncertainty definition.
 
-All plot blocks use shared SVG rendering, semantic theme tokens, axis ticks, and visible validation messages. See `.agents/skills/syv-presentations/references/blocks/plots.md` for frontmatter examples and usage constraints.
+All plot blocks use shared SVG rendering, semantic theme tokens, axis ticks, and visible validation messages. See `.agents/skills/prezzi-dev/references/blocks/plots.md` for frontmatter examples and usage constraints.
 
 ### miro-board
 
