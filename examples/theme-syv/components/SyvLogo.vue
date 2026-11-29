@@ -28,7 +28,9 @@ onMounted(() => {
 
 const deckLogo = computed(() => {
   const logo = (configs as { themeConfig?: { logo?: Logo } }).themeConfig?.logo
-  return typeof logo === 'string' ? logo : logo?.[preset.value]
+  const path = typeof logo === 'string' ? logo : logo?.[preset.value]
+  // A `public/` path, served under the deck's base when it is built for a sub-path.
+  return path?.startsWith('/') ? `${import.meta.env.BASE_URL}${path.slice(1)}` : path
 })
 const logoUrl = computed(() => deckLogo.value ?? (preset.value === 'paper' ? logoDark : logoLight))
 const fallbackAlt = computed(() => deckLogo.value ? String(configs.title ?? '') : 'Syv.ai')
