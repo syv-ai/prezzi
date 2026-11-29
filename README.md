@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Beautiful, interactive slide decks for the agentic era.</strong>
+  <strong>Beautiful, interactive slide decks for the agentic era</strong>
 </p>
 
 <p align="center">
