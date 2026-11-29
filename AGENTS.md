@@ -173,7 +173,7 @@ from the nav bar's export menu: core's dev server runs `prezzi export` on the de
 pop-out menu opens presenter view, a slides-only stage view (`?stage`) or the notes in the
 default browser; the deck's Holi tab must stay open, since it holds the server.
 
-The plugin ships two skills to a vault's agent: `holi/skills/prezzi` (decks in a vault,
+The plugin ships two skills to a vault's agent: `holi/skills/using-prezzi` (decks in a vault,
 rendering, exporting, presenting, filing issues), whose `references` and `template.md` link to
 `.agents/skills/prezzi-dev/references` and `presentations/_template/slides.md`, and
 `.agents/skills/slidev`. To release, bump `version` in `holi-plugin.json`: Holi installs tags,
@@ -201,6 +201,6 @@ Skills live in `.agents/skills/`. Do not duplicate skill files elsewhere; link t
 - **`prezzi-dev/`** — working on prezzi: where a change belongs, the core/theme contract, the
   editor's text contract, the engine, verification and the plugin. Its `references/`
   (`authoring.md`, `audience.md`) are the rules for writing slides, shared with the vault
-  skill `holi/skills/prezzi`.
+  skill `holi/skills/using-prezzi`.
 - **`slidev/`** — general Slidev knowledge, originally from a third-party skills manager and
   now maintained here; refresh it against upstream (`slidevjs/slidev`) by hand.

@@ -20,7 +20,7 @@ layout: default
 <p>Slides are written as HTML so you can edit them in the browser: unlock the editor in the nav bar, then double-click any text.</p>
 <ul>
   <li>Images go in public/ and are referenced as /image.png.</li>
-  <li>The rules for editable slides are in the prezzi skill: references/authoring.md.</li>
+  <li>The rules for editable slides are in the using-prezzi skill: references/authoring.md.</li>
 </ul>
 
 ---

@@ -1,5 +1,5 @@
 ---
-name: prezzi
+name: using-prezzi
 description: >
   Use for any work on slide decks in this vault: a folder ending in .deck holding a slides.md,
   opened by the Prezzi plugin as a live deck. Covers creating a deck, writing slides the visual
@@ -7,7 +7,7 @@ description: >
   problems with Prezzi itself to its repository (syv-ai/prezzi).
 ---
 
-# Prezzi decks in a Holi vault
+# Using prezzi: decks in a Holi vault
 
 A deck is a folder named `<name>.deck` with a `slides.md` in it, plus whatever the deck uses:
 `public/` for images, `components/` for Vue components, `style.css`. Holi shows the folder as
