@@ -181,10 +181,10 @@ and merging a bump to `main` tags that commit `v<version>` (`.github/workflows/h
 `scripts/holi-release.mjs`). A PR that changes what the plugin ships (`packages/`, `examples/`,
 `holi/`, `bin/`, the skills) without a bump gets a warning; a version that goes backwards fails.
 
-The workflows run on the org's self-hosted runners (label `hetzner`), except pull requests from
-forks, which run someone else's code and so always get a GitHub-hosted runner. Setting the
-Actions variable `RUNNER=ubuntu-latest` moves everything to GitHub-hosted runners. Never route
-fork pull requests to a self-hosted runner.
+The workflows run on GitHub-hosted runners (`ubuntu-latest`), free for a public repository. The
+Actions variable `RUNNER` can name another runner label; pull requests from forks run someone
+else's code and so always stay on a GitHub-hosted runner. Never route fork pull requests to a
+self-hosted runner.
 
 ## Working style
 
