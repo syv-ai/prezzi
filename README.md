@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Slides you edit in the browser, kept as plain text.</strong>
+  <strong>Beautiful, interactive slide decks for the agentic era.</strong>
 </p>
 
 <p align="center">
