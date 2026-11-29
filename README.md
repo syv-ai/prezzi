@@ -44,22 +44,16 @@ The idea is to build slides with agents, but with prezzi you can also edit slide
 
 It works with any Slidev theme. Its interface is in English and Danish is available as a second locale. (`language: da`).
 
-<table>
-  <tr>
-    <td width="50%"><img src=".github/assets/format.webp" alt="Selecting a word, making it bold and coloured from the nav bar, then opening the + menu."></td>
-    <td width="50%"><img src=".github/assets/presets.webp" alt="Switching the example theme between its dark and light presets while moving through the deck."></td>
-  </tr>
-  <tr>
-    <td>Formatting and the + menu live in Slidev's own nav bar.</td>
-    <td>The example theme switches between two presets live.</td>
-  </tr>
-  <tr>
-    <td colspan="2"><img src=".github/assets/presenter.webp" alt="Presenter view with a poll: phones answer, the bars fill, then Go live starts the real session."></td>
-  </tr>
-  <tr>
-    <td colspan="2">A poll in presenter view. Answers come in during rehearsal; <b>Go live</b> starts the real count.</td>
-  </tr>
-</table>
+<p>
+  <img src=".github/assets/format.webp" alt="Selecting a word, making it bold and coloured from the nav bar, then opening the + menu." width="49%">
+  <img src=".github/assets/presets.webp" alt="Switching the example theme between its dark and light presets while moving through the deck." width="49%">
+</p>
+<p><sub>Left: formatting and the + menu live in Slidev's own nav bar. Right: the example theme switches between two presets live.</sub></p>
+
+<p>
+  <img src=".github/assets/presenter.webp" alt="Presenter view with a poll: phones answer, the bars fill, then Go live starts the real session." width="100%">
+</p>
+<p><sub>A poll in presenter view. Answers come in during rehearsal; <b>Go live</b> starts the real count.</sub></p>
 
 ## Quick start
 

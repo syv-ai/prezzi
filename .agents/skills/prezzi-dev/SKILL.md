@@ -117,10 +117,10 @@ runs the editor on Slidev's default theme, which keeps core honest about not nee
 
 ## The Holi plugin
 
-`holi-plugin.json` ships two skills to a vault's agent: `holi/skills/prezzi` and
+`holi-plugin.json` ships two skills to a vault's agent: `holi/skills/using-prezzi` and
 `.agents/skills/slidev`. The vault skill's `references` link to this skill's, and its
 `template.md` to `presentations/_template/slides.md`, so the authoring rules have one source.
-Change `references/` for a convention; change `holi/skills/prezzi/SKILL.md` only for what is
+Change `references/` for a convention; change `holi/skills/using-prezzi/SKILL.md` only for what is
 specific to a vault (where decks live, rendering, exporting, presenting, filing issues).
 
 A change to anything the plugin ships (`packages/`, `examples/`, `holi/`, `bin/`, the skills)
