@@ -1,14 +1,34 @@
-# prezzi
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/prezzi-wordmark-dark.svg">
+    <img src=".github/assets/prezzi-wordmark-light.svg" alt="prezzi" width="260">
+  </picture>
+</p>
 
-**Slides you can edit in the browser, kept as plain text.**
+<p align="center">
+  <strong>Slides you edit in the browser, kept as plain text.</strong>
+</p>
 
-prezzi is [Slidev](https://sli.dev) with the parts you need to actually give talks with it:
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#make-a-deck">Make a deck</a> ·
+  <a href="#bring-your-own-theme">Themes</a> ·
+  <a href="#audience-participation">Audience</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-- **A visual editor.** Click a slide's text to edit it, drag to move, resize and rotate,
-  format with the usual shortcuts. Every edit is written back to `slides.md`, so the deck stays
-  a text file you can diff, review and hand to an agent.
-- **Audience participation.** Polls, word clouds, Q&A and quizzes the audience answers from
-  their phones, run from presenter view.
+<p align="center">
+  <img src=".github/assets/edit.webp" alt="Double-clicking a slide title and typing; the same line changes in slides.md next to it." width="100%">
+</p>
+
+prezzi is [Slidev](https://sli.dev) with the parts you need to actually give talks with it.
+You click a slide and type, and the change is written straight back to `slides.md`. The deck
+stays a text file you can diff, review and hand to an agent.
+
+- **A visual editor.** Double-click text to edit it, drag to move, resize and rotate, format
+  with the usual shortcuts, and add text, images and audience elements from the + menu.
+- **Audience participation.** Polls, word clouds, Q&A and quizzes, answered from phones and run
+  from presenter view.
 - **Images from a prompt**, drawn by an image model you configure on your machine.
 - **One-click export** from the deck itself: a single HTML file that keeps animations, PDF (with
   or without click steps) and PowerPoint.
@@ -16,9 +36,25 @@ prezzi is [Slidev](https://sli.dev) with the parts you need to actually give tal
   projector, and the notes.
 - **A CLI**, `prezzi`, to run, export, build and scaffold decks, from any folder.
 
-Its interface is in English, with Danish available (`language: da`), and it works with any
-Slidev theme. The repository includes an example theme and a set of example
-slide blocks to show how a theme plugs in.
+It works with any Slidev theme. Its interface is in English, with Danish available
+(`language: da`).
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/assets/format.webp" alt="Selecting a word, making it bold and coloured from the nav bar, then opening the + menu."></td>
+    <td width="50%"><img src=".github/assets/presets.webp" alt="Switching the example theme between its dark and light presets while moving through the deck."></td>
+  </tr>
+  <tr>
+    <td>Formatting and the + menu live in Slidev's own nav bar.</td>
+    <td>The example theme switches between two presets live.</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src=".github/assets/presenter.webp" alt="Presenter view with a poll: phones answer, the bars fill, then Go live starts the real session."></td>
+  </tr>
+  <tr>
+    <td colspan="2">A poll in presenter view. Answers come in during rehearsal; <b>Go live</b> starts the real count.</td>
+  </tr>
+</table>
 
 ## Quick start
 
@@ -30,8 +66,9 @@ make install      # dependencies, the engine build, and `prezzi` on your PATH
 pnpm demo         # opens the example deck
 ```
 
-In the deck, unlock the editor in the nav bar and double-click any text. Then look at
-`git diff`: the change is already in `presentations/29-11-2026-prezzi-demo/slides.md`.
+In the deck, double-click any text and type. Then look at `git diff`: the change is already in
+`presentations/29-11-2026-prezzi-demo/slides.md`. The lock in the nav bar turns editing off
+when you present.
 
 `make install` links the CLI to `~/.local/bin/prezzi`; make sure that folder is on your `PATH`.
 

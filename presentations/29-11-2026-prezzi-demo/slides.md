@@ -2,9 +2,13 @@
 theme: syv
 themeConfig:
   preset: night
+  logo:
+    paper: /prezzi-wordmark-light.svg
+    night: /prezzi-wordmark-dark.svg
 addons:
   - '@syv/slidev-blocks'
 title: prezzi
+audience: true
 colorSchema: dark
 fonts:
   sans: Raleway
@@ -21,8 +25,10 @@ drawings:
 defaults:
   layout: default
 layout: cover
-subtitle: Slides written as HTML, edited in the browser.
+subtitle: Every edit is saved to slides.md.
 ---
+
+<div>Slides you edit in the browser.</div>
 
 ---
 title: Agenda
@@ -183,8 +189,8 @@ title: Steps
       <div class="numbered-steps-row">
         <div class="numbered-steps-num">1</div>
         <div>
-          <div class="numbered-steps-title">Unlock</div>
-          <div class="numbered-steps-desc">The lock in the nav bar turns editing on.</div>
+          <div class="numbered-steps-title">Open</div>
+          <div class="numbered-steps-desc">Run pnpm demo. Editing is on until you close the lock in the nav bar.</div>
         </div>
       </div>
       <div class="numbered-steps-row">
@@ -277,20 +283,25 @@ title: Exercise
 </div>
 
 ---
-title: Question
+title: Poll
 ---
 
 <div class="frame-shell">
-  <div class="frame-title">
-    <div class="frame-eyebrow">Your turn</div>
-  </div>
   <div class="frame-content">
-    <div class="question-content is-centered">
-      <h2 class="question-text">Which deck would you rebuild first?</h2>
-      <div class="question-hint">Then run prezzi new.</div>
-    </div>
+    <AudiencePoll audience-id="pz7dk2">
+      <h2>Which deck would you rebuild first?</h2>
+      <ul>
+        <li>A team update</li>
+        <li>A lecture</li>
+        <li>A conference talk</li>
+      </ul>
+    </AudiencePoll>
   </div>
 </div>
+
+<!--
+Phones join with the code beside the poll. Go live once the room has joined.
+-->
 
 ---
 layout: end
