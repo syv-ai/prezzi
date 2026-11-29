@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 3 213 78" role="img" aria-label="prezzi">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 3 220 78" role="img" aria-label="prezzi">
   <g fill="none" stroke="#f3f2ee" stroke-width="10" stroke-linejoin="miter">
     <path d="M5 20v60"/>
     <circle cx="20" cy="40" r="15"/>
@@ -6,7 +6,7 @@
     <path d="M82 40h30a15 15 0 1 0-4.4 10.6"/>
     <path d="M126 25h28l-27 30h28"/>
     <path d="M164 25h28l-27 30h28"/>
-    <path d="M207 20v40"/>
+    <path d="M214 20v40"/>
   </g>
-  <rect x="199" y="3" width="16" height="9" rx="1.5" fill="#ff5a36"/>
+  <rect x="206" y="3" width="16" height="9" rx="1.5" fill="#ff5a36"/>
 </svg>
