@@ -8,7 +8,7 @@ import { isAttachedRunning, openInBrowser, ServerRegistry } from './processes.mj
 import { findRepoRoot, repoPaths } from './repo.mjs'
 import { simulate } from './simulate.mjs'
 
-const HELP = `prezzi — browse, run, export and build the Syv.ai Slidev decks
+const HELP = `prezzi — run, export, build and scaffold Slidev decks with the prezzi editor
 
 Usage
   prezzi                     interactive menu (needs a terminal; prints this help otherwise)
@@ -58,11 +58,12 @@ build
   served by a web server, not opened from disk; use export --format html for that).
 
 new
-  [name]                     words (\"C25 Summit\") or kebab-case; a full DD-MM-YYYY-<name>
+  [name]                     words (\"Launch review\") or kebab-case; a full DD-MM-YYYY-<name>
                              sets another date; default: a random adjective-noun
   --title <t>                default: the name as typed, or a kebab name in title case
   --subtitle <s>             default: none
-  --preset paper|night       default: paper (light); night is dark/teal
+  --theme <name>             a Slidev theme ("seriph", "syv") or package; default: default.
+                             A theme that ships template/slides.md starts the deck from it
   --yes, -y                  take defaults instead of prompting
   Prompts for anything not given when on a terminal, unless --yes. Runs
   pnpm install afterwards so the deck is a workspace. Next: prezzi dev <name>.
@@ -71,9 +72,9 @@ audience simulate <code>
   --phones <n>               how many phones, default 30
   --server <url>             the join server, default from ~/.config/prezzi/config.json
                              or PREZZI_JOIN_URL
-  Joins room <code> (shown in presenter view, or in the nav bar after "Test med
-  telefon") with fake phones that answer every question at random, a few seconds
-  apart, until Ctrl+C. For rehearsing in Øvelse; once live, their answers count.
+  Joins room <code> (shown in presenter view, or in the nav bar after "Test with
+  phone") with fake phones that answer every question at random, a few seconds
+  apart, until Ctrl+C. For rehearsing; once live, their answers count.
 
 Behaviour
   Checkout   Inside a prezzi checkout or worktree, its decks and engine are
@@ -88,13 +89,13 @@ Examples
   prezzi export demo --format html
   prezzi export demo --format pdf --with-clicks --output ~/Desktop/demo.pdf
   prezzi export demo --format png --range 3-5 --output /tmp/check
-  prezzi export ~/vault/prezzis/talk.deck --format pptx
-  prezzi new "C25 Summit" --subtitle "Keynote" --preset night --yes`
+  prezzi export ~/vault/talks/launch.deck --format pptx
+  prezzi new "Launch review" --subtitle "Q3" --theme syv --yes`
 
 const OPTIONS = {
   'title': { type: 'string' },
   'subtitle': { type: 'string' },
-  'preset': { type: 'string' },
+  'theme': { type: 'string' },
   'yes': { type: 'boolean', short: 'y' },
   'format': { type: 'string' },
   'output': { type: 'string' },
@@ -108,7 +109,9 @@ const OPTIONS = {
 }
 
 export async function main(argv) {
-  const { values, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true })
+  // `pnpm new -- …` forwards the `--`; without this, parseArgs would read every flag after it as text.
+  const args = argv[0] === '--' ? argv.slice(1) : argv
+  const { values, positionals } = parseArgs({ args, options: OPTIONS, allowPositionals: true })
   const [command, target] = positionals
   if (values.help || command === 'help') {
     console.log(HELP)
@@ -148,7 +151,7 @@ export async function main(argv) {
         name: target,
         title: values.title,
         subtitle: values.subtitle,
-        preset: values.preset,
+        theme: values.theme,
         ask: process.stdin.isTTY && !values.yes,
       })
       if (created)

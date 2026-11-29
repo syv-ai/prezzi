@@ -12,11 +12,12 @@ These packages are vendored from https://github.com/slidevjs/slidev
 - **Vendored pnpm patch:** patches/@hedgedoc__markdown-it-plugins@2.1.4.patch (referenced
   from pnpm-workspace.yaml `patchedDependencies`) — upstream's markdown-it token.mjs fix.
 
-- **License:** Slidev is MIT. `packages/slidev/LICENSE` is upstream's; `client`, `parser`
-  and `types` carry copies of it, since upstream ships none in those directories.
+- **License:** Slidev is MIT. `packages/slidev/LICENSE` is upstream's own; upstream ships no
+  license file in `client`, `parser` or `types` (they fall under its repository-root
+  `LICENSE`), so those three carry a copy of that root file.
 
 To sync a newer upstream: fetch the new tag, and three-way merge the four
-package dirs against this base. Our packages (packages/theme-syv, packages/blocks)
+package dirs against this base. Our packages (packages/core, packages/cli, examples/*)
 have distinct names and are never touched by an upstream sync.
 
 ## Local edits
@@ -35,18 +36,18 @@ last touched it: this list is what an upstream sync merges against.
 
 ### packages/client
 
-- `internals/NavControls.vue` — bar items centred, and a `slidev-nav-bar` class the theme styles from its preset tokens
-- `internals/ShikiEditor.vue` — mounts @syv/slidev-blocks BlockFieldHints
-- `internals/SideEditor.vue` — schema-driven widget form (@syv/slidev-blocks BlockForm) for block slides, with a widgets/code toggle and a frontmatter-patch save
+- `internals/NavControls.vue` — bar items centred, and a `slidev-nav-bar` class that `@prezzi/core` styles from its `--prezzi-*` tokens
 - `internals/SlideWrapper.vue` — in dev, cancels `slidev:before-rerender` for its slide when its clicks context has anything registered, so a hot update remounts that slide instead of re-rendering it (`node/vite/hmrRerender.ts`)
-- `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (Syv: the night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the preset
-- `pages/play.vue` — nav dock centred at the bottom; the nav slides up from the bottom edge (hover strip, focus) instead of fading, and stays up while `navPinned` is set (the theme's editor controls pin it for unsaved work and messages)
-- `pages/presenter.vue` — renders `#slidev/presenter-panel` (a theme's `presenter-panel.vue`) as the first row of the notes section, capped at 45% of its height and scrolling; with no theme panel the row is empty
+- `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (the example Syv theme: its night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the theme
+- `pages/play.vue` — nav dock centred at the bottom; the nav slides up from the bottom edge (hover strip, focus) instead of fading, and stays up while `navPinned` is set (`@prezzi/core`'s editor controls pin it for unsaved work and messages)
+- `pages/presenter.vue` — renders `#slidev/presenter-panel` (any root's `presenter-panel.vue`; `@prezzi/core` ships the audience panel) as the first row of the notes section, capped at 45% of its height and scrolling; with no panel the row is empty
 - `state/storage.ts` — `navPinned` ref
 
 ### packages/slidev
 
-- `node/cli.ts` — `server.restart()` runs the dev command's own restart (re-resolving the deck's options), not Vite's, so the theme's restart button restarts Slidev fully
+- `package.json` — depends on `@prezzi/core` (`workspace:*`), so `node/integrations/addons.ts` can resolve it from the engine's own package
+- `node/cli.ts` — `server.restart()` runs the dev command's own restart (re-resolving the deck's options), not Vite's, so `@prezzi/core`'s restart button restarts Slidev fully
+- `node/integrations/addons.ts` — every deck gets `@prezzi/core` as its first addon, resolved from the engine's own package (a dependency of `packages/slidev`), so a deck neither declares nor installs it
 - `node/commands/export.ts` — exports capture each slide at the end of its CSS animations and transitions (they are made instant and running ones finished), not mid-fade
 - `node/virtual/configs.ts` — reactive/HMR config virtual module
 - `node/virtual/index.ts` — registers `templatePresenterPanel`
@@ -58,9 +59,9 @@ last touched it: this list is what an upstream sync merges against.
 
 ### packages/parser
 
-- `src/config.ts` — the deck's `title` from headmatter passes through `plainTitle` (`src/utils.ts`), so a cover title formatted in the visual editor gives a plain deck title (PDF download name, presenter notes print)
+- `src/config.ts` — the deck's `title` from headmatter passes through `plainTitle` (`src/utils.ts`), so a cover title formatted in the visual editor gives a plain deck title (PDF download name, presenter notes print); defaults `selectable: true` (the editor selects slide text) and `browserExporter: false` (`@prezzi/core`'s export menu replaces it)
 - `src/core.ts` — a slide's `title` (and `name`) from frontmatter is used only when it is a string; otherwise the slide takes its heading as a title, as one without a title does. An unquoted `title: Øvelse: x` is a YAML mapping, and the dev server's HMR crashed on `title.trim()`. A frontmatter title passes through `plainTitle` (`src/utils.ts`), so the overview, table of contents and export outline show a formatted cover title as text
-- `src/utils.ts` — adds `plainTitle`: drops the inline formatting tags the Syv visual editor writes in frontmatter (`<strong>`, `<em>`, `<u>`, `<s>`, `<span style>`) and decodes `&amp;`/`&lt;`/`&gt;`; a title without them is returned as written
+- `src/utils.ts` — adds `plainTitle`: drops the inline formatting tags prezzi's visual editor writes in frontmatter (`<strong>`, `<em>`, `<u>`, `<s>`, `<span style>`) and decodes `&amp;`/`&lt;`/`&gt;`; a title without them is returned as written
 
 ### packages/types
 

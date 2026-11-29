@@ -4,26 +4,16 @@ import path from 'node:path'
 export const DECK_DIR = /^(\d{2})-(\d{2})-(\d{4})-[a-z0-9-]+$/
 
 // Reads the few headmatter fields the picker shows. Decks keep these as plain
-// top-level scalars (plus `themeConfig.preset`), so a line scan is enough.
+// top-level scalars, so a line scan is enough.
 export function parseHeadmatter(source) {
   const match = source.match(/^---\r?\n([\s\S]*?)\r?\n---/)
   if (!match)
     return {}
   const fields = {}
-  let parent = null
   for (const line of match[1].split(/\r?\n/)) {
-    const entry = line.match(/^(\s*)([\w-]+):\s*(.*?)\s*$/)
-    if (!entry)
-      continue
-    const [, indent, key, raw] = entry
-    if (!indent) {
-      parent = raw ? null : key
-      if (raw && ['title', 'subtitle', 'author', 'colorSchema'].includes(key))
-        fields[key] = unquote(raw)
-    }
-    else if (parent === 'themeConfig' && key === 'preset') {
-      fields.preset = unquote(raw)
-    }
+    const entry = line.match(/^([\w-]+):\s*(.*?)\s*$/)
+    if (entry && entry[2] && ['theme', 'title', 'subtitle', 'author', 'colorSchema'].includes(entry[1]))
+      fields[entry[1]] = unquote(entry[2])
   }
   return fields
 }
@@ -61,7 +51,7 @@ function readDeck(dir, name) {
     name,
     dir,
     title: (meta.title && plainTitle(meta.title)) || name,
-    preset: meta.preset ?? null,
+    theme: meta.theme ?? null,
     author: meta.author ?? null,
     date: deckDate(name),
   }

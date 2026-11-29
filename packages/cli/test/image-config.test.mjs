@@ -17,7 +17,7 @@ async function home(config) {
 test('nothing set, an unreadable file or a file without an image section is not configured', async () => {
   const none = await home()
   const bad = await home('{ not json')
-  const other = await home({ join: { url: 'https://join.syv.ai', token: 't' } })
+  const other = await home({ join: { url: 'https://join.example.com', token: 't' } })
   const empty = await home({ image: { model: 'only/a-model' } })
   for (const dir of [none, bad, other, empty]) {
     assert.equal(await readImageConfig({}, dir), null)

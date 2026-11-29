@@ -21,7 +21,7 @@ export async function readJoinConfig(env = process.env, home = os.homedir()) {
   const pick = (value) => typeof value === 'string' && value.trim() ? value.trim() : ''
   let url = pick(env.PREZZI_JOIN_URL) || pick(file.url)
   if (!url) return null
-  // `join.syv.ai` is taken to mean https://join.syv.ai; anything that still isn't an http(s) URL is not configured.
+  // `join.example.com` is taken to mean https://join.example.com; anything that still isn't an http(s) URL is not configured.
   if (!/^[a-z]+:\/\//i.test(url)) url = `https://${url}`
   try {
     if (!['http:', 'https:'].includes(new URL(url).protocol)) return null

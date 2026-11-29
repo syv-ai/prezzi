@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { createDeck, deckSlug, defaultTitle, randomName, titleFromSlug } from '../lib/create-deck.mjs'
+import { createDeck, themeTemplate, deckSlug, defaultTitle, randomName, titleFromSlug } from '../lib/create-deck.mjs'
 import { parseHeadmatter } from '../lib/decks.mjs'
 
 const day = new Date(2026, 9, 9)
@@ -33,40 +33,67 @@ test('a typed name keeps its own spelling as the default title', () => {
   assert.equal(defaultTitle(undefined, '09-10-2026-brave-otter'), 'Brave Otter')
 })
 
-test('createDeck copies the template and fills every placeholder', async () => {
+const repoRoot = fileURLToPath(new URL('../../..', import.meta.url))
+const genericTemplate = fileURLToPath(new URL('../../../presentations/_template', import.meta.url))
+
+test('createDeck copies the template, names the theme and fills every placeholder', async () => {
   const presentationsDir = await mkdtemp(path.join(tmpdir(), 'prezzi-new-'))
-  const templateDir = fileURLToPath(new URL('../../../presentations/_template', import.meta.url))
   try {
-    const dir = await createDeck({ presentationsDir, templateDir, slug: '09-10-2026-brave-otter', title: 'Brave Otter', preset: 'night' })
+    const dir = await createDeck({ presentationsDir, templateDir: genericTemplate, slug: '09-10-2026-brave-otter', title: 'Brave Otter', subtitle: 'R&D <day>', theme: 'seriph' })
     const slides = await readFile(path.join(dir, 'slides.md'), 'utf8')
     const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'))
-    assert.equal(pkg.name, '@syv-slidev/09-10-2026-brave-otter')
-    assert.match(slides, /preset: night/)
-    assert.match(slides, /colorSchema: dark/)
+    assert.equal(pkg.name, '@prezzi-deck/09-10-2026-brave-otter')
+    assert.match(slides, /^theme: seriph$/m)
     assert.match(slides, /^title: "Brave Otter"$/m)
+    // Slide text is HTML: the words are escaped, not interpreted.
+    assert.match(slides, /^<h1>Brave Otter<\/h1>$/m)
+    assert.match(slides, /^<p>R&amp;D &lt;day&gt;<\/p>$/m)
     for (const file of ['slides.md', 'package.json', 'README.md'])
       assert.doesNotMatch(await readFile(path.join(dir, file), 'utf8'), /__TEMPLATE/)
-    await assert.rejects(createDeck({ presentationsDir, templateDir, slug: '09-10-2026-brave-otter', title: 'x', preset: 'paper' }), /already exists/)
-    await assert.rejects(createDeck({ presentationsDir, templateDir, slug: 'otter', title: 'x', preset: 'paper' }), /DD-MM-YYYY/)
-    await assert.rejects(createDeck({ presentationsDir, templateDir, slug: '09-10-2026-x', title: 'x', preset: 'dusk' }), /preset/)
+    await assert.rejects(createDeck({ presentationsDir, templateDir: genericTemplate, slug: '09-10-2026-brave-otter', title: 'x' }), /already exists/)
+    await assert.rejects(createDeck({ presentationsDir, templateDir: genericTemplate, slug: 'otter', title: 'x' }), /DD-MM-YYYY/)
+    await assert.rejects(createDeck({ presentationsDir, templateDir: genericTemplate, slug: '09-10-2026-x', title: 'x', theme: 'not a theme' }), /theme must be/)
   }
   finally {
     await rm(presentationsDir, { recursive: true })
   }
 })
 
+test('a theme that ships template/slides.md starts the deck from it; others use the generic slides', async () => {
+  assert.equal(themeTemplate(repoRoot, 'syv'), path.join(repoRoot, 'examples', 'theme-syv', 'template', 'slides.md'))
+  assert.equal(themeTemplate(repoRoot, 'slidev-theme-syv'), path.join(repoRoot, 'examples', 'theme-syv', 'template', 'slides.md'))
+  assert.equal(themeTemplate(repoRoot, 'default'), null)
+  assert.equal(themeTemplate(repoRoot, 'no-such-theme'), null)
+})
+
 test('titles with YAML syntax land in the frontmatter as plain strings', async () => {
   const presentationsDir = await mkdtemp(path.join(tmpdir(), 'prezzi-yaml-'))
-  const templateDir = fileURLToPath(new URL('../../../presentations/_template', import.meta.url))
   try {
     const title = 'AI: Launch "v2"'
     const subtitle = '#1 · Workshop: del 3'
-    const dir = await createDeck({ presentationsDir, templateDir, slug: '09-10-2026-ai-launch', title, subtitle, preset: 'paper' })
+    const slidesTemplate = themeTemplate(repoRoot, 'syv')
+    const dir = await createDeck({ presentationsDir, templateDir: genericTemplate, slug: '09-10-2026-ai-launch', title, subtitle, theme: 'syv', slidesTemplate })
     const slides = await readFile(path.join(dir, 'slides.md'), 'utf8')
+    assert.match(slides, /^theme: syv$/m)
     assert.match(slides, /^title: "AI: Launch \\"v2\\""$/m)
     assert.match(slides, /^subtitle: "#1 · Workshop: del 3"$/m)
     assert.equal(parseHeadmatter(slides).title, title)
     assert.match(await readFile(path.join(dir, 'README.md'), 'utf8'), /^# AI: Launch "v2"$/m)
+  }
+  finally {
+    await rm(presentationsDir, { recursive: true })
+  }
+})
+
+test('scaffolding keeps `$` patterns as text and drops the subtitle element when there is none', async () => {
+  const presentationsDir = await mkdtemp(path.join(tmpdir(), 'prezzi-dollar-'))
+  try {
+    const dir = await createDeck({ presentationsDir, templateDir: genericTemplate, slug: '09-10-2026-save', title: 'Save $$ and $& now' })
+    const slides = await readFile(path.join(dir, 'slides.md'), 'utf8')
+    assert.match(slides, /^title: "Save \$\$ and \$& now"$/m)
+    assert.match(slides, /^<h1>Save \$\$ and \$&amp; now<\/h1>$/m)
+    assert.doesNotMatch(slides, /<p><\/p>/)
+    assert.doesNotMatch(slides, /__TEMPLATE/)
   }
   finally {
     await rm(presentationsDir, { recursive: true })

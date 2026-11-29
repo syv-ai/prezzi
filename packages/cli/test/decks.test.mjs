@@ -11,25 +11,25 @@ test('a title the visual editor formatted shows as its text', () => {
   assert.equal(plainTitle('<b>not ours</b>'), '<b>not ours</b>')
 })
 
-test('headmatter yields title, author, color schema and the nested preset', () => {
+test('headmatter yields theme, title, author and color schema; nested keys are ignored', () => {
   const source = `---
-theme: syv
+theme: seriph
 themeConfig:
-  preset: night
+  title: not-this-one
 addons:
-  - '@syv/slidev-blocks'
-title: 'Fra agent-buddy: til autonome agenter.'
-author: rasmus@syv.ai
+  - 'some-addon'
+title: 'Launch review: what we learned.'
+author: Ada Lovelace
 colorSchema: dark
 fonts:
-  preset: not-this-one
+  sans: not-this-one
 ---
 
 # Slide`
   assert.deepEqual(parseHeadmatter(source), {
-    preset: 'night',
-    title: 'Fra agent-buddy: til autonome agenter.',
-    author: 'rasmus@syv.ai',
+    theme: 'seriph',
+    title: 'Launch review: what we learned.',
+    author: 'Ada Lovelace',
     colorSchema: 'dark',
   })
 })

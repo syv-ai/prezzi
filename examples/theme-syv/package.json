@@ -1,0 +1,25 @@
+{
+  "name": "slidev-theme-syv",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Example prezzi theme: two presets (night, paper), layouts and a slide frame, mapped onto prezzi's design tokens",
+  "keywords": [
+    "slidev-theme",
+    "theme"
+  ],
+  "slidev": {
+    "colorSchema": "dark",
+    "highlighter": "shiki"
+  },
+  "dependencies": {
+    "@prezzi/core": "workspace:*",
+    "@slidev/client": "workspace:*",
+    "@slidev/types": "workspace:*"
+  },
+  "peerDependencies": {
+    "@slidev/cli": "^52.16.0",
+    "vue": "^3.4.0"
+  }
+}

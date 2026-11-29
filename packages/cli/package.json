@@ -1,9 +1,10 @@
 {
-  "name": "@syv/prezzi",
+  "name": "@prezzi/cli",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
-  "description": "The prezzi CLI: run, export, build and scaffold Syv-themed Slidev decks",
+  "description": "The prezzi CLI: run, export, build and scaffold decks",
   "bin": {
     "prezzi": "./bin/prezzi.mjs"
   },

@@ -1,18 +1,6 @@
 ---
-theme: syv
-themeConfig:
-  preset: __TEMPLATE_PRESET__
-addons:
-  - '@syv/slidev-blocks'
+theme: __TEMPLATE_THEME__
 title: __TEMPLATE_TITLE__
-colorSchema: __TEMPLATE_COLORSCHEMA__
-fonts:
-  sans: Raleway
-  serif: Fraunces
-  mono: JetBrains Mono
-  provider: google
-  weights: '300,400,500,600,700'
-highlighter: shiki
 transition: slide-left
 aspectRatio: 16/9
 canvasWidth: 1280
@@ -20,56 +8,23 @@ drawings:
   persist: false
 defaults:
   layout: default
-layout: cover
-subtitle: __TEMPLATE_SUBTITLE__
+layout: default
 ---
 
----
-
-<div class="frame-shell">
-  <div class="frame-title">
-    <h1 class="frame-title-text">Dagens program</h1>
-  </div>
-  <div class="frame-content">
-    <div class="agenda-list" style="--cols: 1; --row-pad: 1.55rem">
-      <div class="agenda-row">
-        <div class="agenda-marker">01</div>
-        <div>
-          <div class="row-title">Hvem er vi og hvad gør vi i dag</div>
-          <div class="body-muted mt-2">10 minutter med formål og rammer.</div>
-        </div>
-      </div>
-      <div class="agenda-row">
-        <div class="agenda-marker">02</div>
-        <div>
-          <div class="row-title">Det vi vil dykke ned i</div>
-          <div class="body-muted mt-2">Tre konkrete spor med plads til spørgsmål undervejs.</div>
-        </div>
-      </div>
-      <div class="agenda-row">
-        <div class="agenda-marker">03</div>
-        <div>
-          <div class="row-title">Næste skridt og opsamling</div>
-          <div class="body-muted mt-2">5 minutter med konkrete take-aways.</div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
+<h1>__TEMPLATE_TITLE_TEXT__</h1>
+<p>__TEMPLATE_SUBTITLE_TEXT__</p>
 
 ---
 
-<div class="frame-shell">
-  <div class="frame-title">
-    <h1 class="frame-title-text">First content slide</h1>
-    <div class="frame-subtitle">Replace me. The HTML for every block is in the skill: references/blocks/README.md</div>
-  </div>
-  <div class="frame-content">
-    <div class="body-prose">Slides are written as HTML on the default layout so they can be edited in the browser.</div>
-  </div>
-</div>
+<h2>First slide</h2>
+<p>Slides are written as HTML so you can edit them in the browser: unlock the editor in the nav bar, then double-click any text.</p>
+<ul>
+  <li>Images go in public/ and are referenced as /image.png.</li>
+  <li>The rules for editable slides are in the prezzi skill: references/authoring.md.</li>
+</ul>
 
 ---
 layout: end
-message: Tak.
 ---
+
+Thanks.

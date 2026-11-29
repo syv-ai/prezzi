@@ -5,7 +5,7 @@ import { version } from '../../package.json'
 import { createResolver, getRoots } from '../resolver'
 
 export async function resolveAddons(addonsInConfig: string[]) {
-  const { userRoot, userPkgJson } = await getRoots()
+  const { cliRoot, userRoot, userPkgJson } = await getRoots()
   const resolved: string[] = []
 
   const resolveAddonNameAndRoot = createResolver('addon', {})
@@ -24,6 +24,9 @@ export async function resolveAddons(addonsInConfig: string[]) {
       await Promise.all(slidev.addons.map((addon: string) => resolveAddon(addon, pkgRoot)))
   }
 
+  // prezzi: every deck runs with @prezzi/core (the visual editor, audience, export), resolved
+  // from the engine itself so a deck needs neither to declare nor to install it.
+  await resolveAddon('@prezzi/core', cliRoot)
   if (Array.isArray(addonsInConfig))
     await Promise.all(addonsInConfig.map((addon: string) => resolveAddon(addon, userRoot)))
   if (Array.isArray(userPkgJson.slidev?.addons))

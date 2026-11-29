@@ -12,9 +12,10 @@ permissions:
 
 jobs:
   check:
-    # The org's self-hosted Hetzner runners while GitHub-hosted minutes are
-    # unavailable. Set the Actions variable RUNNER=ubuntu-latest to switch back.
-    runs-on: ${{ vars.RUNNER || 'hetzner' }}
+    # The org's self-hosted Hetzner runners, except for pull requests from forks:
+    # those run someone else's code, so they get a GitHub-hosted runner. Set the
+    # Actions variable RUNNER=ubuntu-latest to move everything back to GitHub.
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.RUNNER || 'hetzner' }}
     steps:
       - uses: actions/checkout@v4
         with:

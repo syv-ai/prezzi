@@ -56,6 +56,7 @@
     "@iconify-json/ph": "catalog:icons",
     "@iconify-json/svg-spinners": "catalog:icons",
     "@lillallol/outline-pdf": "catalog:prod",
+    "@prezzi/core": "workspace:*",
     "@shikijs/magic-move": "catalog:frontend",
     "@shikijs/markdown-it": "catalog:frontend",
     "@shikijs/twoslash": "catalog:prod",

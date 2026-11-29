@@ -1,26 +1,35 @@
 {
-  "name": "syv-slidev",
+  "name": "prezzi",
+  "description": "Slidev with a theme, blocks, a visual editor that writes back to slides.md, and a CLI",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/syv-ai/prezzi.git"
+  },
   "private": true,
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@11.5.1",
   "engines": {
     "node": ">=20.12.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @syv-slidev/$DECK --fail-if-no-match dev",
-    "visual": "node packages/slidev/bin/slidev.mjs",
-    "build": "pnpm --filter @syv-slidev/$DECK --fail-if-no-match build",
-    "export": "pnpm --filter @syv-slidev/$DECK --fail-if-no-match export",
-    "new": "node scripts/new-deck.mjs",
+    "dev": "pnpm --filter @prezzi-deck/$DECK --fail-if-no-match dev",
+    "build": "pnpm --filter @prezzi-deck/$DECK --fail-if-no-match build",
+    "export": "pnpm --filter @prezzi-deck/$DECK --fail-if-no-match export",
+    "demo": "pnpm --filter @prezzi-deck/29-11-2026-prezzi-demo dev",
+    "new": "node packages/cli/bin/prezzi.mjs new",
     "prezzi": "node packages/cli/bin/prezzi.mjs",
     "prezzi:link": "mkdir -p \"$HOME/.local/bin\" && ln -sf \"$PWD/packages/cli/bin/prezzi.mjs\" \"$HOME/.local/bin/prezzi\" && echo \"Linked $HOME/.local/bin/prezzi -> $PWD\"",
-    "engine:build": "pnpm --filter \"./packages/*\" build"
+    "engine:build": "pnpm --filter \"./packages/*\" build",
+    "test": "node --test packages/core/setup/*.test.mjs packages/core/setup/*.test.ts packages/core/directives/*.test.mjs packages/core/i18n/*.test.mjs packages/core/test/*.test.mjs packages/cli/test/*.test.mjs packages/slidev/node/vite/*.test.ts scripts/holi-release.test.mjs"
   },
   "devDependencies": {
     "@iconify-json/carbon": "^1.1.0",
     "@slidev/cli": "workspace:*",
     "@slidev/theme-default": "0.25.0",
+    "@syv/slidev-blocks": "workspace:*",
     "@vue/compiler-sfc": "3.5.39",
-    "playwright-chromium": "^1.60.0"
+    "playwright-chromium": "^1.60.0",
+    "slidev-theme-syv": "workspace:*"
   }
 }

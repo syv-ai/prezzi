@@ -1,54 +1,54 @@
-# Writing slides
+# Writing slides for prezzi
 
-The rules for a deck's `slides.md`, wherever the deck lives. They exist for one reason: the
+The rules for a deck's `slides.md`, whatever theme it uses. They exist for one reason: the
 visual editor can only save what it finds as plain HTML text in `slides.md`, and decks are
-edited in the browser during review. A slide that breaks a rule still renders; it just stops
-being editable, and the editor outlines the locked text and says where it lives.
+edited in the browser. A slide that breaks a rule still renders; it just stops being editable,
+and the editor outlines the locked text and says where it lives.
 
 ## The deck
 
-- **Headmatter** comes from the template (`presentations/_template/slides.md`): `theme: syv`,
-  `themeConfig.preset`, `addons: ['@syv/slidev-blocks']`, fonts, and `defaults.layout: default`.
-  Keep it.
-- **Preset**: `paper` (cream, Fraunces, editorial) or `night` (charcoal, Raleway, teal accent).
-  `colorSchema` follows it: `light` for paper, `dark` for night. The preset flips live when
-  `themeConfig.preset` changes.
-- **The cover is the headmatter**, not a slide of its own: `layout: cover` (or `cover-classic`,
-  `cover-centered`) with `title` and `subtitle` in the first frontmatter block. A separate cover
-  slide leaves a blank first page.
-- **The last slide** is `layout: end` with a `message`.
+- **Headmatter** names the theme and makes `default` the layout of every slide:
+
+  ```yaml
+  ---
+  theme: default        # any Slidev theme; the examples use `syv`
+  title: Launch review
+  defaults:
+    layout: default
+  ---
+  ```
+
+  `prezzi new --theme <name>` writes this for you, or the theme's own starter when it ships
+  one (`template/slides.md` in the theme package).
+- **prezzi itself is not declared.** The engine loads `@prezzi/core` (the editor, export,
+  audience, presenter views) for every deck.
 - **Quote a frontmatter value that holds `: `**: `title: 'Øvelse: vend bordet'`. Unquoted, YAML
   reads it as a mapping and the slide loses its title.
+- **A theme's layouts** (a cover, an end slide) are fine where the theme offers them. Their
+  frontmatter text is editable where the layout marks it (`data-frontmatter`, see
+  `packages/core/README.md`); other layouts' text is edited in `slides.md`.
 
 ## A slide
 
-Every content slide is one HTML block on the `default` layout, built on the theme's
-`frame-shell` skeleton: a title zone, then a centred content pane that ends above the footer.
+A content slide is one HTML block on the `default` layout:
 
 ```html
-<div class="frame-shell">
-  <div class="frame-title">
-    <div class="frame-eyebrow">Optional eyebrow</div>
-    <h1 class="frame-title-text">Title</h1>
-    <div class="frame-subtitle">Optional subtitle.</div>
-  </div>
-  <div class="frame-content">
-    <div class="body-prose">Content.</div>
-  </div>
-</div>
+<h2>What changed</h2>
+<p>Two releases a week instead of one a month.</p>
 
 <!--
-Speaker notes go here, after the shell, separated by a blank line.
+Speaker notes go here, after the HTML, separated by a blank line.
 -->
 ```
 
-- **No blank line inside the block.** Markdown-it ends HTML mode at a blank line and the rest
-  renders as raw text the editor cannot map back to source.
-- **No `layout:` on content slides.** The block layouts (`layout: compare` and friends) are the
-  legacy form and cannot be edited. Write the block's HTML instead: `blocks/README.md` lists
-  every block and its page has the snippet.
-- **Slide frontmatter** may still carry `title:` (the name in the slide list) and `source:`
-  (the footer source line).
+- **No blank line inside an HTML block.** Markdown-it ends HTML mode at a blank line and the
+  rest renders as raw text the editor cannot map back to source. Wrap a slide's content in one
+  element when it spans several (`<div class="…">…</div>`), with no blank lines inside.
+- **Markdown text is not editable** in the browser. Write slide text as HTML.
+- **Slide frontmatter** may carry `title:` (the name in the slide list) and anything the theme
+  reads, such as a `source:` line for its footer.
+- A theme can give you a skeleton class and ready compositions (the example theme's
+  `frame-shell` and the example blocks); use them when the deck's theme has them.
 
 ## Text
 
@@ -56,11 +56,10 @@ Every word on a slide lives in `slides.md`, in an element that holds plain text,
 these inline tags written bare (no class or other attribute):
 
 - `<strong>`, `<em>`, `<u>`, `<s>`
-- `<span style="font-size: …; color: …">`, with only those two properties; prefer tokens:
-  `color: var(--accent)`
+- `<span style="font-size: …; color: …">`, with only those two properties
 
 ```html
-<p class="body-prose">Vi gik fra <strong>12</strong> til <span style="color: var(--accent)">3 dage</span>.</p>
+<p>We went from <strong>12</strong> to <span style="color: var(--prezzi-accent)">3 days</span>.</p>
 ```
 
 That is exactly what the editor writes when someone formats a selection (nav bar, or
@@ -68,12 +67,12 @@ Ctrl/Cmd+B/I/U, Ctrl/Cmd+Shift+X), so it can edit it again. Any other child mark
 link, a class on an inline tag, a comment) locks the element. Style through a class on the
 element itself instead.
 
-**Bullet lists**: a `<div>` whose whole content is one bare `<ul>` of bare `<li>` items, each
+**Bullet lists**: an element whose whole content is one bare `<ul>` of bare `<li>` items, each
 one line of plain or formatted text. Typing "- " at the start of a `<div>`'s text makes one;
 Enter adds an item. An `<ol>`, a class on the list, nesting or text beside the list locks it.
 
 ```html
-<div class="body-prose"><ul><li>Hurtigere <strong>levering</strong></li><li>Færre fejl</li></ul></div>
+<div><ul><li>Faster <strong>releases</strong></li><li>Fewer rollbacks</li></ul></div>
 ```
 
 **SVG `<text>` is not editable.** Place labels as HTML over the graphic when they may change.
@@ -82,19 +81,18 @@ Enter adds an item. An `<ol>`, a class on the list, nesting or text beside the l
 
 Pick the lightest tool that keeps the text in `slides.md`:
 
-1. **HTML and CSS.** Lists, grids, timelines and box diagrams are repeated markup styled by
-   theme classes. Repeat the markup; don't loop over an array. Reveals are `v-click` /
-   `v-clicks` on the HTML itself.
-2. **Theme directives** for behaviour on an element that keeps its text.
-   `<div class="stat-grid-num" v-countup>6.214</div>` counts up each time the slide opens
+1. **HTML and CSS.** Lists, grids, timelines and box diagrams are repeated markup. Repeat the
+   markup; don't loop over an array. Reveals are `v-click` / `v-clicks` on the HTML itself.
+2. **Directives** for behaviour on an element that keeps its text. prezzi ships `v-countup`:
+   `<div v-countup>6.214</div>` counts up each time the slide opens
    (`v-countup="{ duration: 3200, delay: 400 }"` to tune it).
 3. **Components** only for graphics computed from data and for stateful mockups. A deck
    component lives in the deck's `components/<Name>.vue` and is used as `<Name />`. It takes
    its words from the slide, as slot content or as literal text props:
 
    ```html
-   <MaturityStairs :focus="3"><p class="stair-label">Fra 2 til 3</p></MaturityStairs>
-   <Flow title="Sådan går en sag" :steps="['Indberet', 'Triagér', 'Luk']" />
+   <MaturityStairs :focus="3"><p class="stair-label">From 2 to 3</p></MaturityStairs>
+   <Flow title="How a case moves" :steps="['Report', 'Triage', 'Close']" />
    ```
 
    Each element that shows a text prop is marked, with the prop as its only content:
@@ -117,44 +115,32 @@ Pick the lightest tool that keeps the text in `slides.md`:
 
 ## Look
 
-- **Colours and fonts are tokens** (`var(--accent)`, `var(--fg)`, `var(--muted)`,
-  `var(--font-display)`), never literals, so a slide renders in both presets.
-- **Layouts**: the theme has `default`, `cover`, `end`, `two-cols` and `section`, plus the
-  blocks. Anything else falls back to Slidev's default theme, whose light background clashes.
-- **Brand**: `<SyvLogo />` picks the logo for the preset. The footer is automatic.
-- **Images** go in the deck's `public/` and are referenced as `/file.png`. Customer logos are
-  deck images too.
-- **Soft hyphens** for long compounds that would overflow a column: `markeds&shy;størrelse`.
-  The theme sets `hyphens: manual`, so the break only shows when needed.
-- **SVG labels and Fraunces**: an `<svg>` inherits the slide font, and Fraunces' optical axes
-  render labels larger than their `font-size`. On the `<svg>`, set a system `font-family` and
-  `font-variation-settings: normal`, and size labels with `style="font-size: 11px"`.
-
-## Voice
-
-Defaults; follow the person when they ask for something else.
-
-- Write in the audience's language. Syv's own decks are Danish.
-- Short sentences. Lead with the figure, then explain it in one tight sentence.
-- No marketing adjectives: replace them with a number, an example or proof, or cut the line.
-- Let slides breathe. One point per slide.
-- Speaker notes are direction, not a script ("Hold det kort", "Lad tallet stå").
+- **Colours follow the theme** when they are variables: the theme's own, or prezzi's
+  `--prezzi-fg`, `--prezzi-muted`, `--prezzi-accent` and friends, which every theme maps
+  (`packages/core/README.md`). The editor's colour menu writes these.
+- **Images** go in the deck's `public/` and are referenced as `/file.png`. Logos are deck
+  images too.
+- **Soft hyphens** for long compounds that would overflow a column:
+  `markeds&shy;størrelse`. Themes that set `hyphens: manual` break there only when needed.
 
 ## In the editor
 
-- **+ menu**: a textbox, **Billede fra fil**, **Billede fra prompt** and the audience
-  elements. Inserted elements are written to `slides.md` as HTML.
-- **Billede fra prompt** draws an image with the machine's own image model and saves it to the
-  deck's `public/uploads/`. The model is configured per machine in
+- **+ menu**: a text box, **Image from file**, **Image from prompt** (drawn by the machine's
+  image model) and the audience elements. Inserted elements are written to
+  `slides.md` as HTML.
+- **Images from a prompt** are drawn by a model configured per machine in
   `~/.config/prezzi/config.json`, never in a deck:
   `{ "image": { "provider": "huggingface" | "openai" | "elevenlabs", "key": "…", "url": "…", "model": "…" } }`
   (`url` and `model` optional; Hugging Face defaults to `Tongyi-MAI/Z-Image-Turbo`; `openai`
   is any OpenAI-compatible images API). `PREZZI_IMAGE_PROVIDER`, `_URL`, `_KEY` and `_MODEL`
   override the file. Never write a key into a deck.
 - **Audience participation** (polls, word clouds, Q&A, quizzes from phones): `audience.md`.
+- **prezzi's own text** (editor, presenter view, audience elements) is English unless the deck
+  says `language: da` in its headmatter or the machine sets `"language": "da"` in
+  `~/.config/prezzi/config.json`.
 
 ## Check it
 
 A successful edit is not evidence that a slide looks right. Render the slides you changed to
-PNG and look at them: overflow, alignment, both presets when a slide uses tokens in new ways.
-How to render depends on where the deck lives; the skill that sent you here says how.
+PNG and look at them: overflow, alignment, nothing shown as raw text. How to render depends on
+where the deck lives; the skill that sent you here says how.

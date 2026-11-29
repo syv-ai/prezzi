@@ -1,8 +1,9 @@
 # prezzi demo
 
-A tour of the Syv theme and blocks, written as editable inline HTML. Copy a slide,
-replace the text, keep the structure.
+A tour of prezzi on the example theme (`examples/theme-syv`) and its blocks
+(`examples/blocks`), written as editable inline HTML. Unlock the editor in the nav bar
+and change any line; `git diff` shows the edit in `slides.md`.
 
 ```bash
-DECK=29-11-2026-prezzi-demo pnpm dev
+pnpm demo
 ```

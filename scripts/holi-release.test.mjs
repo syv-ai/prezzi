@@ -19,7 +19,8 @@ test('main tags a new version, skips one already tagged, and refuses to go back'
 })
 
 test('a PR warns when shipped files change without a bump', () => {
-  assert.equal(versionCheck('0.2.1', '0.2.1', ['packages/theme-syv/layout.css']).length, 1)
+  assert.equal(versionCheck('0.2.1', '0.2.1', ['packages/core/styles/index.css']).length, 1)
+  assert.equal(versionCheck('0.2.1', '0.2.1', ['examples/theme-syv/styles/tokens.css']).length, 1)
   assert.equal(versionCheck('0.2.1', '0.2.1', ['holi/skills/prezzi/SKILL.md']).length, 1)
   assert.deepEqual(versionCheck('0.2.1', '0.2.1', ['presentations/08-10-2026-x/slides.md', 'docs/a.md', 'README.md']), [])
   assert.deepEqual(versionCheck('0.2.1', '0.3.0', ['packages/cli/lib/main.mjs']), [])

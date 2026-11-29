@@ -1,0 +1,30 @@
+{
+  "name": "@prezzi/core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "prezzi's Slidev addon: the visual editor, audience participation, image generation, export and presenter views. Loaded for every deck; works with any theme.",
+  "keywords": [
+    "slidev-addon"
+  ],
+  "exports": {
+    "./layout": "./layout.ts",
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@prezzi/cli": "workspace:*",
+    "@slidev/client": "workspace:*",
+    "@slidev/parser": "workspace:*",
+    "@slidev/types": "workspace:*",
+    "@syv/join": "catalog:",
+    "@vue/compiler-dom": "^3.5.39",
+    "@vueuse/math": "catalog:frontend",
+    "jpeg-js": "^0.4.4",
+    "uqr": "catalog:prod"
+  },
+  "peerDependencies": {
+    "@slidev/cli": "^52.16.0",
+    "vue": "^3.4.0"
+  }
+}

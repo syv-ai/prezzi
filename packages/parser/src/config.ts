@@ -29,7 +29,8 @@ export function getDefaultConfig(): SlidevConfig {
     aspectRatio: 16 / 9,
     canvasWidth: 980,
     exportFilename: '',
-    selectable: false,
+    // prezzi: slide text is selectable, so the visual editor can select and edit it.
+    selectable: true,
     themeConfig: {},
     fonts: {} as ResolvedFontOptions,
     favicon: 'https://cdn.jsdelivr.net/gh/slidevjs/slidev/assets/favicon.png',
@@ -41,7 +42,8 @@ export function getDefaultConfig(): SlidevConfig {
     record: 'dev',
     css: 'unocss',
     presenter: true,
-    browserExporter: 'dev',
+    // prezzi: exports go through the nav bar's export menu (@prezzi/core), not Slidev's browser exporter.
+    browserExporter: false,
     htmlAttrs: {},
     transition: null,
     editor: true,

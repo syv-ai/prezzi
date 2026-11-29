@@ -1,5 +1,0 @@
-export { blockSchema, fieldMax, itemMax, itemMaxAlt } from './schema'
-export type { FieldSpec, FieldType } from './schema'
-export { default as BlockFieldHints } from './BlockFieldHints.vue'
-export { default as BlockForm } from './form/BlockForm.vue'
-export { resolveWidget } from './form/resolveWidget'

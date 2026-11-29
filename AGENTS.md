@@ -1,295 +1,206 @@
 # prezzi
 
-prezzi is Syv.ai's slide tool, built on [Slidev](https://sli.dev). This pnpm
-workspace monorepo vendors the Slidev engine and holds the Syv theme, the slide
-blocks, the visual editor, the `prezzi` CLI and the Holi plugin.
+prezzi is [Slidev](https://sli.dev) with a visual editor that writes back to `slides.md`,
+audience participation, image generation, one-click export and presenter views. It works
+with any Slidev theme. This pnpm workspace vendors the Slidev engine and holds prezzi's
+platform (`@prezzi/core`), the `prezzi` CLI, the Holi plugin, and an example theme, example
+blocks and an example deck.
 
-Real decks do not live here. They live with the material they belong to (in a Holi
-vault, as `<name>.deck` folders) and open through the plugin. `presentations/` holds
-only the scaffold (`_template/`) and example decks that show prezzi itself, such as
-`29-11-2026-prezzi-demo`. Never commit a customer deck, a customer's name or logo,
-or material from a real talk.
+Real decks do not live here. They live with the material they belong to (in a Holi vault, as
+`<name>.deck` folders) and open through the plugin. Never commit a customer deck, a
+customer's name or logo, or material from a real talk.
 
-## Stack and commands
+## Layout
 
-- Node.js ≥20.12 and pnpm (via `corepack enable`) are required.
-- The Slidev engine is vendored under `packages/{slidev,client,parser,types}`.
-- Install dependencies with `pnpm install` (required after scaffolding a deck).
-- Select a deck with the `$DECK` environment variable. The root `dev`, `build`, and
-  `export` scripts run `pnpm --filter @syv-slidev/$DECK <script>`. Deck package names
-  are `@syv-slidev/<slug>`. Replace `<slug>` with a real deck directory before
-  running these examples; do not run them unchanged:
+```text
+packages/core/                     @prezzi/core: the editor, audience, images, export, views (a Slidev addon)
+packages/slidev, client, parser, types   Slidev v52.16.0, vendored (UPSTREAM.md lists our edits)
+packages/cli/                      @prezzi/cli: the `prezzi` command
+examples/theme-syv/                an example theme (`theme: syv`) built on core's contract
+examples/blocks/                   example slide blocks for that theme (`@syv/slidev-blocks`)
+presentations/_template/           the generic starter `prezzi new` copies
+presentations/29-11-2026-prezzi-demo/   an example deck using the example theme
+holi/, bin/holi-*.mjs, holi-plugin.json, scripts/holi-*   the Holi plugin
+.agents/skills/                    skills for coding agents
+```
 
-  ```bash
-  DECK='<slug>' pnpm dev
-  pnpm visual /path/to/slides.md  # Syv-themed deck; vendored CLI + visual editor
-  DECK='<slug>' pnpm export
-  DECK='<slug>' pnpm build
-  pnpm engine:build
-  pnpm new -- 12-06-2026-c25-summit "Title" "Optional subtitle" \
-    --preset=paper  # use --preset=night for the dark preset
-  ```
+## Commands
 
-  `export` writes `slides-export.pdf`, which is gitignored. `engine:build` rebuilds
-  the vendored engine after editing `packages/{slidev,parser,types}`. The `new`
-  script scaffolds from `presentations/_template/`. Only directories matching
-  `presentations/[!_]*` are workspaces.
-- `prezzi` (`packages/cli`) is the interactive launcher on top of the same engine.
-  Set up a checkout once with `make install` (`pnpm install`, `pnpm engine:build`, then
-  `pnpm prezzi:link`, which symlinks `~/.local/bin/prezzi`), then run
-  `prezzi` from anywhere: pick a deck to start/stop its dev server, open it, export
-  HTML/PDF/PNGs or build; `+ New presentation` scaffolds a dated deck and runs
-  `pnpm install`; `Archive` serves an archived deck's local `dist/` build. Dev
-  servers are children of the CLI on free ports from 3040 up, and quitting stops
-  them. One-shot forms: `prezzi dev|export|build <deck>` (`prezzi --help` documents every flag) and
-  `prezzi new [name] [--title --subtitle --preset --yes]`. Inside a checkout or
-  worktree it uses that checkout; elsewhere it uses the checkout it is linked from.
-  `pnpm new` and `prezzi new` share `packages/cli/lib/create-deck.mjs`.
-- There are no lint or typecheck commands, and decks have no tests; they are visual artifacts;
-  verification is by running the dev server and inspecting the rendered slides.
-  `pnpm --filter @syv/prezzi test` covers the CLI's deck discovery and scaffolding.
+Node.js ≥20.12 and pnpm 11 (`corepack enable`).
+
+```bash
+make install                      # pnpm install, pnpm engine:build, link ~/.local/bin/prezzi
+pnpm demo                         # the example deck, with the editor
+pnpm test                         # every test; CI runs the same
+pnpm engine:build                 # after editing packages/{slidev,parser,types}
+prezzi                            # interactive: pick a deck, run, open, export, build, new
+prezzi dev <deck|path>            # a deck in presentations/ by (part of) its name, or any deck folder
+prezzi export <deck|path> --format html|pdf|pptx|png
+prezzi new "Launch review" --theme <name>   # presentations/DD-MM-YYYY-launch-review
+DECK=<slug> pnpm dev|build|export # the same through pnpm, for a deck in presentations/
+```
+
+`pnpm new` is `prezzi new`. `prezzi --help` documents every flag. Dev servers are children of
+the CLI on free ports from 3040 up; quitting stops them. Inside a checkout or worktree `prezzi`
+uses that checkout; elsewhere, the checkout it is linked from. Decks in `presentations/[!_]*`
+are workspaces named `@prezzi-deck/<slug>`; run `pnpm install` after scaffolding one (`prezzi
+new` does). There are no lint or typecheck commands, and decks have no tests: verify a slide by
+rendering it (below).
+
+## How the pieces fit
+
+**The engine loads `@prezzi/core` for every deck** (`resolveAddons` in
+`packages/slidev/node/integrations/addons.ts`), resolved from the engine's own package. A deck
+neither declares nor installs it. Core is a Slidev addon: its `setup/main.ts`,
+`setup/vite-plugins.ts`, `custom-nav-controls.vue`, `presenter-panel.vue`, `styles/` and
+`components/` load beside the theme's.
+
+**Core never knows about a theme.** Themes hook in through a contract, documented in
+`packages/core/README.md`:
+
+- `--prezzi-*` tokens for core's UI, with defaults in `:where()` that follow light/dark; a
+  theme sets them on `:root`.
+- `data-frontmatter="<field>"` plus `fieldStyle`/`fieldHtml` from `@prezzi/core/layout` to make
+  a layout's frontmatter text editable; `data-visual-ignore` on chrome such as a footer.
+- every root's nav controls, presenter panel, setup and styles load side by side.
+- a theme may ship `template/slides.md`, which `prezzi new --theme <name>` starts from.
+
+Never test for a theme's class names or layouts in core; extend the contract instead and
+implement it in the example theme.
+
+**The examples are examples.** `examples/theme-syv` shows a full theme on the contract (two
+presets switched live, semantic tokens, primitives, a slide frame, layouts, its own nav
+control and starter); `examples/blocks` shows compositions built on it. The root package
+declares both so a deck anywhere (a vault) can say `theme: syv`.
+
+**Workspaces are wired by `pnpm-workspace.yaml`**: `packages/*`, `examples/*` and
+`presentations/[!_]*`. It also merges Slidev's `catalogs:`; the vendored packages resolve their
+dependencies via `catalog:`. Workspace dependencies use `"workspace:*"`, and a package declares
+every package it imports by name.
+
+## Slide text and the visual editor
+
+Every word on a slide lives in `slides.md` as an HTML element holding plain text, or text with
+the inline formatting tags `<strong>`, `<em>`, `<u>`, `<s>` and
+`<span style="font-size: …; color: …">` (`packages/core/setup/visual-inline.ts`), because that
+is the only text the visual editor can save. The editor checks where text comes from before it
+allows typing: text rendered by a `.vue` file, written as Markdown, or not found in `slides.md`
+is outlined as locked, with a note saying where it lives. Never make text look editable unless
+an edit to it will be saved.
+
+- Content and layout are HTML and CSS on the `default` layout. Repeat markup instead of
+  looping over arrays.
+- Behaviour is a directive (`packages/core/directives/`, registered in `setup/main.ts`), such
+  as `v-countup`. A directive must not rewrite its element's text; paint over it, as
+  `countup.ts` does.
+- Components are for graphics computed from data and for stateful mockups. They take text as
+  slot content or as literal props written in `slides.md`, and mark the element showing a text
+  prop with `data-visual-prop="label"` (`steps.1` for a list item). A deck component that shows
+  a `string` or `string[]` prop without the marker fails to load (`setup/prop-text-check.ts`,
+  run by the `prezzi-editable-prop-text` Vite plugin in dev, export and build).
+
+`.agents/skills/prezzi-dev/references/authoring.md` has the full rule with examples.
+
+The editor has one UI surface: Slidev's nav bar, rendered by core's `custom-nav-controls.vue`
+from the shared `editorUi` store (`setup/visual-editor-ui.ts`). Add editor UI there; never a
+floating panel. The + menu adds the kinds in `setup/visual-elements.ts`, written to
+`slides.md` as HTML marked `data-visual-inserted="<kind>"`; a new kind is one entry there.
+
+**Image from prompt** has the machine's own image model draw an image, saved and inserted like
+an upload. The model is configured per machine, never in a deck and never sent to the
+browser: `{ "image": { "provider": "huggingface" | "openai" | "elevenlabs", "key": "…",
+"url": "…", "model": "…" } }` in `~/.config/prezzi/config.json`, overridden field by field by
+`PREZZI_IMAGE_PROVIDER` / `_URL` / `_KEY` / `_MODEL` (`packages/cli/lib/image-config.mjs`).
+The provider calls are in `packages/core/setup/image-generate.ts`, the dev-server route
+(`/__prezzi_image`) in `setup/image-upload.ts`, and the nav's prompt in `setup/image-prompt.ts`.
+
+## Language
+
+prezzi's own text is English by default. A deck's `language:` headmatter, else the machine's
+`language` in `~/.config/prezzi/config.json` (or `PREZZI_LANGUAGE`), picks another; `en` and
+`da` are supported. Messages live in `packages/core/i18n/` (`en.ts` is the source of truth,
+`da: Messages` must match it). Read `t` from `packages/core/i18n/index.ts` when the text is
+shown, never at module load; the `prezzi-language` Vite plugin and `setup/main.ts` set it at
+startup. New user-facing text goes into every language file.
+
+## Audience participation
+
+Decks with `audience: true` can run polls, word clouds, Q&A and quizzes answered from phones.
+Phones join through a relay ([syv-ai/join](https://github.com/syv-ai/join)), never through the
+dev server; core's `setup/audience-plugin.ts` is the relay's host inside the dev server. It
+opens a room only when presenter view opens (its panel, `presenter-panel.vue`, runs the talk)
+or **Test with phone** is pressed. A room opens in rehearsal; **Go live** starts the real session
+in the same room. The relay's address and token come from `~/.config/prezzi/config.json` or
+`PREZZI_JOIN_URL` / `PREZZI_JOIN_TOKEN`. Answers are saved to `<deck>/audience/` (gitignored),
+and exports show the newest real session's results. `prezzi audience simulate` fakes phones.
+`.agents/skills/prezzi-dev/references/audience.md` is the author's guide.
+
+## Owning the engine
+
+The Slidev runtime is vendored under `packages/{slidev,client,parser,types}` at tag
+**v52.16.0**. `UPSTREAM.md` records the tag and every file we carry an edit in: one entry per
+file, describing the file's whole difference from upstream. A change to an engine file updates
+that file's entry in the same commit (add, rewrite, or remove it when the file is back to
+upstream); never add a second entry for a file. Prefer a change in core over one in the
+engine. `packages/{slidev,parser,types}` build via tsdown (`pnpm engine:build`);
+`packages/client` is consumed as source. The root `tsconfig.json` and `tsdown.config.ts` are
+vendored too. To sync a newer upstream, three-way merge the four packages against the
+recorded base.
+
+## Visual slide verification
+
+`pnpm build` only proves a deck compiles. Render slides to PNG and look at them:
+
+```bash
+cd presentations/<slug> && pnpm exec slidev export slides.md --format png --output <out-dir>
+```
+
+This writes `1.png`, `2.png`, … at 2560×1440. Do it whenever a visual bug is reported, while
+iterating on spacing or alignment, and before calling a layout or styling change done. For a
+change to core's look, check a deck on Slidev's default theme as well as the example theme.
+Write the output to a scratch directory, not inside the repo.
 
 ## Holi plugin
 
 This repository is also a Holi community plugin (`holi-plugin.json`, found on GitHub by the
-`holi-plugin` topic). In a vault, a folder named `<name>.deck` holding a `slides.md` is one
-document that opens as the live deck. Holi runs `scripts/holi-setup.sh` once (install, then
-`engine:build`) and `bin/holi-serve.mjs <slides.md> --port <port>` per opened deck.
-`bin/holi-slidev.mjs` runs the vendored CLI through `node_modules/@slidev/cli`, which puts the
-engine in global mode, so a deck outside `presentations/` resolves `theme: syv` and
-`@syv/slidev-blocks` from this checkout; it takes Slidev's own arguments (`export`, `build`).
-Decks export from their nav bar's Export menu (HTML, PDF, PDF with click steps, PowerPoint): the theme's
-dev server runs `prezzi export` on the deck it serves (`/__syv_export` in
-`packages/theme-syv/setup/vite-plugins.ts`) and answers with the file, which Holi's frame saves
-through its own save dialog. `prezzi export` also takes a path to any deck folder, so the vault
-agent can export a `.deck` the same way. For a talk, the nav bar's pop-out menu opens presenter view, a
-slides-only stage view (`?stage`, for the projector) or the notes in the default browser (Holi hands
-a frame's `window.open` to the system); the deck's Holi tab must stay open, since it holds the server.
+`holi-plugin` topic). In a vault, a folder named `<name>.deck` holding a `slides.md` opens as
+the live deck. Holi runs `scripts/holi-setup.sh` once (install, then `engine:build`) and
+`bin/holi-serve.mjs <slides.md> --port <port>` per opened deck. `bin/holi-slidev.mjs` runs the
+vendored CLI through `node_modules/@slidev/cli`, which puts the engine in global mode, so a
+deck outside `presentations/` resolves its theme and addons from this checkout. Decks export
+from the nav bar's export menu: core's dev server runs `prezzi export` on the deck
+(`/__prezzi_export`) and answers with the file, which Holi saves through its own dialog. The
+pop-out menu opens presenter view, a slides-only stage view (`?stage`) or the notes in the
+default browser; the deck's Holi tab must stay open, since it holds the server.
 
-The plugin ships two skills to a vault's agent: `holi/skills/prezzi` (decks in a vault, the
-Syv conventions, rendering slides to check them, and filing issues here), whose `references`
-and `template.md` are symlinks to `.agents/skills/prezzi-dev/references` and
-`presentations/_template/slides.md`, and `.agents/skills/slidev`. The authoring rules and the
-block catalogue therefore have one source; the vault `SKILL.md` holds only what is specific
-to a vault. To release, bump `version` in
-`holi-plugin.json`: Holi installs tags, not branches, and merging a bump to `main` tags that
-commit `v<version>` (`.github/workflows/holi-release.yml`, `scripts/holi-release.mjs`). A PR that
-changes what the plugin ships without a bump gets a warning; a version that goes backwards fails.
+The plugin ships two skills to a vault's agent: `holi/skills/prezzi` (decks in a vault,
+rendering, exporting, presenting, filing issues), whose `references` and `template.md` link to
+`.agents/skills/prezzi-dev/references` and `presentations/_template/slides.md`, and
+`.agents/skills/slidev`. To release, bump `version` in `holi-plugin.json`: Holi installs tags,
+and merging a bump to `main` tags that commit `v<version>` (`.github/workflows/holi-release.yml`,
+`scripts/holi-release.mjs`). A PR that changes what the plugin ships (`packages/`, `examples/`,
+`holi/`, `bin/`, the skills) without a bump gets a warning; a version that goes backwards fails.
 
-Both workflows run on the org's self-hosted Hetzner runners (label `hetzner`, managed in
-Coolify) while GitHub-hosted minutes are unavailable. Setting the org or repo Actions variable
-`RUNNER=ubuntu-latest` moves them back without a code change.
-
-## Visual slide verification
-
-When browser interaction is unavailable, render each slide to PNG with the already
-installed `playwright-chromium`:
-
-```bash
-cd presentations/<slug> && pnpm exec slidev export slides.md \
-  --format png --output <out-dir>
-```
-
-This produces `<out-dir>/1.png`, `2.png`, … at 2560×1440 (the 1280×720 canvas at
-2×). Inspect the PNGs with an image-capable viewer. Use this whenever:
-
-- a visual bug is reported (for example, bullets look wrong or items are not
-  centered);
-- iterating on rem values, spacing, or alignment in a layout; or
-- before declaring a block-layout task complete.
-
-Do not treat `pnpm build` (which only checks compilation) as evidence that a slide
-looks right. Render and inspect it. Write rendered output to an agent or session
-scratch directory (for example, `/private/tmp/<session>/scratchpad/`), not inside
-`presentations/<slug>/`; arbitrary PNGs there are not covered by gitignore.
-
-## Miro boards in slides
-
-To embed a Miro board as an architecture diagram or other live board view, use the
-`miro-board` layout shipped by `@syv/slidev-blocks`:
-
-```markdown
----
-layout: miro-board
-title: Vores arkitektur
-board: https://miro.com/app/board/<board-id>/
-source: 'Miro · live'
----
-```
-
-The `board` field accepts a full Miro URL (live-embed or board) or a bare board ID.
-The layout renders an iframe pointed at Miro's `live-embed/<id>` URL with the chrome
-stripped. The board must be visible to anyone with the link for the embed to load
-without authentication.
-
-## Audience participation
-
-Decks can run polls, word clouds, Q&A and quizzes that the audience answers from their phones.
-Phones join through a relay, `syv-ai/join` (deployed at `join.syv.ai`), never through the dev
-server: the theme's `setup/audience-plugin.ts` is the relay's host inside the dev server. It
-opens a room only when presenter view opens (its panel, `presenter-panel.vue`, rendered above the
-notes through the engine's `#slidev/presenter-panel` hook, runs the talk) or **Test med telefon**
-is pressed in the nav bar, and only for a deck with `audience: true`. A room opens in Øvelse;
-**Gå live** starts the real session in the same room. The relay's address and token come from `~/.config/prezzi/config.json` or
-`PREZZI_JOIN_URL` / `PREZZI_JOIN_TOKEN`. Answers are saved to `<deck>/audience/` (gitignored),
-and exports show the newest real session's results (rehearsals are `-oevelse` files). The pieces live in
-`packages/theme-syv/setup/audience-*.ts`, the components are `Audience*.vue`, and
-`prezzi audience simulate` fakes phones. `.agents/skills/prezzi-dev/references/audience.md`
-is the author's guide.
-
-## Owning the engine
-
-The Slidev runtime is **vendored** (not an npm dependency) under
-`packages/{slidev,client,parser,types}` — `@slidev/cli`, `@slidev/client`,
-`@slidev/parser`, and `@slidev/types` at tag **v52.16.0**. `UPSTREAM.md` records the
-exact tag/commit and every file we carry an edit in: one entry per file, describing the
-file's whole difference from upstream. A change to an engine file updates that file's entry
-in the same commit (add it, rewrite it, or remove it when the file is back to upstream);
-never add a second entry for a file. For example, `packages/slidev/node/virtual/configs.ts`
-provides reactive/HMR config, so `themeConfig` (`preset: night ↔ paper`) flips live; the
-theme's `setup/main.ts` reads it inside a `watchEffect` to restyle live.
-
-`packages/{slidev,parser,types}` build via tsdown; run **`pnpm engine:build`** after
-editing them. `packages/client` is consumed as source by Vite (no build; restart
-HMR). The root `tsconfig.json` and `tsdown.config.ts` are also vendored (the engine
-packages extend them). To sync a newer upstream, three-way merge the four package
-directories against the recorded base.
-
-## Architecture
-
-**Workspaces are wired by `pnpm-workspace.yaml`** (the source of truth): globs
-`packages/*` (vendored engine plus the `theme-syv` and `blocks` packages) and
-`presentations/[!_]*` (decks; `[!_]` excludes `_template/`). It also **merges
-Slidev's `catalogs:`** wholesale; the vendored packages resolve their dependencies
-via `catalog:`. Run `pnpm install` from the root after adding a deck or the
-workspace link will not exist.
-
-**Sibling workspace dependencies use `"workspace:*"`**. See
-`presentations/_template/package.json` for the shape (`"slidev-theme-syv":
-"workspace:*"`, plus `"@slidev/cli": "workspace:*"` as a devDependency so the
-`slidev` bin resolves). pnpm's strict layout means a package must declare every
-package it imports by name — for example, `packages/blocks` declares
-`slidev-theme-syv` because its layouts import theme components.
-
-**The theme's `styles/index.ts` MUST import these five styles in this order:**
-
-```ts
-import '@slidev/client/styles/layouts-base.css'
-import '@slidev/theme-default/styles/layouts.css'
-import './tokens.css'
-import './primitives.css'
-import './layout.css'
-```
-
-The first two imports provide Slidev's layout foundations and default theme layout
-styles. `tokens.css` defines semantic, preset-aware design tokens and compatibility
-aliases; `primitives.css` defines shared visual primitives and frame classes; and
-`layout.css` applies the theme-wide background, text, font, and dialog fix.
-
-**Layouts the theme provides:** `default`, `cover`, `end`, `two-cols`, `section`.
-Anything else (`quote`, `fact`, `image-left`, etc.) falls back to
-`@slidev/theme-default`, which has a **light background** and will visually clash.
-If a deck needs another layout, add it to the theme rather than relying on the
-fallback.
-
-**Slides are written as inline HTML on the `default` layout.** The visual editor can
-only edit that form, and decks are edited in the browser during review. The block
-compositions in `@syv/slidev-blocks` are the reference: their styles ship globally, and
-`.agents/skills/prezzi-dev/references/blocks/README.md` lists them, with the HTML for each.
-The theme's `frame-shell` class is the slide skeleton (title zone plus a centred content
-pane that ends above the footer). `layout: <block>` frontmatter is the legacy form and
-is not editable.
-
-**Brand assets ship inside the theme**, exposed as Vue components, not via
-`public/`:
-
-- `<SyvLogo />` imports both `assets/syv-logo-light.png` and
-  `assets/syv-logo-dark.png` via ESM, then selects between them from the active
-  `night`/`paper` preset (`light` for `night`, `dark` for `paper`).
-- `<SyvFooter />` is the global page-number footer, embedded by each layout. It
-  auto-hides on `cover` and `end` layouts.
-
-**Deck-specific assets**, customer logos included, go in the deck's `public/` and are
-referenced as `/file.png`. Do not put Syv brand assets there.
-
-## Slide text and the visual editor
-
-Every word on a slide lives in `slides.md` as an HTML element holding plain text, or text
-with the inline formatting tags `<strong>`, `<em>`, `<u>`, `<s>` and
-`<span style="font-size: …; color: …">` (no other attributes; the list is
-`setup/visual-inline.ts`), because that is the only text the visual editor can save. An
-element with any other child markup (a link, a class on a tag, `<b>`) is not editable text.
-The editor checks where text comes from
-before it allows typing: text rendered by a `.vue` file, written as Markdown, or not
-found in `slides.md` is outlined as locked and a note says where it lives. Keep it that
-way: never make text look editable unless an edit to it will be saved.
-
-- Content and layout are HTML and CSS. Repeat markup instead of looping over arrays.
-- Behaviour is a theme directive on that HTML (`packages/theme-syv/directives/`,
-  registered in `setup/main.ts`), such as `v-countup`. A directive must not rewrite its
-  element's text; paint over it instead, as `countup.ts` does.
-- Components are for graphics computed from data and for stateful mockups. They take
-  text as slot content or as literal text props written in `slides.md`, never as script
-  data. A component that shows a text prop marks the element showing it with
-  `data-visual-prop="label"` (`steps.1` for an item of a list prop); the editor then saves
-  edits to that prop on the component's tag. A deck component that shows a `string` or
-  `string[]` prop without the marker fails to load (`setup/prop-text-check.ts`, run by the
-  `syv-editable-prop-text` Vite plugin in dev, export and build).
-
-`.agents/skills/prezzi-dev/references/authoring.md` has the full rule with examples.
-
-The editor has one UI surface: Slidev's nav bar. Its controls (lock, save state, undo,
-redo, and while text is selected or edited, bold/italic/underline/strikethrough and a size and
-colour menu) and its messages render from the theme's `custom-nav-controls.vue`, reading the
-shared `editorUi` store in `setup/visual-editor-ui.ts`. Add new editor UI there; do not
-add floating panels or buttons of the editor's own. The + menu there adds the element kinds
-listed in `setup/visual-elements.ts` (a textbox, an uploaded image), written to `slides.md` as
-HTML marked `data-visual-inserted="<kind>"`; a new kind is one entry in that table. The canvas keeps only what belongs
-to the selection: outlines and handles.
-
-**Billede fra prompt** in the + menu has the machine's own image model draw an image, which is
-then saved and inserted exactly like an uploaded one. The model is configured per machine, never
-in a deck and never sent to the browser: an `image` section in `~/.config/prezzi/config.json`
-(`{ "image": { "provider": "huggingface" | "openai", "key": "…", "url": "…", "model": "…" } }`),
-overridden field by field by `PREZZI_IMAGE_PROVIDER` / `_URL` / `_KEY` / `_MODEL`
-(`packages/cli/lib/image-config.mjs`). `huggingface` (the default, model
-`Tongyi-MAI/Z-Image-Turbo`) posts `{ inputs }` to Hugging Face inference; `openai` is any
-OpenAI-compatible `<url>/images/generations`; `elevenlabs` starts and polls an async image
-flow. The provider calls live in
-`packages/theme-syv/setup/image-generate.ts`, the dev-server route (`/__syv_image`) in
-`setup/image-upload.ts`, and the nav's prompt, progress and errors in `setup/image-prompt.ts`.
-
-## Adding a layout to the theme
-
-Layouts live in `packages/theme-syv/layouts/` (block layouts in
-`packages/blocks/layouts/`). Slidev finds them by filename (`mylayout.vue` becomes
-`layout: mylayout`). Wrap with `<div class="slidev-layout <name>">` so the base CSS
-applies, and embed `<SyvFooter />` if the layout should show page numbers. Mirror
-the structure of `@slidev/client/layouts/<name>.vue` (in `node_modules`) when
-overriding a built-in.
+The workflows run on the org's self-hosted runners (label `hetzner`), except pull requests from
+forks, which run someone else's code and so always get a GitHub-hosted runner. Setting the
+Actions variable `RUNNER=ubuntu-latest` moves everything to GitHub-hosted runners. Never route
+fork pull requests to a self-hosted runner.
 
 ## Working style
 
 Work on a feature branch and open a pull request. Example decks are named
-`DD-MM-YYYY-<name-in-kebab-case>` like any deck.
-
-Resolve ambiguity about slide intent and whether one-off styling should be promoted
-to the theme from the request or code where possible. Ask the user when that
-information is genuinely missing rather than guessing.
-
-If a change moves away from theme conventions (inlining brand styling, bypassing
-`<SyvLogo />`, or adding a new layout's structure to one slide), flag it and offer
-to fix it in the appropriate place. Do not silently refactor either direction.
+`DD-MM-YYYY-<name-in-kebab-case>` like any deck. Resolve ambiguity from the request or the code
+where possible; ask when information is genuinely missing rather than guessing. If a change
+would put theme-specific behaviour in core, or core behaviour in a theme, flag it and offer to
+put it in the right place.
 
 ## Skills
 
 Skills live in `.agents/skills/`. Do not duplicate skill files elsewhere; link to them.
 
-- **`slidev/`** — general Slidev knowledge (syntax, layouts, code blocks, animations,
-  and exporting). It originated in a third-party skills manager and is now manually
-  maintained here; refresh it against upstream (`slidevjs/slidev`) by hand.
-- **`prezzi-dev/`** — working on prezzi itself: where a change belongs (token,
-  primitive, block, directive, component, editor element), the editor's text
-  contract, promoting a pattern to a block, the engine, verification and the plugin.
-  Its `references/` (`authoring.md`, `blocks/`, `audience.md`) are the rules for
-  writing slides, shared with the vault skill `holi/skills/prezzi`.
+- **`prezzi-dev/`** — working on prezzi: where a change belongs, the core/theme contract, the
+  editor's text contract, the engine, verification and the plugin. Its `references/`
+  (`authoring.md`, `audience.md`) are the rules for writing slides, shared with the vault
+  skill `holi/skills/prezzi`.
+- **`slidev/`** — general Slidev knowledge, originally from a third-party skills manager and
+  now maintained here; refresh it against upstream (`slidevjs/slidev`) by hand.

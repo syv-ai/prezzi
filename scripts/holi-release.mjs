@@ -24,6 +24,7 @@ const SHIPPED = [
   /^bin\//,
   /^scripts\/holi-setup\.sh$/,
   /^packages\//,
+  /^examples\//,
   /^\.agents\/skills\//,
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
 ]

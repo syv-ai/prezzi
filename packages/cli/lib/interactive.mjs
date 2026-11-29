@@ -8,9 +8,9 @@ const dim = text => styleText('dim', text)
 const green = text => styleText('green', text)
 
 function deckLabel(deck, server) {
-  const preset = deck.preset ? dim(` · ${deck.preset}`) : ''
+  const theme = deck.theme ? dim(` · ${deck.theme}`) : ''
   const running = server ? green(`  ● :${server.port}`) : ''
-  return `${deck.title}${preset}${running}`
+  return `${deck.title}${theme}${running}`
 }
 
 function plural(count, word) {

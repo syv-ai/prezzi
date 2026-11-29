@@ -1,8 +1,8 @@
 {
   "id": "prezzi",
   "name": "Prezzi",
-  "version": "0.13.0",
-  "description": "Syv.ai slide decks: a folder ending in .deck opens as the live deck, with the visual editor.",
+  "version": "0.14.0",
+  "description": "Slide decks with prezzi: a folder ending in .deck opens as a live Slidev deck you can edit in the browser.",
   "folder": {
     "suffix": ".deck",
     "entry": "slides.md"

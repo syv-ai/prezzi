@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { isCancel, log, select, spinner, text } from '@clack/prompts'
-import { createDeck, deckSlug, defaultTitle, randomName, validatePreset, validateSlug } from './create-deck.mjs'
+import { createDeck, deckSlug, defaultTitle, randomName, themeTemplate, validateSlug, validateTheme } from './create-deck.mjs'
 import { exportHtml, fileSize } from './html-export.mjs'
 import { checkExit, runAttached, runQuiet } from './processes.mjs'
 import { isInside, slidevBinFor } from './repo.mjs'
@@ -114,9 +114,9 @@ function unusedRandomSlug(presentationsDir) {
 }
 
 // Fills in whatever `prezzi new` was not given: by prompting when `ask` is set,
-// otherwise from defaults (random name, title from the name, paper preset).
+// otherwise from defaults (random name, title from the name, Slidev's default theme).
 // Returns the created deck, or null if the user backed out.
-export async function newDeck(ctx, { name, title, subtitle, preset, ask }) {
+export async function newDeck(ctx, { name, title, subtitle, theme, ask }) {
   const { presentations, template, root } = ctx.paths
   const suggestion = unusedRandomSlug(presentations)
   const checkSlug = slug => validateSlug(slug)
@@ -171,28 +171,22 @@ export async function newDeck(ctx, { name, title, subtitle, preset, ask }) {
     }
   }
 
-  if (preset === undefined) {
-    preset = 'paper'
+  if (theme === undefined) {
+    theme = 'default'
     if (ask) {
-      const answer = await select({
-        message: 'Preset',
-        initialValue: 'paper',
-        options: [
-          { value: 'paper', label: 'paper', hint: 'light' },
-          { value: 'night', label: 'night', hint: 'dark/teal' },
-        ],
-      })
+      const answer = await text({ message: 'Theme', placeholder: 'default', defaultValue: 'default' })
       if (isCancel(answer))
         return null
-      preset = answer
+      theme = answer.trim()
     }
   }
-  const presetProblem = validatePreset(preset)
-  if (presetProblem)
-    throw new Error(presetProblem)
+  const themeProblem = validateTheme(theme)
+  if (themeProblem)
+    throw new Error(themeProblem)
 
-  const dir = await createDeck({ presentationsDir: presentations, templateDir: template, slug, title, subtitle, preset })
-  log.success(`Created presentations/${slug} (${preset})`)
+  const slidesTemplate = themeTemplate(root, theme)
+  const dir = await createDeck({ presentationsDir: presentations, templateDir: template, slug, title, subtitle, theme, slidesTemplate })
+  log.success(`Created presentations/${slug} (theme: ${theme}${slidesTemplate ? ', from the theme\'s starter' : ''})`)
   await setupStep('Linking the new deck (pnpm install)', 'pnpm', ['install'], root)
-  return { name: slug, dir, title, preset }
+  return { name: slug, dir, title, theme }
 }

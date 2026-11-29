@@ -1,22 +1,10 @@
 # __TEMPLATE_TITLE__
 
-Starter Slidev presentation scaffold. The `_template` directory is not a pnpm
-workspace member; use the root scaffolder to create an active deck from it.
-
-Create a deck from the repository root:
+A prezzi deck. Run it from the repository root:
 
 ```bash
-pnpm new -- 12-06-2026-example "Example deck" "Optional subtitle" \
-  --preset=paper
-pnpm install
-DECK=__TEMPLATE_SLUG__ pnpm dev
+prezzi dev __TEMPLATE_SLUG__
 ```
 
-Use `--preset=night` instead when the dark/teal preset is appropriate. The scaffold
-requires a slug in `DD-MM-YYYY-<lowercase-kebab>` form. Build or export the generated
-deck with `DECK=__TEMPLATE_SLUG__ pnpm build` or
-`DECK=__TEMPLATE_SLUG__ pnpm export`.
-
-Edit `slides.md`. Deck images, customer logos included, go in `public/` and are
-referenced as `/image.png`. The Syv logo comes from the theme: use `<SyvLogo />`
-rather than copying it into `public/`.
+Edit `slides.md`, or open the deck and edit in the browser. Images go in `public/`
+and are referenced as `/image.png`. Export with `prezzi export __TEMPLATE_SLUG__ --format html`.

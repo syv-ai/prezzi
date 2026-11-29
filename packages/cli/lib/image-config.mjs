@@ -21,7 +21,7 @@ const PROVIDERS = {
 }
 
 /**
- * The image model the editor's "Billede fra prompt" uses: the machine owner's own
+ * The image model the editor's "Image from prompt" uses: the machine owner's own
  * provider, endpoint, key and model. Read from ~/.config/prezzi/config.json
  * ({ "image": { "provider", "url", "key", "model" } }), with PREZZI_IMAGE_PROVIDER,
  * PREZZI_IMAGE_URL, PREZZI_IMAGE_KEY and PREZZI_IMAGE_MODEL overriding it field by

@@ -10,8 +10,9 @@
  * The engine looks for a deck's theme in the deck's own folder unless it runs
  * as a global install, which it decides from the path it was invoked by: one
  * through a node_modules outside the deck (packages/slidev/node/resolver.ts,
- * getRoots). So this runs the CLI by that path, in this process, and
- * `theme: syv` and `@syv/slidev-blocks` resolve from this checkout.
+ * getRoots). So this runs the CLI by that path, in this process, and the
+ * deck's theme and addons (the example `theme: syv`, `@syv/slidev-blocks`, or
+ * any theme installed in this checkout) resolve from here.
  */
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'

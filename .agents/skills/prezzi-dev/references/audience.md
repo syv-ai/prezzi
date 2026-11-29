@@ -11,11 +11,12 @@ final results instead.
 2. **Machine, once**: the join server's address and token in `~/.config/prezzi/config.json`:
 
    ```json
-   { "join": { "url": "https://join.syv.ai", "token": "…" } }
+   { "join": { "url": "https://join.example.com", "token": "…" } }
    ```
 
-   `PREZZI_JOIN_URL` and `PREZZI_JOIN_TOKEN` override it. Never put the token in a deck. For
-   local development run a relay from `@syv/join`:
+   The relay is [syv-ai/join](https://github.com/syv-ai/join) (MIT); deploy your own and point
+   the URL at it. `PREZZI_JOIN_URL` and `PREZZI_JOIN_TOKEN` override the file. Never put the
+   token in a deck. For local development run the relay from this checkout's dependency:
    `JOIN_HOST_TOKENS=dev node node_modules/@syv/join/dist/server.js` and point the URL at
    `http://localhost:8080` with token `dev`.
 3. **The talk** is run from presenter view, with next/previous only (see below).
@@ -25,15 +26,15 @@ final results instead.
 Editing the deck never opens a room. The talk runs from presenter view, and the projected
 window shows only slides: no session status or controls in it.
 
-1. **Before the talk**, **Test med telefon** in the deck's nav bar opens the room in **Øvelse**
+1. **Before the talk**, **Test with phone** in the deck's nav bar opens the room in **Rehearsal**
    (rehearsal), so you can try it with your own phone. Rehearsal answers are kept apart and never
    shown in exports. **Stop publikum** closes the room. While the editor is locked, the nav bar
    shows only the status.
-2. **Pop out presenter view** (the nav bar's pop-out menu, **Præsentationsvisning**) and the
-   slides window for the projector (**Slides**). Presenter view opens the room in **Øvelse**, or
-   takes over the room already open. Its panel, above the notes, shows Øvelse, Live or
-   Afsluttet, the connection, how many phones are connected, the code and the join address.
-3. **Gå live** in the panel starts the real session in the same room and code: phones stay
+2. **Pop out presenter view** (the nav bar's pop-out menu, **Presenter view**) and the
+   slides window for the projector (**Slides**). Presenter view opens the room in **Rehearsal**, or
+   takes over the room already open. Its panel, above the notes, shows Rehearsal, Live or
+   Ended, the connection, how many phones are connected, the code and the join address.
+3. **Go live** in the panel starts the real session in the same room and code: phones stay
    connected, the answers start over, and phones that answered in rehearsal can answer again.
    Forgot it? When an audience slide comes on screen while presenter view is open, the session
    goes live by itself, and the panel offers **Tilbage til øvelse** for 60 s ("Gået live ved
@@ -48,11 +49,11 @@ window shows only slides: no session status or controls in it.
    slide, and **Previous** never restarts or resets a started quiz.
 6. **The end slide** (the first slide with `layout: end`, or the last slide) shows phones
    "Tak for i dag", and the room closes itself 30 min later, unless an earlier slide is shown
-   again. **Afslut nu** in the panel (asks twice) closes it at once.
+   again. **End now** in the panel (asks twice) closes it at once.
 
 If the join server can't be reached, the panel says so and keeps retrying, and audience slides
 show the question and options without a QR code. If the dev server restarts during a talk, it
-reconnects to the same room by itself (same code and QR code, still in Øvelse or Live) for 12
+reconnects to the same room by itself (same code and QR code, still in Rehearsal or Live) for 12
 hours after the room was opened, unless it was closed.
 
 ## Writing the slides
@@ -112,5 +113,5 @@ with the vault. The join server keeps nothing on disk.
 ## Rehearsing
 
 `prezzi audience simulate <code> --phones 30` joins a room with fake phones that answer every
-question a few seconds apart. Use it in Øvelse, after **Test med telefon** or with presenter
+question a few seconds apart. Use it in rehearsal, after **Test with phone** or with presenter
 view open; once live, their answers count.

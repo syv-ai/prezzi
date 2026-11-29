@@ -30,10 +30,11 @@ trustPolicyExclude:
 # trust downgrades for packages published more than 30 days ago.
 trustPolicyIgnoreAfter: 43200
 
-# Our workspace globs: vendored engine + our theme/blocks live in packages/*;
-# active decks in presentations/ (the [!_] excludes _template).
+# Workspace: the vendored engine, @prezzi/core and the CLI in packages/*; the example
+# theme and blocks in examples/*; decks in presentations/ (the [!_] excludes _template).
 packages:
   - packages/*
+  - examples/*
   - presentations/[!_]*
 
 strictPeerDependencies: false
@@ -202,7 +203,7 @@ catalogs:
     vscode-uri: ^3.1.0
     yaml-language-server: ^1.23.0
 allowBuilds:
-  # git-hosted; its prepare script builds dist/ (packages/theme-syv, packages/cli)
+  # git-hosted; its prepare script builds dist/ (packages/core, packages/cli)
   '@syv/join': true
   '@vscode/vsce-sign': true
   cypress: true

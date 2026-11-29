@@ -1,0 +1,22 @@
+{
+  "name": "@syv/slidev-blocks",
+  "description": "Example slide blocks for the example Syv theme: agenda, compare, stats, steps, quotes and more",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@prezzi/core": "workspace:*",
+    "slidev-theme-syv": "workspace:*"
+  },
+  "peerDependencies": {
+    "@slidev/cli": "^52.16.0",
+    "vue": "^3.4.0"
+  },
+  "slidev": {
+    "addons": []
+  }
+}

@@ -1,15 +1,11 @@
 {
-  "name": "@syv-slidev/__TEMPLATE__",
+  "name": "@prezzi-deck/__TEMPLATE__",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "slidev slides.md --open",
     "build": "slidev build slides.md",
     "export": "slidev export slides.md"
-  },
-  "dependencies": {
-    "slidev-theme-syv": "workspace:*",
-    "@syv/slidev-blocks": "workspace:*"
   },
   "devDependencies": {
     "@slidev/cli": "workspace:*"

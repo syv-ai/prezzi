@@ -1,0 +1,50 @@
+/* Theme-wide background + text color for every Slidev layout.
+   Values come from semantic tokens (see tokens.css).
+   Specific layouts can override via .slidev-layout.<name>. */
+.slidev-layout {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+}
+/* The slide frame behind the layouts. Slidev paints it with `bg-main` (white unless
+   the html has .dark), and a fade transition crossfades both slides over it, so a
+   dark slide flashed white mid-transition. Paint it with the preset background.
+   The scoped engine rule is (0,2,0); [data-preset] lifts this one above it. */
+:root[data-preset] .slidev-slide-content {
+  background-color: var(--bg);
+}
+/* A cover title that wraps splits into even lines instead of leaving one
+   word alone on the last line. */
+.slidev-layout .syv-cover-title {
+  text-wrap: balance;
+}
+
+/* Slidev's chrome draws with the bg-main / text-main / border-main classes (white or
+   #121212). Map them to the preset's chrome tokens so menus, dialogs, the overview and
+   the drawing toolbar match the deck. Slide backgrounds use bg-main through @apply,
+   not the class, so they are untouched. --un-bg-opacity keeps Slidev's see-through
+   overlays (the overview's blurred backdrop, the glass context menu). */
+:root[data-preset] .bg-main {
+  background-color: rgb(from var(--chrome-surface) r g b / var(--un-bg-opacity, 1));
+}
+:root[data-preset] .text-main {
+  color: rgb(from var(--chrome-fg) r g b / var(--un-text-opacity, 1));
+}
+:root[data-preset] .border-main {
+  border-color: var(--chrome-border);
+}
+
+/* The context menu's glass effect sets its own colours rather than using bg-main. */
+:root[data-preset] .slidev-glass-effect {
+  background-color: rgb(from var(--chrome-surface) r g b / 0.75);
+  border-color: var(--chrome-border);
+  color: var(--chrome-fg);
+}
+/* Slidev's primary form button (e.g. "Start" recording) uses the accent. */
+:root[data-preset] .slidev-form-button.primary {
+  background-color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 70%, black);
+}
+:root[data-preset] .slidev-form-button.primary:hover {
+  background-color: color-mix(in srgb, var(--accent) 85%, white);
+}

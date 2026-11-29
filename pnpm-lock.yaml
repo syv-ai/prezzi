@@ -302,15 +302,24 @@ importers:
       '@slidev/theme-default':
         specifier: 0.25.0
         version: 0.25.0
+      '@syv/slidev-blocks':
+        specifier: workspace:*
+        version: link:examples/blocks
       '@vue/compiler-sfc':
         specifier: 3.5.39
         version: 3.5.39
       playwright-chromium:
         specifier: ^1.60.0
         version: 1.61.1
+      slidev-theme-syv:
+        specifier: workspace:*
+        version: link:examples/theme-syv
 
-  packages/blocks:
+  examples/blocks:
     dependencies:
+      '@prezzi/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@slidev/cli':
         specifier: ^52.16.0
         version: 52.19.1(@nuxt/kit@3.21.8)(@oxc-project/types@0.148.0)(@types/markdown-it@14.1.2)(@types/node@26.1.0)(@vitejs/devtools-kit@0.4.12(@modelcontextprotocol/server@2.0.0)(cac@7.0.0)(srvx@1.0.1)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)))(@vue/compiler-sfc@3.5.42)(cac@7.0.0)(hono@4.13.5)(lightningcss@1.33.0)(markdown-it@14.3.0)(oxc-parser@0.131.0)(playwright-chromium@1.61.1)(postcss@8.5.27)(rolldown@1.2.7)(srvx@1.0.1)
@@ -319,7 +328,25 @@ importers:
         version: link:../theme-syv
       vue:
         specifier: ^3.4.0
-        version: 3.5.39(typescript@6.0.3)
+        version: 3.5.42(typescript@6.0.3)
+
+  examples/theme-syv:
+    dependencies:
+      '@prezzi/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@slidev/cli':
+        specifier: ^52.16.0
+        version: 52.19.1(@nuxt/kit@3.21.8)(@oxc-project/types@0.148.0)(@types/markdown-it@14.1.2)(@types/node@26.1.0)(@vitejs/devtools-kit@0.4.12(@modelcontextprotocol/server@2.0.0)(cac@7.0.0)(srvx@1.0.1)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)))(@vue/compiler-sfc@3.5.42)(cac@7.0.0)(hono@4.13.5)(lightningcss@1.33.0)(markdown-it@14.3.0)(oxc-parser@0.137.0)(playwright-chromium@1.61.1)(postcss@8.5.27)(rolldown@1.2.7)(srvx@1.0.1)
+      '@slidev/client':
+        specifier: workspace:*
+        version: link:../../packages/client
+      '@slidev/types':
+        specifier: workspace:*
+        version: link:../../packages/types
+      vue:
+        specifier: ^3.4.0
+        version: 3.5.42(typescript@6.0.3)
 
   packages/cli:
     dependencies:
@@ -458,6 +485,42 @@ importers:
         specifier: catalog:prod
         version: 8.1.3(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)
 
+  packages/core:
+    dependencies:
+      '@prezzi/cli':
+        specifier: workspace:*
+        version: link:../cli
+      '@slidev/cli':
+        specifier: ^52.16.0
+        version: 52.19.1(@nuxt/kit@3.21.8)(@oxc-project/types@0.148.0)(@types/markdown-it@14.1.2)(@types/node@26.1.0)(@vitejs/devtools-kit@0.4.12(@modelcontextprotocol/server@2.0.0)(cac@7.0.0)(srvx@1.0.1)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)))(@vue/compiler-sfc@3.5.42)(cac@7.0.0)(hono@4.13.5)(lightningcss@1.33.0)(markdown-it@14.3.0)(oxc-parser@0.137.0)(playwright-chromium@1.61.1)(postcss@8.5.27)(rolldown@1.2.7)(srvx@1.0.1)
+      '@slidev/client':
+        specifier: workspace:*
+        version: link:../client
+      '@slidev/parser':
+        specifier: workspace:*
+        version: link:../parser
+      '@slidev/types':
+        specifier: workspace:*
+        version: link:../types
+      '@syv/join':
+        specifier: 'catalog:'
+        version: https://codeload.github.com/syv-ai/join/tar.gz/9d1e09725b3234f1b1e3996118218619f7ae1e23
+      '@vue/compiler-dom':
+        specifier: ^3.5.39
+        version: 3.5.42
+      '@vueuse/math':
+        specifier: catalog:frontend
+        version: 14.3.0(vue@3.5.42(typescript@6.0.3))
+      jpeg-js:
+        specifier: ^0.4.4
+        version: 0.4.4
+      uqr:
+        specifier: catalog:prod
+        version: 0.1.3
+      vue:
+        specifier: ^3.4.0
+        version: 3.5.42(typescript@6.0.3)
+
   packages/parser:
     dependencies:
       '@antfu/utils':
@@ -497,6 +560,9 @@ importers:
       '@lillallol/outline-pdf':
         specifier: catalog:prod
         version: 4.0.0
+      '@prezzi/core':
+        specifier: workspace:*
+        version: link:../core
       '@shikijs/magic-move':
         specifier: catalog:frontend
         version: 4.3.1(shiki@4.3.1)(vue@3.5.39(typescript@6.0.3))
@@ -703,42 +769,6 @@ importers:
         specifier: catalog:types
         version: 1.4.2
 
-  packages/theme-syv:
-    dependencies:
-      '@slidev/cli':
-        specifier: ^52.16.0
-        version: 52.19.1(@nuxt/kit@3.21.8)(@oxc-project/types@0.148.0)(@types/markdown-it@14.1.2)(@types/node@26.1.0)(@vitejs/devtools-kit@0.4.12(@modelcontextprotocol/server@2.0.0)(cac@7.0.0)(srvx@1.0.1)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0)))(@vue/compiler-sfc@3.5.42)(cac@7.0.0)(hono@4.13.5)(lightningcss@1.33.0)(markdown-it@14.3.0)(oxc-parser@0.137.0)(playwright-chromium@1.61.1)(postcss@8.5.27)(rolldown@1.2.7)(srvx@1.0.1)
-      '@slidev/client':
-        specifier: workspace:*
-        version: link:../client
-      '@slidev/parser':
-        specifier: workspace:*
-        version: link:../parser
-      '@slidev/types':
-        specifier: workspace:*
-        version: link:../types
-      '@syv/join':
-        specifier: 'catalog:'
-        version: https://codeload.github.com/syv-ai/join/tar.gz/9d1e09725b3234f1b1e3996118218619f7ae1e23
-      '@syv/prezzi':
-        specifier: workspace:*
-        version: link:../cli
-      '@vue/compiler-dom':
-        specifier: ^3.5.39
-        version: 3.5.42
-      '@vueuse/math':
-        specifier: catalog:frontend
-        version: 14.3.0(vue@3.5.42(typescript@6.0.3))
-      jpeg-js:
-        specifier: ^0.4.4
-        version: 0.4.4
-      uqr:
-        specifier: catalog:prod
-        version: 0.1.3
-      vue:
-        specifier: ^3.4.0
-        version: 3.5.42(typescript@6.0.3)
-
   packages/types:
     dependencies:
       '@antfu/utils':
@@ -801,10 +831,10 @@ importers:
     dependencies:
       '@syv/slidev-blocks':
         specifier: workspace:*
-        version: link:../../packages/blocks
+        version: link:../../examples/blocks
       slidev-theme-syv:
         specifier: workspace:*
-        version: link:../../packages/theme-syv
+        version: link:../../examples/theme-syv
     devDependencies:
       '@slidev/cli':
         specifier: workspace:*
@@ -6029,7 +6059,7 @@ snapshots:
   '@shikijs/vitepress-twoslash@4.3.1(@nuxt/kit@3.21.8)(typescript@6.0.3)':
     dependencies:
       '@shikijs/twoslash': 4.3.1(typescript@6.0.3)
-      floating-vue: 5.2.2(@nuxt/kit@3.21.8)(vue@3.5.39(typescript@6.0.3))
+      floating-vue: 5.2.2(@nuxt/kit@3.21.8)(vue@3.5.42(typescript@6.0.3))
       lz-string: 1.5.0
       magic-string: 0.30.21
       markdown-it: 14.3.0
@@ -6040,7 +6070,7 @@ snapshots:
       shiki: 4.3.1
       twoslash: 0.3.9(typescript@6.0.3)
       twoslash-vue: 0.3.9(typescript@6.0.3)
-      vue: 3.5.39(typescript@6.0.3)
+      vue: 3.5.42(typescript@6.0.3)
     transitivePeerDependencies:
       - '@nuxt/kit'
       - supports-color
@@ -7295,7 +7325,7 @@ snapshots:
       '@babel/types': 7.29.7
       '@vue/babel-helper-vue-transform-on': 2.0.1
       '@vue/babel-plugin-resolve-type': 2.0.1(@babel/core@7.29.7)
-      '@vue/shared': 3.5.39
+      '@vue/shared': 3.5.42
     optionalDependencies:
       '@babel/core': 7.29.7
     transitivePeerDependencies:
@@ -9008,7 +9038,7 @@ snapshots:
     dependencies:
       citty: 0.2.2
       pathe: 2.0.3
-      tinyexec: 1.2.4
+      tinyexec: 1.3.1
 
   obug@2.1.3: {}
 
@@ -10010,9 +10040,9 @@ snapshots:
       '@vitejs/devtools-kit': 0.4.12(@modelcontextprotocol/server@2.0.0)(cac@7.0.0)(srvx@1.0.1)(vite@8.2.2(@types/node@26.1.0)(jiti@2.7.0)(yaml@2.9.0))
       ansis: 4.3.1
       error-stack-parser-es: 2.0.1
-      obug: 2.1.3
+      obug: 2.1.4
       ohash: 2.0.11
-      open: 11.0.0
+      open: 11.0.2
       perfect-debounce: 2.1.0
       sirv: 3.0.2
       unplugin-utils: 0.3.2
@@ -10202,7 +10232,7 @@ snapshots:
       magic-string: 0.30.21
       mlly: 1.8.2
       muggle-string: 0.4.1
-      nostics: 1.1.4
+      nostics: 1.2.0
       pathe: 2.0.3
       picomatch: 4.0.5
       scule: 1.3.0

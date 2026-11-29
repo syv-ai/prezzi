@@ -1,0 +1,110 @@
+/* Semantic design tokens, defined per-preset.
+   Blocks and primitives reference these tokens — never raw colors or font names.
+   Active preset is set on the root element via setup/main.ts. */
+
+:root,
+:root[data-preset="night"] {
+  /* Surfaces */
+  --bg: #0f1115;
+  --fg: #ffffff;
+  --subtitle: #d1d5db;    /* gray-300 — subtitles read as content, not chrome */
+  --muted: #9ca3af;       /* gray-400 */
+  --rule: #374151;        /* gray-700 */
+  /* Neutral fills that set a box, chip or card off the background without a
+     border. --surface-strong is for the one box on a slide that must stand out. */
+  --surface: rgba(255, 255, 255, 0.07);
+  --surface-strong: rgba(255, 255, 255, 0.13);
+
+  /* Accent */
+  --accent: #0d9488;      /* teal-600 */
+  --accent-soft: rgba(13, 148, 136, 0.15);
+
+  /* Errors in editor chrome (a save that failed); never used on slides. */
+  --danger: #f87171;      /* red-400 */
+
+  /* Typography families */
+  --font-display: 'Raleway', system-ui, sans-serif;
+  --font-body:    'Raleway', system-ui, sans-serif;
+  --font-mono:    'JetBrains Mono', monospace;
+
+  /* Editorial axis defaults (no opsz/WONK on Raleway) */
+  --display-variation: normal;
+
+  /* Filter applied to embedded white-background content (e.g. a Miro
+     board iframe) so it reads as light-on-dark under this preset.
+     Under `paper` the embed sits on cream — no filter needed. */
+  --embed-filter: invert(1) hue-rotate(180deg);
+}
+
+:root[data-preset="paper"] {
+  /* Surfaces */
+  --bg: #f4f0e6;          /* cream */
+  --fg: #1a1714;          /* ink */
+  --subtitle: #4d4438;    /* between ink and muted — subtitles read as content */
+  --muted: #6b6357;
+  --rule: #d6cdb8;
+  --surface: rgba(26, 23, 20, 0.055);
+  --surface-strong: rgba(26, 23, 20, 0.1);
+
+  /* Accent */
+  --accent: #b95433;      /* terracotta */
+  --accent-soft: rgba(185, 84, 51, 0.12);
+
+  --danger: #b42318;
+
+  /* Typography families */
+  --font-display: 'Fraunces', 'Times New Roman', serif;
+  --font-body:    'Fraunces', 'Times New Roman', serif;
+  --font-mono:    'JetBrains Mono', monospace;
+
+  /* Fraunces variation axes for display contexts */
+  --display-variation: 'opsz' 48, 'WONK' 1;
+
+  /* No filter — the cream background already matches Miro's default white */
+  --embed-filter: none;
+}
+
+/* App chrome (Slidev's nav, menus, dialogs, overview, drawing toolbar and the
+   visual editor's messages): a surface just off the slide background, in the
+   preset's ink, so the tools match the deck in both presets. */
+:root {
+  --chrome-surface: color-mix(in srgb, var(--bg) 94%, var(--fg));
+  --chrome-fg: var(--fg);
+  --chrome-border: var(--rule);
+}
+/* Slidev's highlight colour (sliders, selected slide in the overview, focus) is the accent. */
+:root[data-preset] {
+  --slidev-theme-primary: var(--accent);
+}
+
+/* Backward-compat aliases for decks delivered before the preset rebuild.
+   Map the legacy --syv-* names to the new semantic tokens. Resolves under
+   whichever preset is active; under `night` (the default), values match
+   the pre-rebuild theme exactly. Do not remove without coordinating with
+   the four delivered decks. */
+:root {
+  --syv-bg:     var(--bg);
+  --syv-fg:     var(--fg);
+  --syv-muted:  var(--muted);
+  --syv-accent: var(--accent);
+  --syv-rule:   var(--rule);
+  --syv-mono:   var(--font-mono);
+}
+
+/* prezzi's tokens (defined with defaults in @prezzi/core/styles/index.css) take this
+   theme's palette, so the editor, the nav bar and the audience elements match the
+   deck. The right-hand tokens change per preset, so this one mapping follows both. */
+:root {
+  --prezzi-bg: var(--bg);
+  --prezzi-fg: var(--fg);
+  --prezzi-muted: var(--muted);
+  --prezzi-subtitle: var(--subtitle);
+  --prezzi-accent: var(--accent);
+  --prezzi-surface: var(--surface);
+  --prezzi-surface-strong: var(--surface-strong);
+  --prezzi-rule: var(--rule);
+  --prezzi-danger: var(--danger);
+  --prezzi-font-display: var(--font-display);
+  --prezzi-chrome-surface: var(--chrome-surface);
+  --prezzi-chrome-fg: var(--chrome-fg);
+}
