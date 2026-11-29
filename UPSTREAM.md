@@ -39,6 +39,8 @@ last touched it: this list is what an upstream sync merges against.
 - `internals/NavControls.vue` — bar items centred, and a `slidev-nav-bar` class that `@prezzi/core` styles from its `--prezzi-*` tokens
 - `internals/SlideWrapper.vue` — in dev, cancels `slidev:before-rerender` for its slide when its clicks context has anything registered, so a hot update remounts that slide instead of re-rendering it (`node/vite/hmrRerender.ts`)
 - `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (the example Syv theme: its night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the theme
+- `logic/slidePath.ts` (added) — `getSlideRoutePath`: a slide's path relative to the router base; backported from upstream slidevjs/slidev#2630 (after v52.16.0), so it matches upstream from the next sync on
+- `logic/slides.ts` — `getSlidePath` returns `getSlideRoutePath`, without `BASE_URL`, so a deck built with `--base` (GitHub Pages) navigates; the same backport
 - `pages/play.vue` — nav dock centred at the bottom; the nav slides up from the bottom edge (hover strip, focus) instead of fading, and stays up while `navPinned` is set (`@prezzi/core`'s editor controls pin it for unsaved work and messages)
 - `pages/presenter.vue` — renders `#slidev/presenter-panel` (any root's `presenter-panel.vue`; `@prezzi/core` ships the audience panel) as the first row of the notes section, capped at 45% of its height and scrolling; with no panel the row is empty
 - `state/storage.ts` — `navPinned` ref

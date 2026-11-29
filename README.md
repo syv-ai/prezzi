@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://syv-ai.github.io/prezzi/">Live demo</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#make-a-deck">Make a deck</a> ·
   <a href="#bring-your-own-theme">Themes</a> ·
@@ -56,6 +57,8 @@ It works with any Slidev theme. Its interface is in English and Danish is availa
 <p><sub>A poll in presenter view. Answers come in during rehearsal; <b>Go live</b> starts the real count.</sub></p>
 
 ## Quick start
+
+The example deck is online at [syv-ai.github.io/prezzi](https://syv-ai.github.io/prezzi/), to click through before you install anything. It's view-only there; the editor needs the deck running on your machine.
 
 You need Node.js 20.12 or later and pnpm 11 (`corepack enable`).
 

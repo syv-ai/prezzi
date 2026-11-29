@@ -1,0 +1,60 @@
+# Publishes the example deck to GitHub Pages (https://syv-ai.github.io/prezzi/) whenever
+# main changes something it is built from. The hosted deck is view-only: the editor, export
+# and audience need the dev server.
+name: Demo deck
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'presentations/29-11-2026-prezzi-demo/**'
+      - 'packages/**'
+      - 'examples/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # GitHub-hosted runners (free for public repositories); the Actions variable
+    # RUNNER can name another runner label.
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm engine:build
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: Build the demo deck
+        working-directory: presentations/29-11-2026-prezzi-demo
+        run: pnpm exec slidev build slides.md --base "${{ steps.pages.outputs.base_path }}/" --out dist
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: presentations/29-11-2026-prezzi-demo/dist
+
+  deploy:
+    needs: build
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
