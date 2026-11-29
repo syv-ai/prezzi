@@ -44,8 +44,11 @@ function resolverFor(deck: Deck, filepath: string): SlideResolver {
   }
 }
 
+/** Called with the files a sync wrote, once they are in place. */
+export type WrittenFiles = (paths: string[]) => void
+
 /** Writes every changed file, or none: the deck must not move while we write. */
-async function commitDeck(entry: string, roots: string[], expectedRevision: string, edit: (deck: Deck) => Record<string, string>): Promise<string> {
+async function commitDeck(entry: string, roots: string[], expectedRevision: string, edit: (deck: Deck) => Record<string, string>, written?: WrittenFiles): Promise<string> {
   const deck = await loadDeck(entry, roots)
   if (deckRevision(deck) !== expectedRevision) throw new VisualSyncError('The deck changed since editing began. No changes were written.', 409)
   const changed = Object.entries(edit(deck)).filter(([path, next]) => next !== deck.files[path])
@@ -58,10 +61,11 @@ async function commitDeck(entry: string, roots: string[], expectedRevision: stri
     for (const file of staged) await rename(file.tmp, file.path)
   }
   finally { await Promise.all(staged.map(file => unlink(file.tmp).catch(() => {}))) }
+  written?.(staged.map(file => file.path))
   return deckRevision(await loadDeck(entry, roots))
 }
 
-export function syncDeckVisualChanges(entry: string, expectedRevision: string, changes: VisualChange[], roots: string[] = []): Promise<string> {
+export function syncDeckVisualChanges(entry: string, expectedRevision: string, changes: VisualChange[], roots: string[] = [], written?: WrittenFiles): Promise<string> {
   if (!Array.isArray(changes) || !changes.length || changes.length > 100) return Promise.reject(new VisualSyncError('Provide 1–100 changes'))
   return commitDeck(entry, roots, expectedRevision, (deck) => {
     const byFile = new Map<string, VisualChange[]>()
@@ -72,14 +76,14 @@ export function syncDeckVisualChanges(entry: string, expectedRevision: string, c
     const next: Record<string, string> = {}
     for (const [filepath, group] of byFile) next[filepath] = applyVisualChanges(deck.files[filepath], group, filepath, resolverFor(deck, filepath))
     return next
-  })
+  }, written)
 }
 
 // Tokens refer only to source-derived snippets held by this dev server. The client
 // cannot supply markup to restore; an old or replayed token fails closed.
 const deleted = new Map<string, { entry: string; filepath: string; receipt: DeletionReceipt }>()
 
-export async function syncDeckStructureChange(entry: string, expectedRevision: string, change: StructureChange, roots: string[] = []): Promise<{ revision: string; identity?: string; deletionToken?: string }> {
+export async function syncDeckStructureChange(entry: string, expectedRevision: string, change: StructureChange, roots: string[] = [], written?: WrittenFiles): Promise<{ revision: string; identity?: string; deletionToken?: string }> {
   const operation = (change.action === 'insert' || change.action === 'author') && !change.identity
     ? { ...change, identity: randomUUID() } : change
   let saved: { entry: string; filepath: string; receipt: DeletionReceipt } | undefined
@@ -97,7 +101,7 @@ export async function syncDeckStructureChange(entry: string, expectedRevision: s
       saved = { entry, filepath, receipt: { ...inspectDeletionSource(source, operation, resolve), token } }
     }
     return { [filepath]: applyStructureChange(deck.files[filepath], operation, resolverFor(deck, filepath), record?.receipt) }
-  })
+  }, written)
   if (saved) deleted.set(saved.receipt.token, saved)
   if (operation.action === 'restore') deleted.delete(operation.token)
   return { revision: nextRevision,

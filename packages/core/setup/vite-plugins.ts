@@ -224,6 +224,10 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
       // The editor holds a slide's hot updates while its text is being typed
       // (visual-editor.ts) and asks for them once focus leaves; send them back
       // to that page only.
+      // Tell Vite about every file a save wrote rather than wait for its file watcher: on
+      // Linux the watcher can miss a second write that lands a few milliseconds after the
+      // first (two quick saves), and the server then keeps showing the older text.
+      const announce = (paths: string[]) => { for (const path of paths) server.watcher.emit('change', path) }
       const hot = server.environments?.client?.hot ?? server.ws
       hot.on('prezzi:release-updates', (data: { updates?: unknown }, client: { send: (payload: any) => void }) => {
         const updates = (Array.isArray(data?.updates) ? data.updates : []).filter((update: any) => update?.type === 'js-update'
@@ -299,8 +303,8 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
           if (typeof body?.revision !== 'string' || !/^[a-f0-9]{64}$/.test(body.revision)) return fail(400, 'Invalid source revision')
           const next = pending.then(() => req.url === '/structure'
-            ? syncDeckStructureChange(slidesPath, body.revision, body.change, roots)
-            : syncDeckVisualChanges(slidesPath, body.revision, body.changes, roots).then(revision => ({ revision })))
+            ? syncDeckStructureChange(slidesPath, body.revision, body.change, roots, announce)
+            : syncDeckVisualChanges(slidesPath, body.revision, body.changes, roots, announce).then(revision => ({ revision })))
           pending = next.then(() => {}, () => {})
           res.end(JSON.stringify(await next))
         } catch (error) {

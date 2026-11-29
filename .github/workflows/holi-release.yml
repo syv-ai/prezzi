@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   tag:
-    # The org's self-hosted Hetzner runners while GitHub-hosted minutes are
-    # unavailable. Set the Actions variable RUNNER=ubuntu-latest to switch back.
-    runs-on: ${{ vars.RUNNER || 'hetzner' }}
+    # GitHub-hosted runners (free for public repositories); the Actions variable
+    # RUNNER can name another runner label.
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
         with:

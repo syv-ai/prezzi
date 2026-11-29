@@ -1033,6 +1033,21 @@ test('edits on src-imported slides land in the imported file, in one atomic batc
     await assert.rejects(syncDeckVisualChanges(entry, before, [h1Edit(2, 'Part one', 'Stale')]), /changed/)
   }))
 
+test('a save reports exactly the files it wrote, so the dev server never depends on its file watcher', () => withImportedDeck(
+  '---\ntheme: x\n---\n\n<h1>Cover</h1>\n\n---\nsrc: ./part.md\n---\n\n---\n\n<h1>After</h1>\n', part,
+  async ({ entry, part: partPath }) => {
+    const reported = []
+    const written = paths => reported.push(paths.map(path => path === entry ? 'entry' : path === partPath ? 'part' : path).sort())
+    await syncDeckVisualChanges(entry, deckRevision(await loadDeck(entry)), [h1Edit(3, 'Part two', 'Edited two'), h1Edit(4, 'After', 'Edited after')], [], written)
+    assert.deepEqual(reported, [['entry', 'part']])
+    // A change that leaves the files as they are writes nothing and reports nothing.
+    await syncDeckVisualChanges(entry, deckRevision(await loadDeck(entry)), [h1Edit(4, 'Edited after', 'Edited after')], [], written)
+    assert.equal(reported.length, 1)
+    // Structure changes report too.
+    await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), { action: 'author', slideNumber: 4, element: 'text', text: 'New', x: 50, y: 50, width: 30, height: 12 }, [], written)
+    assert.deepEqual(reported.at(-1), ['entry'])
+  }))
+
 test('src page ranges resolve to the right imported slide', () => withImportedDeck(
   '<h1>Cover</h1>\n\n---\nsrc: ./part.md#3\n---\n', part,
   async ({ entry }) => {

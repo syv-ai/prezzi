@@ -12,10 +12,10 @@ permissions:
 
 jobs:
   check:
-    # The org's self-hosted Hetzner runners, except for pull requests from forks:
-    # those run someone else's code, so they get a GitHub-hosted runner. Set the
-    # Actions variable RUNNER=ubuntu-latest to move everything back to GitHub.
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.RUNNER || 'hetzner' }}
+    # GitHub-hosted runners (free for public repositories). The Actions variable
+    # RUNNER can name another runner label; pull requests from forks run someone
+    # else's code, so they always stay on a GitHub-hosted runner.
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
         with:
