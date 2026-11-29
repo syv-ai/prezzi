@@ -1,0 +1,115 @@
+/* The demo deck's own styles: the cover, statements, splits and the entry
+   animations its slides share. Deck components carry their own styles. */
+
+/* Cover: a default-layout HTML slide, so the visual editor can edit, move and
+   resize every part of it, logo included. The footer is hidden on it. The title
+   and its hook rise in on transform, not translate or scale, so whatever the
+   editor sets on an element stays. */
+/* The cover keeps the footer logo, without a page number. */
+.slidev-page-1 .syv-footer-right { display: none; }
+.deck-cover { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4rem; height: 100%; padding: 0 5rem; }
+.deck-cover h1.deck-title {
+  margin: 0; font-family: var(--font-display); font-size: 4.4rem; line-height: 1.08; letter-spacing: -0.02em; font-weight: 300; color: var(--fg); text-wrap: balance;
+  animation: cover-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.deck-title em { display: inline-block; font-style: italic; color: var(--accent); font-weight: 400; animation: cover-rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.35s both; }
+.deck-cover-sub { margin: 0; font-family: var(--font-display); font-size: 1.15rem; line-height: 1.6; letter-spacing: 0.04em; color: var(--muted); animation: frame-fade 0.8s ease 0.8s both; }
+.deck-cover-sub:first-of-type { margin-top: 2.4rem; }
+.deck-cover-logo { width: 13rem; height: 10rem; margin-right: 1rem; animation: frame-fade 1s ease 1.1s both; }
+@keyframes cover-rise { from { opacity: 0; transform: translateY(0.9rem); } to { opacity: 1; transform: none; } }
+
+/* Statement: one sentence alone on the slide, large. */
+.statement { display: flex; flex-direction: column; justify-content: center; height: 100%; max-width: 62rem; }
+.statement-text {
+  font-family: var(--font-display); font-weight: 300; font-size: 3.4rem; line-height: 1.14;
+  letter-spacing: -0.015em; color: var(--fg); text-wrap: balance;
+}
+.statement-text em { font-style: normal; color: var(--accent); font-weight: 500; }
+.statement-quote { font-size: 2.8rem; }
+.statement-who { margin-top: 2rem; font-size: 1.05rem; color: var(--muted); letter-spacing: 0.03em; animation: frame-fade 0.6s ease 0.9s both; }
+
+/* Entry: every framed slide's title fades in and its content rises after it. */
+.frame-shell > .frame-title { animation: frame-fade 0.5s ease both; }
+.frame-shell > .frame-content { animation: frame-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both; }
+@keyframes frame-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes frame-rise { from { opacity: 0; translate: 0 0.9rem; } to { opacity: 1; translate: 0 0; } }
+@keyframes enter-rise { from { opacity: 0; translate: 0 1.2rem; } to { opacity: 1; translate: 0 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-shell > .frame-title, .frame-shell > .frame-content, .deck-title, .deck-title em, .deck-cover-sub, .deck-cover-logo, .statement-who { animation: none; }
+}
+
+/* A statement on the left, its visual on the right. */
+.visual-split { display: grid; grid-template-columns: 1.5fr 1fr; gap: 3rem; align-items: center; height: 100%; }
+.visual-split.is-even { grid-template-columns: 1fr 1fr; }
+.visual-split .statement { max-width: none; }
+.visual-side { display: flex; justify-content: center; align-items: center; height: 100%; max-height: 24rem; }
+/* A visual alone on the slide: centred and scaled up from its half-width
+   size. Set --z on the slide to tune the scale. */
+.solo { display: flex; justify-content: center; align-items: center; height: 100%; width: 100%; }
+.solo > * { zoom: var(--z, 1.45); }
+/* A big statement: one line as large as the slide allows, an aside under it. */
+.statement.is-big { max-width: none; }
+.statement.is-big .statement-text { font-size: 8rem; line-height: 1.05; letter-spacing: -0.025em; }
+.statement-aside { margin-top: 2.6rem; font-family: var(--font-display); font-weight: 300; font-size: 2.2rem; color: var(--subtitle); animation: frame-fade 0.8s ease 0.9s both; }
+
+.field-wrap { display: flex; flex-direction: column; justify-content: center; gap: 3rem; width: 100%; height: 100%; }
+.field-wrap .lead { margin-bottom: 0; }
+.field-side { max-height: none; height: 100%; }
+.field-wrap > svg { width: 100%; }
+.visual-split.is-even .field-side { max-height: 30rem; }
+
+.field-side:has(.ld) { align-items: center; }
+.field-side .ld { height: 100%; max-height: 30rem; }
+
+/* Section 4 (governance for tale-til-tekst): every slide has the same frame as
+   the testbank slides. The eyebrow on its own row, then a body of fixed height,
+   the two centred in the content area, so the eyebrow sits in the same place on
+   every slide. */
+.s4 { display: flex; flex-direction: column; justify-content: center; gap: 2.4rem; width: 100%; height: 100%; }
+.s4-cap { font-family: var(--font-mono); font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--subtitle); animation: frame-fade 0.5s ease 0.2s both; }
+.s4-cap span { margin-left: 0.6rem; color: var(--muted); }
+.s4-body { height: 22.625rem; display: flex; flex-direction: column; justify-content: center; }
+/* A taller body for drawings that need the height; the eyebrow moves up with it. */
+.s4-body.is-tall { height: 27.5rem; }
+
+/* A caption over a full-bleed video: white on a dark scrim from the top, so it
+   reads on any frame of the clip, in both presets. */
+.video-cap { position: absolute; left: 0; right: 0; top: 0; z-index: 2; padding: 2.6rem 4rem 5rem; background: linear-gradient(to bottom, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.5) 55%, rgba(0, 0, 0, 0)); font-family: var(--font-display); font-weight: 400; font-size: 2.8rem; line-height: 1.1; letter-spacing: -0.01em; color: #fff; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); pointer-events: none; animation: frame-fade 0.8s ease 0.6s both; }
+
+/* A repository to open live: its logo, and the link under it. */
+.repo-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3rem; height: 100%; }
+.repo-logo { width: 100%; max-width: 52rem; height: auto; mix-blend-mode: lighten; animation: repo-in 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both; }
+.repo-link { font-family: var(--font-mono); font-size: 1.25rem; color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--rule); padding-bottom: 0.2rem; animation: enter-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.9s both; }
+.repo-link:hover { color: var(--accent); border-bottom-color: var(--accent); }
+@keyframes repo-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .repo-logo, .repo-link { animation: none; } }
+
+/* Cover and end: the wordmark draws itself, then the words rise in under it.
+   No footer on either; the mark is the logo. */
+.slidev-layout:has(.deck-cover) .syv-footer, .slidev-layout:has(.deck-end) .syv-footer { display: none; }
+.deck-cover.is-mark { grid-template-columns: 1fr; align-content: center; justify-items: center; text-align: center; gap: 0; }
+.cover-mark { width: 11rem; margin-bottom: 2.4rem; }
+.deck-cover.is-mark h1.deck-title { animation-delay: 1.9s; }
+.deck-cover.is-mark .deck-title em { animation-delay: 2.25s; }
+.deck-cover.is-mark h1.deck-title { font-size: 2.6rem; }
+
+.deck-end { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 0; text-align: center; }
+.end-mark { width: 20rem; margin-bottom: 2.6rem; }
+.end-thanks { margin: 0; font-family: var(--font-display); font-weight: 300; font-size: 2.4rem; color: var(--fg); animation: enter-rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) 1.9s both; }
+.end-links { display: flex; gap: 2.6rem; margin-top: 2.4rem; }
+.end-link { font-family: var(--font-mono); font-size: 1.15rem; color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--rule); padding-bottom: 0.25rem; transition: border-color 0.2s ease; animation: enter-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 2.3s both; }
+.end-link:nth-child(2) { animation-delay: 2.5s; }
+.end-link::after { content: ' ↗'; }
+.end-link:hover { border-bottom-color: var(--accent); }
+.end-cmd { margin: 2.4rem 0 0; padding: 0.6rem 1rem; border-radius: 6px; background: var(--surface, rgba(255, 255, 255, 0.05)); font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); animation: frame-fade 0.8s ease 2.9s both; }
+html.print .deck-end *, html.print .deck-cover * { animation: none !important; }
+
+/* A quiet slide: one short line, centred, small, with a visual under it. */
+.quiet { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3rem; height: 100%; text-align: center; }
+.quiet-text { font-family: var(--font-display); font-weight: 300; font-size: 2.4rem; line-height: 1.2; letter-spacing: -0.01em; color: var(--fg); text-wrap: balance; }
+.quiet-text em { font-style: normal; color: var(--accent); font-weight: 400; }
+.quiet-visual { display: flex; justify-content: center; width: 100%; }
+
+/* The footer mark, smaller than the theme's logo. */
+.syv-footer-logo { height: 1.05rem; }
