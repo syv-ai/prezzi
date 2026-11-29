@@ -17,10 +17,10 @@ jobs:
     # Actions variable RUNNER=ubuntu-latest to move everything back to GitHub.
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.RUNNER || 'hetzner' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: node --test scripts/holi-release.test.mjs

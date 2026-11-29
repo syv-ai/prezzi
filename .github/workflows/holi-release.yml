@@ -20,11 +20,11 @@ jobs:
     # unavailable. Set the Actions variable RUNNER=ubuntu-latest to switch back.
     runs-on: ${{ vars.RUNNER || 'hetzner' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           fetch-tags: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: node --test scripts/holi-release.test.mjs
