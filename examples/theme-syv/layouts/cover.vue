@@ -44,7 +44,7 @@ const hasBody = () => hasSlotContent(slots.default?.())
         />
       </div>
       <div class="flex justify-end items-center">
-        <SyvLogo class="h-40 mr-30 w-auto" />
+        <SyvLogo class="h-40 max-w-[18rem] mr-30 w-auto" />
       </div>
     </div>
   </div>

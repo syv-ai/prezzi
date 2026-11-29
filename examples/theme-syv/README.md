@@ -47,6 +47,18 @@ The contrast button in the nav bar flips the preset and remembers the choice per
 `localStorage`. The choice is per browser: exports and other viewers follow the headmatter. A
 later edit of `themeConfig.preset` wins over the remembered choice and clears it.
 
+## Logo
+
+The cover, the footer and the end slide show the Syv.ai logo. A deck can show its own instead:
+
+```yaml
+themeConfig:
+  logo: /logo.svg                # one image for both presets
+  # or: { paper: /logo-ink.svg, night: /logo-white.svg }
+```
+
+Paths are served from the deck's `public/` folder; a full URL works too.
+
 ## Styles
 
 `styles/index.ts` imports five stylesheets in this order:
