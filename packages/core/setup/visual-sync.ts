@@ -87,6 +87,61 @@ function applyPatches(source: string, patches: Patch[]): string {
   return source
 }
 
+/**
+ * The patch that turns a slide into `next`. The parser hands out a slide's text with LF only,
+ * so `next` has no CRs and cannot overwrite the slide's lines wholesale in a file that has
+ * them. Lines the edit leaves alone are found by text and keep their own breaks wherever they end
+ * up; a line it writes takes the break of the old line it replaces, and see the comment below
+ * for added lines.
+ */
+function slidePatch(source: string, lines: string[], offsets: number[], slide: any, next: string): Patch {
+  const whole = { start: offsets[slide.start], end: Math.min(source.length, offsets[slide.end] - 1), text: next }
+  const old = lines.slice(slide.start, slide.end)
+  // Without a CR in the slide there is nothing to keep: the parser's text is the file's.
+  if (!old.some(line => line.endsWith('\r'))) return whole
+  // The parser keeps a CR only on the file's last line, where no LF follows it.
+  const oldText = old.map((line, i) => slide.start + i < lines.length - 1 ? line.replace(/\r$/, '') : line)
+  if (oldText.join('\n') !== slide.raw) throw new VisualSyncError('Slide source location is ambiguous', 409)
+  const added = next.split('\n')
+  // Lines at both ends that the edit leaves alone are kept as they are; the search below runs on the rest.
+  let head = 0
+  while (head < old.length && head < added.length && oldText[head] === added[head]) head++
+  let tail = 0
+  while (tail < old.length - head && tail < added.length - head
+    && oldText[old.length - 1 - tail] === added[added.length - 1 - tail]) tail++
+  const oldEnd = old.length - tail, addedEnd = added.length - tail
+  // In the middle, the lines the edit leaves alone are a longest common subsequence.
+  // A very long middle is not searched: its lines take their breaks by place, as in a gap.
+  const search = (oldEnd - head) * (addedEnd - head) <= 1_000_000
+  const common = Array.from({ length: search ? oldEnd - head + 1 : 0 }, () => new Array<number>(addedEnd - head + 1).fill(0))
+  const at = (i: number, j: number) => common[i - head][j - head]
+  for (let i = oldEnd - 1; search && i >= head; i--)
+    for (let j = addedEnd - 1; j >= head; j--)
+      common[i - head][j - head] = oldText[i] === added[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1))
+  const matches: [number, number][] = []
+  for (let i = head, j = head; search && i < oldEnd && j < addedEnd;) {
+    if (oldText[i] === added[j]) matches.push([i++, j++])
+    else if (at(i + 1, j) >= at(i, j + 1)) i++
+    else j++
+  }
+  matches.push([oldEnd, addedEnd])
+  // A kept line keeps its own break. Between two kept lines, a new line takes the break of the
+  // old line it replaces (the last of them for the lines beyond); with none replaced, the break
+  // of the line before it.
+  const out = old.slice(0, head)
+  let i = head, j = head
+  for (const [mi, mj] of matches) {
+    for (let k = j; k < mj; k++) {
+      const like = mi > i ? old[Math.min(i + k - j, mi - 1)] : old[Math.max(i - 1, 0)]
+      out.push(added[k] + (like.endsWith('\r') && !added[k].endsWith('\r') ? '\r' : ''))
+    }
+    if (mi < oldEnd) out.push(old[mi])
+    i = mi + 1; j = mj + 1
+  }
+  out.push(...old.slice(oldEnd))
+  return { ...whole, text: out.join('\n') }
+}
+
 const escapeHTML = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const preserveSpaces = (html: string) => {
   const parts = html.split(/(<[^>]*>)/g)
@@ -435,7 +490,7 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
       changedRaw = slide.raw.slice(0, start) + next + slide.raw.slice(start + slide.content.length)
     }
     else throw new VisualSyncError('This layout or element is not yet supported')
-    patches.push({ start: offsets[slide.start], end: Math.min(source.length, offsets[slide.end] - 1), text: changedRaw })
+    patches.push(slidePatch(source, lines, offsets, slide, changedRaw))
   }
   return applyPatches(source, patches)
 }
