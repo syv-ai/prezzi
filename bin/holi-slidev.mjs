@@ -17,7 +17,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const cli = join(root, 'node_modules', '@slidev', 'cli', 'bin', 'slidev.mjs')
@@ -26,4 +26,5 @@ if (!existsSync(cli) || !existsSync(join(root, 'packages', 'slidev', 'dist'))) {
   process.exit(1)
 }
 process.argv = [process.argv[0], cli, ...process.argv.slice(2)]
-await import(cli)
+// import() reads a URL: a plain path fails on Windows, or where it holds # or %.
+await import(pathToFileURL(cli).href)

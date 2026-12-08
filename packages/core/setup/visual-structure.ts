@@ -68,18 +68,6 @@ export function inspectDeletionSource(source: string, change: DeleteChange, reso
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 const validPath = (path: ElementPath) => Array.isArray(path) && path.length <= 20 && path.every(n => Number.isInteger(n) && n >= 0 && n <= 100)
 const tagValid = (tag: string) => /^[a-z][a-z0-9-]*$/.test(tag)
-type Patch = { start: number; end: number; text: string }
-
-function patch(source: string, patches: Patch[]): string {
-  patches.sort((a, b) => b.start - a.start)
-  let end = source.length + 1
-  for (const p of patches) {
-    if (p.start < 0 || p.end < p.start || p.end > end) throw new VisualSyncError('Overlapping or invalid source edits')
-    source = source.slice(0, p.start) + p.text + source.slice(p.end)
-    end = p.start
-  }
-  return source
-}
 function element(root: any, path: ElementPath) {
   let children = root.children
   let node: any
@@ -93,7 +81,15 @@ function element(root: any, path: ElementPath) {
 function attr(node: any, name: string): string | undefined {
   return node.props.find((p: any) => p.type === NodeTypes.ATTRIBUTE && p.name === name)?.value?.content
 }
-function sourceContentStart(source: string, slide: any): number {
+/**
+ * Replaces `start`–`end` of a slide's content with `text` in its file; every structure
+ * edit writes through here. The parser ends each line of a slide with LF alone, so its
+ * offsets leave out the CRs a file may have and cannot be added to a file position: each
+ * end is found by line and column, which also keeps it from falling between a CR and its
+ * LF. New line breaks are written as the file ends the line they are inserted on.
+ */
+function spliceContent(source: string, slide: any, start: number, end: number, text: string): string {
+  if (start < 0 || end < start) throw new VisualSyncError('Overlapping or invalid source edits')
   const contentOffset = slide.content
     ? slide.raw.indexOf(slide.content)
     : (slide.raw.match(/^---[^\n]*\n[\s\S]*?\n---\n?/)?.[0].length ?? -1)
@@ -101,9 +97,15 @@ function sourceContentStart(source: string, slide: any): number {
   const lines = source.split('\n')
   if (!Number.isInteger(slide.start) || slide.start < 0 || slide.start >= lines.length)
     throw new VisualSyncError('Slide source location is ambiguous', 409)
-  let offset = 0
-  for (let i = 0; i < slide.start; i++) offset += lines[i].length + 1
-  return offset + contentOffset
+  const position = (offset: number) => {
+    const before: string[] = slide.raw.slice(0, contentOffset + offset).split('\n')
+    const above = lines.slice(0, slide.start + before.length - 1)
+    return above.reduce((total, line) => total + line.length + 1, 0) + before.at(-1)!.length
+  }
+  const from = position(start), to = position(end)
+  const next = source.indexOf('\n', from)
+  if (source[(next < 0 ? source.lastIndexOf('\n') : next) - 1] === '\r') text = text.replace(/\r?\n/g, '\r\n')
+  return source.slice(0, from) + text + source.slice(to)
 }
 function markup(slide: any, node: any): string {
   const start = slide.content.indexOf(slide.content.slice(node.loc.start.offset, node.loc.end.offset))
@@ -251,13 +253,12 @@ export function applyStructureChange(source: string, change: StructureChange, re
     if (!trusted || trusted.token !== change.token || trusted.slideNumber !== change.slideNumber)
       throw new VisualSyncError('Invalid deletion receipt', 409)
     const { slide } = slideInfo(source, change.slideNumber, resolve, true)
-    const contentStart = sourceContentStart(source, slide)
     const candidates: number[] = []
     for (let at = 0; at <= slide.content.length; at++)
       if (slide.content.slice(0, at).endsWith(trusted.before) && slide.content.startsWith(trusted.after, at)) candidates.push(at)
     if (candidates.length !== 1) throw new VisualSyncError('Deletion restore target changed or is ambiguous', 409)
     const insertion = candidates[0]
-    return patch(source, [{ start: contentStart + insertion, end: contentStart + insertion, text: trusted.markup }])
+    return spliceContent(source, slide, insertion, insertion, trusted.markup)
   }
   if (change.action === 'author') {
     const kind = insertedKind(change.element) && elementKinds[change.element]
@@ -296,7 +297,6 @@ export function applyStructureChange(source: string, change: StructureChange, re
         || (node.children ?? []).some(visit)
       if (visit(root)) throw new VisualSyncError('Duplicate element identity', 409)
     }
-    const contentStart = sourceContentStart(source, slide)
     let localInsertAt = slide.content.length
     let prefix = slide.content.trim() ? '\n\n' : ''
     if (shell) {
@@ -312,13 +312,12 @@ export function applyStructureChange(source: string, change: StructureChange, re
       const inside = slide.content.slice(shell.loc.start.offset, localInsertAt)
       prefix = inside.trim() && !inside.endsWith('\n') ? '\n' : ''
     }
-    const insertAt = contentStart + localInsertAt
     // Keep the source's original closing tag and trailing whitespace intact.
     const suffix = ''
     const sourceWidth = kind.textBox ? ` data-visual-width-source="${width}%"` : ''
     const attributes = `data-visual-inserted="${change.element}" data-visual-id="${identity}" data-visual-gap-before="${prefix.length}" data-visual-gap-after="0"${sourceWidth}`
     const markup = kind.markup(change, attributes, style)
-    return patch(source, [{ start: insertAt, end: insertAt, text: prefix + markup + suffix }])
+    return spliceContent(source, slide, localInsertAt, localInsertAt, prefix + markup + suffix)
   }
   if (change.action === 'insert') {
     if (!change.source || !['html', 'markdown'].includes(change.source.kind) || !tagValid(change.source.tag)) throw new VisualSyncError('Invalid source path')
@@ -406,7 +405,6 @@ export function applyStructureChange(source: string, change: StructureChange, re
         ? destination.content.lastIndexOf('</', parent.loc.end.offset)
         : destination.content.length)
     if (insertAt < 0) throw new VisualSyncError('Parent closing tag not found', 409)
-    const absolute = sourceContentStart(source, destination) + insertAt
     let prefix = ''
     let suffix = ''
     if (!change.parentPath.length) {
@@ -425,15 +423,14 @@ export function applyStructureChange(source: string, change: StructureChange, re
     const markedGap = prefix || suffix
       ? clone.replace(/^<[\w:-]+ data-visual-id="[^"]+"/, opening => `${opening} data-visual-gap-before="${prefix.length}" data-visual-gap-after="${suffix.length}"`)
       : clone
-    return patch(source, [{ start: absolute, end: absolute, text: prefix + markedGap + suffix }])
+    return spliceContent(source, destination, insertAt, insertAt, prefix + markedGap + suffix)
   }
   const { slide, root } = slideInfo(source, change.slideNumber, resolve)
   if (change.action === 'delete') {
     inspectDeletionSource(source, change, resolve)
     const node = element(root, change.path)
     const range = deletionRange(slide, node)
-    const contentStart = sourceContentStart(source, slide)
-    return patch(source, [{ start: contentStart + range.start, end: contentStart + range.end, text: '' }])
+    return spliceContent(source, slide, range.start, range.end, '')
   }
   if (!validPath(change.path) || !tagValid(change.tag)) throw new VisualSyncError('Invalid removal path')
   const node = element(root, change.path)
@@ -445,7 +442,5 @@ export function applyStructureChange(source: string, change: StructureChange, re
     || slide.content.slice(node.loc.start.offset - gapBefore, node.loc.start.offset) !== '\n'.repeat(gapBefore)
     || slide.content.slice(node.loc.end.offset, node.loc.end.offset + gapAfter) !== '\n'.repeat(gapAfter))
     throw new VisualSyncError('Clone separator changed', 409)
-  const contentStart = sourceContentStart(source, slide)
-  return patch(source, [{ start: contentStart + node.loc.start.offset - gapBefore,
-    end: contentStart + node.loc.end.offset + gapAfter, text: '' }])
+  return spliceContent(source, slide, node.loc.start.offset - gapBefore, node.loc.end.offset + gapAfter, '')
 }
