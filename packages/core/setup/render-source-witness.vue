@@ -3,7 +3,7 @@ import type { VNode } from 'vue'
 import { getCurrentInstance, nextTick, onBeforeUnmount, onErrorCaptured, onMounted, onUpdated, watch } from 'vue'
 import { useSlideContext } from '@slidev/client/context.ts'
 import type { EntryRenderStamp } from './render-source'
-import { commitRenderSource, failRenderSource, holdRenderSource, renderSourceTicket } from './render-source'
+import { commitRenderSource, failRenderSource, holdRenderSource, onRenderSourcePending, renderSourceTicket } from './render-source'
 
 const props = defineProps<{ stamp: EntryRenderStamp }>()
 const instance = getCurrentInstance()!
@@ -57,6 +57,7 @@ onErrorCaptured(() => {
 })
 onMounted(settle)
 onUpdated(settle)
+onRenderSourcePending(settle)
 watch(() => $slidev.nav.currentSlideNo, settle, { flush: 'post' })
 onBeforeUnmount(() => {
   disposed = true

@@ -195,6 +195,48 @@ test('production producer proves exact entry installation, not an HMR response o
   })
 })
 
+test('an installed HMR snapshot is proved when its delayed source event arrives', { timeout: 90_000 }, async () => {
+  await fixture(true, async ({ page, slides, url, initial, errors }) => {
+    await page.addInitScript(() => {
+      const NativeEventSource = window.EventSource
+      const delayed = []
+      window.holdSourceEvents = false
+      window.releaseSourceEvents = () => {
+        window.holdSourceEvents = false
+        for (const deliver of delayed.splice(0)) deliver()
+      }
+      window.EventSource = class extends NativeEventSource {
+        set onmessage(handler) {
+          super.onmessage = event => {
+            if (window.holdSourceEvents) delayed.push(() => handler.call(this, event))
+            else handler.call(this, event)
+          }
+        }
+      }
+    })
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    const first = await installed(page, initial)
+    let navigations = 0
+    page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++ })
+    const updated = deck('HMR installed before its source event')
+    await page.evaluate(() => { window.holdSourceEvents = true })
+    try {
+      await writeFile(slides, updated)
+      await page.waitForFunction(() => document.querySelector('.proof')?.textContent === 'HMR installed before its source event')
+      await noInstallation(page, updated)
+      assert.equal(await latestGeneration(page), first.renderGeneration)
+    } finally {
+      await page.evaluate(() => window.releaseSourceEvents())
+    }
+    await pendingAfter(page, first.renderGeneration)
+    const proof = await installed(page, updated)
+    assert.equal(proof.text, 'HMR installed before its source event')
+    assert.ok(proof.renderGeneration > first.renderGeneration)
+    assert.equal(navigations, 0)
+    assert.deepEqual(errors, [])
+  })
+})
+
 test('pending imports, compilation errors and runtime errors cannot prove installation', { timeout: 120_000 }, async () => {
   await fixture(true, async ({ page, slides, dir, url, initial }) => {
     await page.goto(url, { waitUntil: 'domcontentloaded' })
