@@ -1,4 +1,5 @@
 import type { AppContext } from '@slidev/types'
+import { shallowRef, watch } from 'vue'
 import initialSource from '#slidev/render-source'
 import { createRenderSourceReporter } from 'virtual:prezzi-holi-render-reporter'
 
@@ -8,7 +9,7 @@ export interface EntryRenderStamp {
 }
 
 const reporter = typeof window === 'undefined' ? null : createRenderSourceReporter()
-let expected: EntryRenderStamp | null = initialSource
+const expected = shallowRef<EntryRenderStamp | null>(initialSource)
 let generation = 0
 let failed = false
 let installed = false
@@ -29,9 +30,13 @@ export function failRenderSource() {
   reporter.failed(generation)
 }
 
+export function onRenderSourcePending(callback: () => void) {
+  watch(expected, callback, { flush: 'post' })
+}
+
 export function renderSourceTicket(stamp: EntryRenderStamp) {
-  if (!reporter || disposed || failed || !expected
-    || stamp.epoch !== expected.epoch || stamp.fingerprint !== expected.fingerprint) return null
+  if (!reporter || disposed || failed || !expected.value
+    || stamp.epoch !== expected.value.epoch || stamp.fingerprint !== expected.value.fingerprint) return null
   return generation
 }
 
@@ -48,12 +53,12 @@ export function commitRenderSource(ticket: number, stamp: EntryRenderStamp) {
 pending()
 
 const sourcePending = (stamp: EntryRenderStamp) => {
-  if (!expected || stamp.epoch <= expected.epoch) return
-  expected = stamp
+  if (!expected.value || stamp.epoch <= expected.value.epoch) return
+  expected.value = stamp
   pending()
 }
 const sourceFailed = (stamp: EntryRenderStamp) => {
-  if (stamp.epoch === expected?.epoch) failRenderSource()
+  if (stamp.epoch === expected.value?.epoch) failRenderSource()
 }
 
 const sourceEvents = reporter ? new EventSource(`${import.meta.env.BASE_URL}__prezzi_render_source_events`) : null
