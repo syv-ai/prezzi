@@ -168,6 +168,41 @@ The stage view is any slide with `?stage`: `setup/main.ts` marks `<html data-pre
 skips the editor, and `styles/index.css` hides the nav bar and, after 2 s without movement, the
 cursor. `setup/server-banner.ts` warns in presenter view when the dev server goes away.
 
+## Holi entry installation proof
+
+Holi starts the dev server with `HOLI_RENDER_BRIDGE_SCRIPT` set to an explicit
+absolute filesystem path to its browser ES module. The file must contain no secrets;
+core reads only that asset at startup and serves it as
+`virtual:prezzi-holi-render-reporter`, not through a filesystem endpoint. Use a
+self-contained module or same-origin absolute imports, not asset-relative imports.
+The module exports:
+
+```ts
+createRenderSourceReporter(): {
+  pending(renderGeneration: number): void
+  installed(value: { renderGeneration: number; fingerprint: string }): void
+  failed(renderGeneration: number): void
+  dispose(): void
+}
+```
+
+The host module owns nonce negotiation and transport. Core calls it with positive,
+monotonic client generations and lowercase SHA-256 fingerprints of the exact entry
+snapshot's UTF-8 bytes, including CRLF and Unicode. Installation comes from the
+current active slide's compiled module after its Vue subtree settles, not iframe
+load, a file read, an HTTP save response, or an outer wrapper. All entry edits,
+including comments-only edits, invalidate loaded slides; editor-held updates cannot
+report the new fingerprint until released and actually installed. The internal
+`/__prezzi_render_source_events` stream announces invalidation independently of
+pending HMR imports and contains no entry contents.
+
+Compilation/runtime failures and unresolved imports cannot report installation.
+Errors and loss of the source-event stream fail closed. The fingerprint covers
+**only the entry**, not imported Markdown, assets, siblings, animations, or arbitrary
+work scheduled after Vue settles. Without the host asset, ordinary Prezzi dev,
+build, and export need no Holi integration. See
+[the design decision](../../docs/adr/0001-entry-render-source-proof.md).
+
 ## Export
 
 In the dev server the nav bar's export menu asks the server (`/__prezzi_export`, local requests
