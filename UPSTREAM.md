@@ -36,6 +36,9 @@ last touched it: this list is what an upstream sync merges against.
 
 ### packages/client
 
+- `composables/useWakeLock.ts` — handles optional screen wake-lock request/release
+  rejections locally, so browser policy denial does not become an unhandled runtime
+  failure; enabled and permitted wake locks retain upstream behavior
 - `internals/NavControls.vue` — bar items centred, and a `slidev-nav-bar` class that `@prezzi/core` styles from its `--prezzi-*` tokens
 - `internals/SlideWrapper.vue` — in dev, cancels `slidev:before-rerender` for its slide when its clicks context has anything registered, so a hot update remounts that slide instead of re-rendering it (`node/vite/hmrRerender.ts`)
 - `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (the example Syv theme: its night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the theme

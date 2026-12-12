@@ -33,7 +33,7 @@ async function freePort() {
   return port
 }
 
-async function fixture(bridge, run) {
+async function fixture(bridge, run, { defaultWakeLock = false } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'prezzi-render-source-'))
   const slides = join(dir, 'slides.md')
   const asset = join(dir, 'reporter.mjs')
@@ -69,7 +69,8 @@ async function fixture(bridge, run) {
     }
     browser = await chromium.launch({ headless: true, env })
     const context = await browser.newContext()
-    await context.addInitScript(() => localStorage.setItem('slidev-wake-lock', 'false'))
+    if (!defaultWakeLock)
+      await context.addInitScript(() => localStorage.setItem('slidev-wake-lock', 'false'))
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', error => { errors.push(error.message); log += `\nBrowser error: ${error.message}` })
@@ -291,6 +292,42 @@ test('pending imports, compilation errors and runtime errors cannot prove instal
     await noInstallation(page, importFailure)
     assert.equal(await page.locator('.proof').count(), 0)
   })
+})
+
+test('default wake lock denied by iframe policy does not poison installation or mask runtime failures', { timeout: 90_000 }, async () => {
+  await fixture(true, async ({ page, slides, url, initial, errors }) => {
+    await page.route(`${url}/policy-host`, route => route.fulfill({
+      contentType: 'text/html',
+      headers: { 'Permissions-Policy': 'screen-wake-lock=()' },
+      body: `<iframe sandbox="allow-scripts allow-same-origin" src="${url}" style="width:100vw;height:100vh"></iframe>`,
+    }))
+    await page.goto(`${url}/policy-host`, { waitUntil: 'domcontentloaded' })
+    const frame = page.frames().find(frame => frame.parentFrame())
+    await frame.locator('.proof').first().waitFor()
+    const denial = await frame.evaluate(async () => {
+      try {
+        await navigator.wakeLock.request('screen')
+        return null
+      } catch (error) {
+        return error.name
+      }
+    })
+    assert.equal(denial, 'NotAllowedError')
+    const first = await installed(frame, initial)
+    assert.equal(first.text, 'Æble 🌍 e\u0301')
+    assert.deepEqual(errors, [])
+
+    const updated = deck('Policy-denied iframe hot update')
+    await writeFile(slides, updated)
+    const proof = await installed(frame, updated)
+    assert.equal(proof.text, 'Policy-denied iframe hot update')
+    assert.deepEqual(errors, [])
+
+    await frame.evaluate(() => { setTimeout(() => { Promise.reject(new Error('Unhandled iframe runtime regression')) }, 0) })
+    await frame.waitForFunction(generation => window.renderReports.some(report =>
+      report.kind === 'failed' && report.renderGeneration === generation), proof.renderGeneration)
+    assert.ok(errors.some(message => message.includes('Unhandled iframe runtime regression')))
+  }, { defaultWakeLock: true })
 })
 
 test('standalone Prezzi runs and hot updates without a Holi asset', { timeout: 90_000 }, async () => {
