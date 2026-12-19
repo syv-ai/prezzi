@@ -128,33 +128,81 @@ const decodeEntities = (value: string) => value.replace(/&(#x[\da-f]+|#\d+|amp|l
 const joinedText = (current: any): string => (current.children ?? []).map((child: any) =>
   child.type === NodeTypes.TEXT ? child.content : child.type === NodeTypes.ELEMENT ? joinedText(child) : '').join('')
 const plainText = (current: any): string => joinedText(current).replace(/\s+/g, ' ').trim()
+type MarkdownBlock = { start: number; end: number; tag: string; text: string; raw: string; nested?: boolean }
+const markdownStarter = /^\s*(?:#{1,6}\s|[-*+]\s|\d+\.\s|>|\|)/
+const tableDelimiter = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
+/**
+ * The text-bearing elements a slide's Markdown renders, each with its source span, so the
+ * editor can say that text is Markdown. Headings and paragraphs stand alone; text in a list
+ * item, quote or table cell is `nested` in the list, quote or table Markdown renders around
+ * it, so it is neither copied nor counted as a top-level element.
+ */
 function markdownBlocks(slide: any) {
-  const lines = slide.content.split('\n'), blocks: { start: number; end: number; tag: string; text: string; raw: string }[] = []
+  const lines = slide.content.split('\n'), blocks: MarkdownBlock[] = []
+  const add = (start: number, raw: string, tag: string, text: string, nested = false) => {
+    if (text.trim()) blocks.push({ start, end: start + raw.length, tag, text: text.replace(/\s+/g, ' ').trim(), raw, ...(nested && { nested }) })
+  }
   // Vue source spans distinguish authored HTML from Markdown lines inside a
   // multiline HTML container. Those lines are not top-level Markdown blocks.
   const htmlRanges = parseTemplate(slide.content, { comments: true }).children
     .filter((node: any) => node.type === NodeTypes.ELEMENT)
     .map((node: any) => ({ start: node.loc.start.offset, end: node.loc.end.offset }))
+  // Lines that carry on the text before them: not blank, HTML, fenced code or a new block.
+  const continues = (line: string | undefined) => line !== undefined && !!line.trim() && !/^\s*</.test(line)
+    && !markdownStarter.test(line) && !/^\s*(```|~~~)/.test(line)
   let offset = 0, fence = false
   for (let i = 0; i < lines.length;) {
     const line = lines[i]
     const intersectsHTML = htmlRanges.some(({ start, end }: { start: number; end: number }) => start < offset + line.length && end > offset)
     if (intersectsHTML) { offset += line.length + 1; i++; continue }
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; offset += line.length + 1; i++; continue }
-    if (fence || !line.trim() || /^\s*</.test(line)) { offset += line.length + 1; i++; continue }
+    if (fence || !line.trim() || /^\s*</.test(line) || /^\s*---+\s*$/.test(line)) { offset += line.length + 1; i++; continue }
     const heading = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/)
     if (heading) {
-      const start = offset, raw = line, tag = `h${heading[1].length}`
-      blocks.push({ start, end: start + raw.length, tag, text: heading[2].trim(), raw })
+      add(offset, line, `h${heading[1].length}`, heading[2])
       offset += line.length + 1; i++; continue
     }
-    if (/^\s*(?:[-*+]\s|\d+\.\s|>|\|)/.test(line) || /^\s*---+\s*$/.test(line)) { offset += line.length + 1; i++; continue }
-    const start = offset, parts = [line]; offset += line.length + 1; i++
-    while (i < lines.length && lines[i].trim() && !/^\s*</.test(lines[i]) && !/^\s*(?:#{1,6}\s|[-*+]\s|\d+\.\s|>|\|)/.test(lines[i]) && !/^\s*(```|~~~)/.test(lines[i])) {
-      parts.push(lines[i]); offset += lines[i].length + 1; i++
+    const item = line.match(/^\s*(?:[-*+]|\d+\.)\s+/)
+    if (item) {
+      const start = offset + item[0].length, parts = [line.slice(item[0].length)]
+      offset += line.length + 1; i++
+      while (continues(lines[i])) { parts.push(lines[i]); offset += lines[i].length + 1; i++ }
+      const raw = parts.join('\n')
+      add(start, raw, 'li', raw, true)
+      continue
     }
+    if (/^\s*>/.test(line)) {
+      // Each run of quoted text between quoted blank lines renders as one paragraph.
+      let start = 0, parts: string[] = []
+      const flush = () => { if (parts.length) add(start, slide.content.slice(start, offset - 1), 'p', parts.join(' '), true); parts = [] }
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        const marker = lines[i].match(/^\s*>\s?/)![0], text = lines[i].slice(marker.length)
+        if (!text.trim()) flush()
+        else { if (!parts.length) start = offset + marker.length; parts.push(text) }
+        offset += lines[i].length + 1; i++
+      }
+      flush()
+      continue
+    }
+    if (/^\s*\|/.test(line)) {
+      // A row above the delimiter row is the header; each cell is one element.
+      for (let row = 0; i < lines.length && /^\s*\|/.test(lines[i]); row++) {
+        const cells = lines[i], header = row === 0 && tableDelimiter.test(lines[i + 1] ?? '')
+        if (!tableDelimiter.test(cells)) {
+          const pipes = [...cells.matchAll(/(?<!\\)\|/g)].map(match => match.index!)
+          for (let p = 0; p < pipes.length; p++) {
+            const cell = cells.slice(pipes[p] + 1, pipes[p + 1] ?? cells.length)
+            add(offset + pipes[p] + 1 + (cell.length - cell.trimStart().length), cell.trim(), header ? 'th' : 'td', cell, true)
+          }
+        }
+        offset += cells.length + 1; i++
+      }
+      continue
+    }
+    const start = offset, parts = [line]; offset += line.length + 1; i++
+    while (continues(lines[i])) { parts.push(lines[i]); offset += lines[i].length + 1; i++ }
     const raw = parts.join('\n')
-    blocks.push({ start, end: start + raw.length, tag: 'p', text: raw.replace(/\s+/g, ' ').trim(), raw })
+    add(start, raw, 'p', raw)
   }
   return blocks
 }
@@ -163,6 +211,7 @@ function markdownReceipt(source: string, slideNumber: number, span?: MarkdownSpa
   const candidates = markdownBlocks(slide).filter(block => !span || block.start === span.start && block.end === span.end)
   if (candidates.length !== 1) throw new VisualSyncError(candidates.length ? 'Markdown source is ambiguous' : 'Markdown source no longer exists', 409)
   const block = candidates[0]
+  if (block.nested) throw new VisualSyncError('Only Markdown headings and paragraphs can be copied')
   return { kind: 'markdown', slideNumber, path: [], tag: block.tag, hash: hash(block.raw), className: '', text: decodeEntities(block.text), line: slide.start + slide.content.slice(0, block.start).split('\n').length + 1, span: { start: block.start, end: block.end } }
 }
 
@@ -347,7 +396,7 @@ export function applyStructureChange(source: string, change: StructureChange, re
     const parent = change.parentPath.length ? element(root, change.parentPath) : { children: root.children, loc: { start: { offset: 0 }, end: { offset: destination.content.length } } }
     const children = parent.children.filter((n: any) => n.type === NodeTypes.ELEMENT)
     const topLevel = !change.parentPath.length
-      ? [...children.map((node: any) => ({ offset: node.loc.start.offset, node })), ...markdownBlocks(destination).map(block => ({ offset: block.start, block }))]
+      ? [...children.map((node: any) => ({ offset: node.loc.start.offset, node })), ...markdownBlocks(destination).filter(block => !block.nested).map(block => ({ offset: block.start, block }))]
         .sort((a, b) => a.offset - b.offset)
       : children.map((node: any) => ({ offset: node.loc.start.offset, node }))
     // The client gives an HTML-sibling index for a same-slide root duplicate.

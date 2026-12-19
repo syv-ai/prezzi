@@ -931,6 +931,24 @@ test('Markdown headings and paragraphs create source-backed copy receipts and re
   assert.throws(() => applyStructureChange(deck, { action: 'insert', slideNumber: 1, source: { ...paragraph, span: { ...paragraph.span, start: paragraph.span.start + 1 } }, parentPath: [], index: 0 }), { status: 409 })
 })
 
+test('Markdown list, quote and table text is found as Markdown, and is not copied', () => {
+  const deck = '---\nlayout: default\n---\n# Plan\n\n- Bullet item\n- Second\n\n1. Ordered item\n\n> Quoted\n> text\n\n| Name | Role |\n| --- | --- |\n| Ada | Lead |\n\nAfter the table.\n'
+  const content = parseSync(deck, 'slides.md').slides[0].content
+  const found = (tag, text, path = [1, 0]) => inspectStructureSource(deck, 1, path, { tag, className: '', text, occurrence: 0, candidateCount: 1 })
+  for (const [tag, text, source = text] of [['li', 'Bullet item'], ['li', 'Ordered item'], ['p', 'Quoted text', 'Quoted\n> text'],
+    ['th', 'Role'], ['td', 'Ada'], ['td', 'Lead'], ['p', 'After the table.']]) {
+    const receipt = found(tag, text)
+    assert.equal(receipt.kind, 'markdown', `${tag} ${text}`)
+    assert.equal(receipt.tag, tag)
+    assert.equal(receipt.text, text)
+    assert.equal(content.slice(receipt.span.start, receipt.span.end), source)
+  }
+  assert.equal(inspectStructureSource(deck, 1, [], { tag: 'li', text: 'Second' }).kind, 'markdown')
+  // Only headings and paragraphs are copied as HTML; text inside a list, quote or table is not.
+  for (const [tag, text] of [['li', 'Bullet item'], ['p', 'Quoted text'], ['td', 'Ada']])
+    assert.throws(() => applyStructureChange(deck, { action: 'insert', slideNumber: 1, source: found(tag, text), parentPath: [], index: 1 }), { status: 400 })
+})
+
 test('mixed Markdown and styled HTML sources preserve descendants and reject ambiguous hints', () => {
   const deck = '---\nlayout: default\n---\n# Shared\n\n<div><span class="emphasis">Styled child</span></div>\n'
   const markdown = inspectStructureSource(deck, 1, [0], { tag: 'h1', text: 'Shared' })
