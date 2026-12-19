@@ -931,6 +931,41 @@ test('Markdown headings and paragraphs create source-backed copy receipts and re
   assert.throws(() => applyStructureChange(deck, { action: 'insert', slideNumber: 1, source: { ...paragraph, span: { ...paragraph.span, start: paragraph.span.start + 1 } }, parentPath: [], index: 0 }), { status: 409 })
 })
 
+test('a new text box is written into the slide body, never its frontmatter', () => {
+  const box = (slideNumber) => ({ action: 'author', slideNumber, identity: '12345678-1234-4234-8234-123456789abc', element: 'text', text: 'New', x: 50, y: 50, width: 30, height: 12 })
+  const added = /^<p class="body-prose" data-visual-inserted="text" data-visual-id="12345678-1234-4234-8234-123456789abc"[^>]*>New<\/p>$/
+  const slidesOf = (deck) => parseSync(deck, 'slides.md').slides
+
+  const normal = slidesOf(applyStructureChange('---\nlayout: default\n---\n<p>Body</p>\n', box(1)))
+  assert.deepEqual(normal[0].frontmatter, { layout: 'default' })
+  assert.match(normal[0].content, /^<p>Body<\/p>\n\n<p class="body-prose"/)
+
+  // The body's whole text also appears in the frontmatter.
+  const titled = slidesOf(applyStructureChange('---\nlayout: default\ntitle: Agenda\n---\nAgenda\n', box(1)))
+  assert.deepEqual(titled[0].frontmatter, { layout: 'default', title: 'Agenda' })
+  assert.match(titled[0].content, /^Agenda\n\n<p class="body-prose"/)
+
+  // An empty slide whose frontmatter ends the file, with no final newline.
+  const last = slidesOf(applyStructureChange('---\nlayout: default\n---\n<p>One</p>\n---\nlayout: default\n---', box(2)))
+  assert.equal(last.length, 2)
+  assert.deepEqual(last[1].frontmatter, { layout: 'default' })
+  assert.match(last[1].content, added)
+
+  // An empty slide followed at once by the next slide's separator.
+  const packed = slidesOf(applyStructureChange('---\nlayout: default\n---\n---\nlayout: default\n---\n<p>Two</p>\n', box(1)))
+  assert.equal(packed.length, 2)
+  assert.deepEqual(packed[0].frontmatter, { layout: 'default' })
+  assert.match(packed[0].content, added)
+  assert.deepEqual(packed[1].frontmatter, { layout: 'default' })
+  assert.equal(packed[1].content, '<p>Two</p>')
+})
+
+test('text edits find the slide body even when the frontmatter holds the same markup', () => {
+  const deck = '---\nlayout: default\ntitle: <p>Agenda</p>\n---\n<p>Agenda</p>\n'
+  const edited = applyVisualChanges(deck, [{ slideNumber: 1, target: { kind: 'html', path: [0], tag: 'p' }, textBefore: 'Agenda', textAfter: 'Plan', delta: { x: 0, y: 0 } }])
+  assert.equal(edited, '---\nlayout: default\ntitle: <p>Agenda</p>\n---\n<p>Plan</p>\n')
+})
+
 test('mixed Markdown and styled HTML sources preserve descendants and reject ambiguous hints', () => {
   const deck = '---\nlayout: default\n---\n# Shared\n\n<div><span class="emphasis">Styled child</span></div>\n'
   const markdown = inspectStructureSource(deck, 1, [0], { tag: 'h1', text: 'Shared' })
