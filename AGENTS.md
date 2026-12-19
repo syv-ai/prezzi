@@ -173,11 +173,15 @@ from the nav bar's export menu: core's dev server runs `prezzi export` on the de
 pop-out menu opens presenter view, a slides-only stage view (`?stage`) or the notes in the
 default browser; the deck's Holi tab must stay open, since it holds the server.
 
-The plugin ships two skills to a vault's agent: `holi/skills/using-prezzi` (decks in a vault,
-rendering, exporting, presenting, filing issues), whose `references` and `template.md` link to
-`.agents/skills/prezzi-dev/references` and `presentations/_template/slides.md`, and
-`.agents/skills/slidev`. To release, bump `version` in `holi-plugin.json`: Holi installs tags,
-and merging a bump to `main` tags that commit `v<version>` (`.github/workflows/holi-release.yml`,
+The plugin ships one skill to a vault's agent, `holi/skills/using-prezzi` (decks in a vault,
+rendering, exporting, presenting, filing issues). Holi copies it into the vault following its
+links: `template.md` links to `presentations/_template/slides.md`, and `references/` holds links
+to `.agents/skills/prezzi-dev/references/{authoring,audience}.md` and to `.agents/skills/slidev`.
+Holi never removes a skill a plugin stops listing, so the skill tells a vault's agent how to
+clear the separate `slidev` skill earlier versions installed.
+
+To release, bump `version` in `holi-plugin.json`: Holi installs tags, and merging a bump to
+`main` tags that commit `v<version>` (`.github/workflows/holi-release.yml`,
 `scripts/holi-release.mjs`). A PR that changes what the plugin ships (`packages/`, `examples/`,
 `holi/`, `bin/`, the skills) without a bump gets a warning; a version that goes backwards fails.
 
@@ -203,4 +207,5 @@ Skills live in `.agents/skills/`. Do not duplicate skill files elsewhere; link t
   (`authoring.md`, `audience.md`) are the rules for writing slides, shared with the vault
   skill `holi/skills/using-prezzi`.
 - **`slidev/`** — general Slidev knowledge, originally from a third-party skills manager and
-  now maintained here; refresh it against upstream (`slidevjs/slidev`) by hand.
+  now maintained here; refresh it against upstream (`slidevjs/slidev`) by hand. The vault
+  skill bundles it as `references/slidev/`.
