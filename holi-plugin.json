@@ -1,7 +1,7 @@
 {
   "id": "prezzi",
   "name": "Prezzi",
-  "version": "0.14.2",
+  "version": "0.14.5",
   "description": "Slide decks with prezzi: a folder ending in .deck opens as a live Slidev deck you can edit in the browser.",
   "folder": {
     "suffix": ".deck",
@@ -28,7 +28,6 @@
     "node_modules/"
   ],
   "skills": [
-    "holi/skills/using-prezzi",
-    ".agents/skills/slidev"
+    "holi/skills/using-prezzi"
   ]
 }
