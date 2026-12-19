@@ -21,7 +21,7 @@
     "prezzi": "node packages/cli/bin/prezzi.mjs",
     "prezzi:link": "mkdir -p \"$HOME/.local/bin\" && ln -sf \"$PWD/packages/cli/bin/prezzi.mjs\" \"$HOME/.local/bin/prezzi\" && echo \"Linked $HOME/.local/bin/prezzi -> $PWD\"",
     "engine:build": "pnpm --filter \"./packages/*\" build",
-    "test": "node --test packages/core/setup/*.test.mjs packages/core/setup/*.test.ts packages/core/directives/*.test.mjs packages/core/i18n/*.test.mjs packages/core/test/*.test.mjs packages/cli/test/*.test.mjs packages/slidev/node/vite/*.test.ts scripts/holi-release.test.mjs"
+    "test": "node --test packages/core/setup/*.test.mjs packages/core/setup/*.test.ts packages/core/directives/*.test.mjs packages/core/i18n/*.test.mjs packages/core/test/*.test.mjs packages/cli/test/*.test.mjs packages/slidev/node/vite/*.test.ts scripts/holi-release.test.mjs scripts/holi-slidev.test.mjs"
   },
   "devDependencies": {
     "@iconify-json/carbon": "^1.1.0",
