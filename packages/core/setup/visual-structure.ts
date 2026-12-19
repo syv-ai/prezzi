@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
 import { parseSync } from '@slidev/parser'
+import { createMarkdownExit } from 'markdown-exit'
 import { type SlideResolver, VisualSyncError, contentOffset, slideLayout, visibleSlide } from './visual-slides.ts'
 import { type ElementInput, type ElementKindName, elementKinds, insertedKind } from './visual-elements.ts'
 import { freshAudienceId } from './audience-markup.ts'
@@ -125,42 +126,119 @@ function slideInfo(source: string, slideNumber: number, resolve: SlideResolver =
 }
 
 export type RenderedHint = { tag?: string; className?: string; text?: string; identity?: string; occurrence?: number; candidateCount?: number }
-const decodeEntities = (value: string) => value.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, code) => {
-  if (code[0] === '#') return String.fromCodePoint(code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10))
-  return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" } as Record<string, string>)[code.toLowerCase()] ?? entity
-})
+const collapse = (text: string) => text.replace(/\s+/g, ' ').trim()
 // Spaces are collapsed once, over the whole text: a space at the edge of a nested tag
 // (`<span>Hello </span><strong>…`) is a space between words, as the browser renders it.
 const joinedText = (current: any): string => (current.children ?? []).map((child: any) =>
   child.type === NodeTypes.TEXT ? child.content : child.type === NodeTypes.ELEMENT ? joinedText(child) : '').join('')
-const plainText = (current: any): string => joinedText(current).replace(/\s+/g, ' ').trim()
+const plainText = (current: any): string => collapse(joinedText(current))
+/**
+ * A Markdown block's `text` is what the browser shows, without Markdown's inline syntax;
+ * `inline` is each formatting element inside it (`**bold**` renders as `strong`), which a
+ * click can select. `formatted` text is not copied: a plain HTML copy would drop the
+ * formatting. A `loose` list item renders its text in a `p` inside the `li`.
+ */
+type MarkdownBlock = { start: number; end: number; tag: string; text: string; raw: string; inline: { tag: string; text: string }[]
+  formatted: boolean; nested?: boolean; loose?: boolean }
+const inlineMarkdown = createMarkdownExit({ html: true })
+/** The text Markdown's inline syntax renders, and the text of each element it renders. */
+function renderInline(source: string) {
+  let text = ''
+  const open: { tag: string; text: string }[] = [], inline: { tag: string; text: string }[] = []
+  const append = (value: string) => { text += value; for (const element of open) element.text += value }
+  for (const token of inlineMarkdown.parseInline(source, {})[0]?.children ?? []) {
+    if (token.nesting === 1 && token.tag) open.push({ tag: token.tag, text: '' })
+    else if (token.nesting === -1 && token.tag) { const element = open.pop(); if (element) inline.push({ tag: element.tag, text: collapse(element.text) }) }
+    else if (token.type === 'code_inline') { append(token.content); inline.push({ tag: 'code', text: collapse(token.content) }) }
+    else if (token.type === 'softbreak' || token.type === 'hardbreak') append(' ')
+    else if (token.type === 'text' || token.type === 'text_special') append(token.content)
+  }
+  return { text: collapse(text), inline }
+}
+const markdownStarter = /^\s*(?:#{1,6}\s|[-*+]\s|\d+\.\s|>|\|)/
+const tableDelimiter = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
+/**
+ * The text-bearing elements a slide's Markdown renders, each with its source span, so the
+ * editor can say that text is Markdown. Headings and paragraphs stand alone; text in a list
+ * item, quote or table cell is `nested` in the list, quote or table Markdown renders around
+ * it, so it is neither copied nor counted as a top-level element.
+ */
 function markdownBlocks(slide: any) {
-  const lines = slide.content.split('\n'), blocks: { start: number; end: number; tag: string; text: string; raw: string }[] = []
+  const lines = slide.content.split('\n'), blocks: MarkdownBlock[] = []
+  const add = (start: number, raw: string, tag: string, source: string, nested = false) => {
+    const { text, inline } = renderInline(source)
+    if (text) blocks.push({ start, end: start + raw.length, tag, text, raw, inline, formatted: inline.length > 0, ...(nested && { nested }) })
+  }
+  // The items of the list being read, and where the last one ended. Items separated by a
+  // blank line make the whole list loose.
+  let list: MarkdownBlock[] = [], listEnd = -1, loose = false
   // Vue source spans distinguish authored HTML from Markdown lines inside a
   // multiline HTML container. Those lines are not top-level Markdown blocks.
   const htmlRanges = parseTemplate(slide.content, { comments: true }).children
     .filter((node: any) => node.type === NodeTypes.ELEMENT)
     .map((node: any) => ({ start: node.loc.start.offset, end: node.loc.end.offset }))
+  // Lines that carry on the text before them: not blank, HTML, fenced code or a new block.
+  const continues = (line: string | undefined) => line !== undefined && !!line.trim() && !/^\s*</.test(line)
+    && !markdownStarter.test(line) && !/^\s*(```|~~~)/.test(line)
   let offset = 0, fence = false
   for (let i = 0; i < lines.length;) {
     const line = lines[i]
     const intersectsHTML = htmlRanges.some(({ start, end }: { start: number; end: number }) => start < offset + line.length && end > offset)
     if (intersectsHTML) { offset += line.length + 1; i++; continue }
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; offset += line.length + 1; i++; continue }
-    if (fence || !line.trim() || /^\s*</.test(line)) { offset += line.length + 1; i++; continue }
+    if (fence || !line.trim() || /^\s*</.test(line) || /^\s*---+\s*$/.test(line)) { offset += line.length + 1; i++; continue }
     const heading = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/)
     if (heading) {
-      const start = offset, raw = line, tag = `h${heading[1].length}`
-      blocks.push({ start, end: start + raw.length, tag, text: heading[2].trim(), raw })
+      add(offset, line, `h${heading[1].length}`, heading[2])
       offset += line.length + 1; i++; continue
     }
-    if (/^\s*(?:[-*+]\s|\d+\.\s|>|\|)/.test(line) || /^\s*---+\s*$/.test(line)) { offset += line.length + 1; i++; continue }
-    const start = offset, parts = [line]; offset += line.length + 1; i++
-    while (i < lines.length && lines[i].trim() && !/^\s*</.test(lines[i]) && !/^\s*(?:#{1,6}\s|[-*+]\s|\d+\.\s|>|\|)/.test(lines[i]) && !/^\s*(```|~~~)/.test(lines[i])) {
-      parts.push(lines[i]); offset += lines[i].length + 1; i++
+    const item = line.match(/^\s*(?:[-*+]|\d+\.)\s+/)
+    if (item) {
+      const sameList = listEnd >= 0 && lines.slice(listEnd, i).every(other => !other.trim())
+      if (!sameList) { list = []; loose = false }
+      if (sameList && i > listEnd) loose = true
+      const start = offset + item[0].length, parts = [line.slice(item[0].length)]
+      offset += line.length + 1; i++
+      while (continues(lines[i])) { parts.push(lines[i]); offset += lines[i].length + 1; i++ }
+      const raw = parts.join('\n'), count = blocks.length
+      add(start, raw, 'li', raw, true)
+      list.push(...blocks.slice(count))
+      if (loose) for (const other of list) other.loose = true
+      listEnd = i
+      continue
     }
+    if (/^\s*>/.test(line)) {
+      // Each run of quoted text between quoted blank lines renders as one paragraph.
+      let start = 0, parts: string[] = []
+      const flush = () => { if (parts.length) add(start, slide.content.slice(start, offset - 1), 'p', parts.join(' '), true); parts = [] }
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        const marker = lines[i].match(/^\s*>\s?/)![0], text = lines[i].slice(marker.length)
+        if (!text.trim()) flush()
+        else { if (!parts.length) start = offset + marker.length; parts.push(text) }
+        offset += lines[i].length + 1; i++
+      }
+      flush()
+      continue
+    }
+    if (/^\s*\|/.test(line)) {
+      // A row above the delimiter row is the header; each cell is one element.
+      for (let row = 0; i < lines.length && /^\s*\|/.test(lines[i]); row++) {
+        const cells = lines[i], header = row === 0 && tableDelimiter.test(lines[i + 1] ?? '')
+        if (!tableDelimiter.test(cells)) {
+          const pipes = [...cells.matchAll(/(?<!\\)\|/g)].map(match => match.index!)
+          for (let p = 0; p < pipes.length; p++) {
+            const cell = cells.slice(pipes[p] + 1, pipes[p + 1] ?? cells.length)
+            add(offset + pipes[p] + 1 + (cell.length - cell.trimStart().length), cell.trim(), header ? 'th' : 'td', cell, true)
+          }
+        }
+        offset += cells.length + 1; i++
+      }
+      continue
+    }
+    const start = offset, parts = [line]; offset += line.length + 1; i++
+    while (continues(lines[i])) { parts.push(lines[i]); offset += lines[i].length + 1; i++ }
     const raw = parts.join('\n')
-    blocks.push({ start, end: start + raw.length, tag: 'p', text: raw.replace(/\s+/g, ' ').trim(), raw })
+    add(start, raw, 'p', raw)
   }
   return blocks
 }
@@ -169,7 +247,23 @@ function markdownReceipt(source: string, slideNumber: number, span?: MarkdownSpa
   const candidates = markdownBlocks(slide).filter(block => !span || block.start === span.start && block.end === span.end)
   if (candidates.length !== 1) throw new VisualSyncError(candidates.length ? 'Markdown source is ambiguous' : 'Markdown source no longer exists', 409)
   const block = candidates[0]
-  return { kind: 'markdown', slideNumber, path: [], tag: block.tag, hash: hash(block.raw), className: '', text: decodeEntities(block.text), line: slide.start + slide.content.slice(0, block.start).split('\n').length + 1, span: { start: block.start, end: block.end } }
+  if (block.nested || block.formatted) throw new VisualSyncError('Only unformatted Markdown headings and paragraphs can be copied')
+  return markdownBlockReceipt(slide, slideNumber, block)
+}
+const markdownBlockReceipt = (slide: any, slideNumber: number, block: MarkdownBlock) => ({ kind: 'markdown' as const, slideNumber, path: [] as [], tag: block.tag,
+  hash: hash(block.raw), className: '' as const, text: block.text, line: slide.start + slide.content.slice(0, block.start).split('\n').length + 1, span: { start: block.start, end: block.end } })
+/**
+ * The Markdown blocks that render an element with the hinted tag and text, in source order:
+ * the block's own element (a loose list item's `p` too), or formatting inside it, once per
+ * matching element.
+ */
+function markdownMatches(slide: any, hint: RenderedHint): MarkdownBlock[] {
+  if (hint.text === undefined) return []
+  const text = collapse(hint.text), tag = hint.tag?.toLowerCase()
+  return markdownBlocks(slide).flatMap(block => [
+    ...block.text === text && (!tag || tag === block.tag || block.loose && tag === 'p') ? [block] : [],
+    ...block.inline.filter(element => element.text === text && (!tag || tag === element.tag)).map(() => block),
+  ])
 }
 
 /** Returns a verified clipboard receipt. Hints recover unique raw HTML nodes after DOM/source path drift. */
@@ -177,17 +271,15 @@ export function inspectStructureSource(source: string, slideNumber: number, path
   if (!validPath(path)) throw new VisualSyncError('Invalid source path')
   const { slide, root } = slideInfo(source, slideNumber, resolve)
   if (!path.length && hint?.text !== undefined) {
-    const candidates = markdownBlocks(slide).filter(block => decodeEntities(block.text) === hint.text!.replace(/\s+/g, ' ').trim()
-      && (!hint.tag || hint.tag.toLowerCase() === block.tag))
+    const candidates = markdownMatches(slide, hint)
     if (candidates.length !== 1) throw new VisualSyncError(candidates.length ? 'Markdown source is ambiguous' : 'Rendered source no longer matches', 409)
-    const block = candidates[0]
-    return { kind: 'markdown' as const, slideNumber, path: [] as [], tag: block.tag, hash: hash(block.raw), className: '', text: decodeEntities(block.text), line: slide.start + slide.content.slice(0, block.start).split('\n').length + 1, span: { start: block.start, end: block.end } }
+    return markdownBlockReceipt(slide, slideNumber, candidates[0])
   }
   let node: any
   try { node = element(root, path) } catch { /* Resolve below by rendered hints. */ }
   const matches = (candidate: any) => (!hint?.tag || candidate.tag.toLowerCase() === hint.tag.toLowerCase())
     && (hint?.className === undefined || (attr(candidate, 'class') ?? '') === hint.className)
-    && (hint?.text === undefined || plainText(candidate) === hint.text.replace(/\s+/g, ' ').trim())
+    && (hint?.text === undefined || plainText(candidate) === collapse(hint.text))
   if (hint?.identity) {
     const identities: { node: any; path: number[] }[] = []
     const visitIdentity = (parent: any, parentPath: number[]) => parent.children.filter((child: any) => child.type === NodeTypes.ELEMENT).forEach((child: any, index: number) => {
@@ -211,18 +303,13 @@ export function inspectStructureSource(source: string, slideNumber: number, path
     }
     visit(root, [])
     if (!found.length && hint.text !== undefined) {
-      const markdown = markdownBlocks(slide).filter(block => decodeEntities(block.text) === hint.text!.replace(/\s+/g, ' ').trim()
-        && (!hint.tag || hint.tag.toLowerCase() === block.tag))
-      if (markdown.length === 1) {
-        const block = markdown[0]
-        return { kind: 'markdown' as const, slideNumber, path: [] as [], tag: block.tag, hash: hash(block.raw), className: '', text: decodeEntities(block.text), line: slide.start + slide.content.slice(0, block.start).split('\n').length + 1, span: { start: block.start, end: block.end } }
-      }
-      if (markdown.length > 1) throw new VisualSyncError('Markdown source is ambiguous', 409)
+      const markdown = markdownMatches(slide, hint)
+      if (markdown.length === 1) return markdownBlockReceipt(slide, slideNumber, markdown[0])
+      // Repeated Markdown text is told apart by its rendered occurrence, below.
+      if (markdown.length > 1 && hint.occurrence === undefined) throw new VisualSyncError('Markdown source is ambiguous', 409)
     }
     if (hint.occurrence !== undefined && hint.candidateCount !== undefined) {
-      const markdown = hint.text === undefined ? [] : markdownBlocks(slide).filter(block =>
-        decodeEntities(block.text) === hint.text!.replace(/\s+/g, ' ').trim()
-        && (!hint.tag || block.tag === hint.tag.toLowerCase()) && (!hint.className || !hint.className.trim()))
+      const markdown = hint.className?.trim() ? [] : markdownMatches(slide, hint)
       const candidates = [
         ...found.map(candidate => ({ ...candidate, order: candidate.node.loc.start.offset, kind: 'html' as const })),
         ...markdown.map(block => ({ block, order: block.start, kind: 'markdown' as const })),
@@ -230,10 +317,7 @@ export function inspectStructureSource(source: string, slideNumber: number, path
       if (candidates.length !== hint.candidateCount || hint.occurrence < 0 || hint.occurrence >= candidates.length)
         throw new VisualSyncError('Rendered source candidate count changed', 409)
       const selected = candidates[hint.occurrence]
-      if (selected.kind === 'markdown') {
-        const block = selected.block
-        return { kind: 'markdown' as const, slideNumber, path: [] as [], tag: block.tag, hash: hash(block.raw), className: '', text: decodeEntities(block.text), line: slide.start + slide.content.slice(0, block.start).split('\n').length + 1, span: { start: block.start, end: block.end } }
-      }
+      if (selected.kind === 'markdown') return markdownBlockReceipt(slide, slideNumber, selected.block)
       node = selected.node; path = selected.path
     } else {
       if (found.length !== 1) throw new VisualSyncError(found.length ? 'Rendered source match is ambiguous' : 'Rendered source no longer matches', 409)
@@ -355,7 +439,7 @@ export function applyStructureChange(source: string, change: StructureChange, re
     const parent = change.parentPath.length ? element(root, change.parentPath) : { children: root.children, loc: { start: { offset: 0 }, end: { offset: destination.content.length } } }
     const children = parent.children.filter((n: any) => n.type === NodeTypes.ELEMENT)
     const topLevel = !change.parentPath.length
-      ? [...children.map((node: any) => ({ offset: node.loc.start.offset, node })), ...markdownBlocks(destination).map(block => ({ offset: block.start, block }))]
+      ? [...children.map((node: any) => ({ offset: node.loc.start.offset, node })), ...markdownBlocks(destination).filter(block => !block.nested).map(block => ({ offset: block.start, block }))]
         .sort((a, b) => a.offset - b.offset)
       : children.map((node: any) => ({ offset: node.loc.start.offset, node }))
     // The client gives an HTML-sibling index for a same-slide root duplicate.

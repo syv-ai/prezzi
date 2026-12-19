@@ -931,6 +931,54 @@ test('Markdown headings and paragraphs create source-backed copy receipts and re
   assert.throws(() => applyStructureChange(deck, { action: 'insert', slideNumber: 1, source: { ...paragraph, span: { ...paragraph.span, start: paragraph.span.start + 1 } }, parentPath: [], index: 0 }), { status: 409 })
 })
 
+test('Markdown list, quote and table text is found as Markdown, and is not copied', () => {
+  const deck = '---\nlayout: default\n---\n# Plan\n\n- Bullet item\n- Second\n\n1. Ordered item\n\n> Quoted\n> text\n\n| Name | Role |\n| --- | --- |\n| Ada | Lead |\n\nAfter the table.\n'
+  const content = parseSync(deck, 'slides.md').slides[0].content
+  const found = (tag, text, path = [1, 0]) => inspectStructureSource(deck, 1, path, { tag, className: '', text, occurrence: 0, candidateCount: 1 })
+  for (const [tag, text, source = text] of [['li', 'Bullet item'], ['li', 'Ordered item'], ['p', 'Quoted text', 'Quoted\n> text'],
+    ['th', 'Role'], ['td', 'Ada'], ['td', 'Lead'], ['p', 'After the table.']]) {
+    const receipt = found(tag, text)
+    assert.equal(receipt.kind, 'markdown', `${tag} ${text}`)
+    assert.equal(receipt.tag, tag)
+    assert.equal(receipt.text, text)
+    assert.equal(content.slice(receipt.span.start, receipt.span.end), source)
+  }
+  assert.equal(inspectStructureSource(deck, 1, [], { tag: 'li', text: 'Second' }).kind, 'markdown')
+  // Only headings and paragraphs are copied as HTML; text inside a list, quote or table is not.
+  for (const [tag, text] of [['li', 'Bullet item'], ['p', 'Quoted text'], ['td', 'Ada']])
+    assert.throws(() => applyStructureChange(deck, { action: 'insert', slideNumber: 1, source: found(tag, text), parentPath: [], index: 1 }), { status: 400 })
+})
+
+test('formatted Markdown text, loose list items and their formatting are found as Markdown, and are not copied', () => {
+  const deck = '---\nlayout: default\n---\n- A **bold** word\n- Plain\n\nBetween.\n\n- Loose *first*\n\n- Loose second\n\nSome *em*, `code`, [a link](https://example.com) and &amp;.\n\n| Who | **Lead** |\n| --- | --- |\n\n- Also **bold**\n'
+  const content = parseSync(deck, 'slides.md').slides[0].content
+  // The editor sends the text the browser renders, which has no Markdown syntax.
+  const found = (tag, text, occurrence = 0, candidateCount = 1) =>
+    inspectStructureSource(deck, 1, [1, 0], { tag, className: '', text, occurrence, candidateCount })
+  for (const [tag, text, source, occurrence, candidateCount] of [
+    ['li', 'A bold word', 'A **bold** word'],
+    // A loose list renders each item's text as a paragraph inside the item.
+    ['p', 'Loose first', 'Loose *first*'],
+    ['li', 'Loose first', 'Loose *first*'],
+    ['p', 'Loose second', 'Loose second'],
+    ['p', 'Some em, code, a link and &.', 'Some *em*, `code`, [a link](https://example.com) and &amp;.'],
+    ['th', 'Lead', '**Lead**'],
+    // A click on formatting inside Markdown text selects the formatting element.
+    ['strong', 'bold', 'A **bold** word', 0, 2],
+    ['em', 'first', 'Loose *first*'],
+    ['code', 'code', 'Some *em*, `code`, [a link](https://example.com) and &amp;.'],
+    ['strong', 'bold', 'Also **bold**', 1, 2],
+  ]) {
+    const receipt = found(tag, text, occurrence, candidateCount)
+    assert.equal(receipt.kind, 'markdown', `${tag} ${text}`)
+    assert.equal(content.slice(receipt.span.start, receipt.span.end), source, `${tag} ${text}`)
+  }
+  // A tight list's item is no paragraph.
+  assert.throws(() => found('p', 'Plain'), { status: 409 })
+  // Copying would drop the formatting, so formatted Markdown is not copied as HTML.
+  assert.throws(() => applyStructureChange(deck, { action: 'insert', slideNumber: 1, source: found('p', 'Some em, code, a link and &.'), parentPath: [], index: 0 }), { status: 400 })
+})
+
 test('a new text box is written into the slide body, never its frontmatter', () => {
   const box = (slideNumber) => ({ action: 'author', slideNumber, identity: '12345678-1234-4234-8234-123456789abc', element: 'text', text: 'New', x: 50, y: 50, width: 30, height: 12 })
   const added = /^<p class="body-prose" data-visual-inserted="text" data-visual-id="12345678-1234-4234-8234-123456789abc"[^>]*>New<\/p>$/

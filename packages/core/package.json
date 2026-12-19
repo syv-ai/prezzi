@@ -21,6 +21,7 @@
     "@vue/compiler-dom": "^3.5.39",
     "@vueuse/math": "catalog:frontend",
     "jpeg-js": "^0.4.4",
+    "markdown-exit": "catalog:prod",
     "uqr": "catalog:prod"
   },
   "peerDependencies": {
