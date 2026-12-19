@@ -142,6 +142,7 @@ export const en = {
     noImage: 'There is no image to insert.',
     inserted: 'The element is inserted. Undo to remove it.',
     slideMoved: 'The slide is moved. Undo to put it back.',
+    slideMoveOutside: 'slides.md was changed outside the editor, so the slide was not moved. Try again on the new version.',
     copied: 'Component copied.',
     pasted: 'Component pasted.',
     discarded: 'Unsynced changes discarded.',

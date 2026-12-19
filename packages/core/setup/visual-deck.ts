@@ -117,7 +117,7 @@ export async function syncDeckStructureChange(entry: string, expectedRevision: s
 export function syncDeckSlideMove(entry: string, expectedRevision: string, from: number, to: number, roots: string[] = [], written?: WrittenFiles): Promise<string> {
   return commitDeck(entry, roots, expectedRevision, deck => ({
     [entry]: moveSlideSource(deck.files[entry], from, to,
-      deck.slides.map(slide => ({ entryIndex: slide.entryIndex, imported: slide.filepath !== entry }))),
+      deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry }))),
   }), written)
 }
 

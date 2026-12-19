@@ -3,25 +3,23 @@ import { injectionSlideReorder, type SlideReorder } from '@slidev/client/constan
 import { slides } from '@slidev/client/logic/slides.ts'
 import type { App } from 'vue'
 import { editorUi } from './visual-editor-ui'
+import { slideMoveRefusal, slideStays } from './visual-slides'
 
 /**
  * Drag and drop in Slidev's slides overview (`o`), saved to slides.md by the visual
- * editor. The server decides (visual-slide-order.ts); these checks mirror it so the
- * overview offers no drag or drop place it would refuse: the first slide holds the
- * headmatter and stays first, and slides imported with `src:` stay with their import.
+ * editor. The overview offers only the moves the server would make: both check
+ * `slideMoveRefusal` (visual-slides.ts).
  */
-const file = (route: SlideRoute | undefined) => route?.meta.slide?.filepath
-const imported = (route: SlideRoute | undefined) => file(route) !== file(slides.value[0])
+const deck = () => slides.value.map((route: SlideRoute) => {
+  const file = route.meta.slide?.filepath ?? ''
+  return { file, imported: file !== slides.value[0]?.meta.slide?.filepath }
+})
+const inRange = (no: number) => Number.isInteger(no) && no >= 1 && no <= slides.value.length
+const editing = () => editorUi.active && editorUi.canInsert
 
 const slideReorder: SlideReorder = {
-  canMove: no => editorUi.active && editorUi.canInsert && no > 1 && !imported(slides.value[no - 1]),
-  canDrop(from, to) {
-    if (!slideReorder.canMove(from) || to < 2 || to > slides.value.length) return false
-    const rest = slides.value.toSpliced(from - 1, 1)
-    const [before, after] = [rest[to - 2], rest[to - 1]]
-    // Between two slides of one import there is no place in slides.md.
-    return !(after && imported(before) && imported(after) && file(before) === file(after))
-  },
+  canMove: no => editing() && inRange(no) && !slideStays(deck(), no),
+  canDrop: (from, to) => editing() && inRange(from) && inRange(to) && !slideMoveRefusal(deck(), from, to),
   move: (from, to) => editorUi.moveSlide(from, to),
 }
 

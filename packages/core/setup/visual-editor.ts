@@ -15,7 +15,7 @@ import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, res
 import { holdsKey, snapMove, snapResize, snapScale, snaps, type Box, type Guide } from './visual-snap'
 import { authoredTransforms, failureMessage, ForAuthor, gestureOwnership, lockedGesture, lockedTransformMessage, SaveRefused, saveFailureMessage, type Authored } from './visual-refusals'
 import { renderedVNode, restoreRendered } from './visual-rendered'
-import { isFrontmatterField } from './visual-slides'
+import { isFrontmatterField, slideAfterMove } from './visual-slides'
 import { t } from '../i18n/index.ts'
 import { caretPlaceholder, domMarkup, formattingLockedMessage, logicalLength, logicalOffset, positionAt, renderMarkup, selectOffsets } from './visual-format'
 import { applyInlineFormat, deleteInlineRange, type FormatChange, type Mark, inlineFormatsAt, inlineLength, inlinePlainText, inlineWordAt, insertInlineText, isListHost, isListMarkup, listToMarkup, markupSourceHtml, markupToList } from './visual-inline'
@@ -1234,7 +1234,7 @@ const VisualEditor = defineComponent({
         try {
           const { from, to } = entry.slideMove
           const [source, destination] = direction === 'undo' ? [to, from] : [from, to]
-          await postSlideMove(source, destination, { retry: false })
+          await postSlideMove(source, destination)
           clearSelection()
           history.step(direction); historyVersion.value++
           status.value = direction === 'undo' ? t.editor.undone : t.editor.redone
@@ -1432,9 +1432,20 @@ const VisualEditor = defineComponent({
       'move-first': () => t.editor.slideMove.first,
       'move-imported': () => t.editor.slideMove.imported,
     }
-    const postSlideMove = (from: number, to: number, options?: { retry?: boolean }) => postEdit('move', { from, to }, options).catch((error) => {
-      throw error instanceof SaveRefused && error.reason && error.reason in slideMoveRefusals ? new ForAuthor(slideMoveRefusals[error.reason]()) : error
-    })
+    // A move names slides by number, which a change elsewhere may give to other slides:
+    // it is never sent again against a changed file (OutsideChange), only refused.
+    // A copied element names its slide by number too, so it follows the move.
+    const postSlideMove = async (from: number, to: number) => {
+      try { await postEdit('move', { from, to }, { retry: false }) }
+      catch (error) {
+        throw error instanceof SaveRefused && error.reason && error.reason in slideMoveRefusals ? new ForAuthor(slideMoveRefusals[error.reason]()) : error
+      }
+      // A new receipt: history's paste steps hold the one they pasted from.
+      if (clipboardReceipt) {
+        const { receipt } = clipboardReceipt
+        clipboardReceipt = { ...clipboardReceipt, receipt: { ...receipt, slideNumber: slideAfterMove(receipt.slideNumber, from, to) } }
+      }
+    }
     // The slide's new number shows the moved slide once the deck reloads.
     const goToSlide = (no: number) => {
       const route = props.router?.currentRoute.value
@@ -1445,6 +1456,7 @@ const VisualEditor = defineComponent({
       if (locked.value || structuring || failed.value || composing || dragging) return
       structuring = true
       try {
+        if (pendingCopy) await pendingCopy
         if (!(await flushDrafts()) || locked.value) return
         syncing.value = true
         await postSlideMove(from, to)
@@ -1453,7 +1465,10 @@ const VisualEditor = defineComponent({
         historyVersion.value++
         status.value = t.editor.slideMoved
         goToSlide(to)
-      } catch (error) { failed.value = true; status.value = failureMessage(t.editor.action.moveSlide, error) }
+      } catch (error) {
+        if (error instanceof OutsideChange) status.value = t.editor.slideMoveOutside
+        else { failed.value = true; status.value = failureMessage(t.editor.action.moveSlide, error) }
+      }
       finally { syncing.value = false; structuring = false }
     }
     const deleteSelected = async () => {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { moveSlideSource } from './visual-slide-order.ts'
 import { deckRevision, loadDeck, syncDeckSlideMove } from './visual-deck.ts'
+import { slideAfterMove, slideMoveRefusal, slideStays } from './visual-slides.ts'
 
 // One deck, cut into the pieces a move carries: each visible slide with its
 // frontmatter, body and notes, and a hidden slide travelling with the one before it.
@@ -76,15 +77,15 @@ test('a move outside the deck is refused', () => {
 test('imported slides stay where their src: slide puts them', () => {
   // Visible: One, Two, A and B (imported by the src: slide), Three.
   const source = deck(one, two, stub, three)
-  const origins = [{ entryIndex: 0, imported: false }, { entryIndex: 1, imported: false },
-    { entryIndex: 2, imported: true }, { entryIndex: 2, imported: true }, { entryIndex: 3, imported: false }]
+  const origins = [{ entryIndex: 0, file: 'slides.md', imported: false }, { entryIndex: 1, file: 'slides.md', imported: false },
+    { entryIndex: 2, file: 'part.md', imported: true }, { entryIndex: 2, file: 'part.md', imported: true }, { entryIndex: 3, file: 'slides.md', imported: false }]
   assert.throws(() => moveSlideSource(source, 3, 2, origins), { reason: 'move-imported' })
   // Between A and B is inside the import.
   assert.throws(() => moveSlideSource(source, 2, 3, origins), { reason: 'move-imported' })
   const up = moveSlideSource(source, 5, 3, origins)
   assert.equal(up, deck(one, two, three, stub))
-  const after = [{ entryIndex: 0, imported: false }, { entryIndex: 1, imported: false },
-    { entryIndex: 2, imported: false }, { entryIndex: 3, imported: true }, { entryIndex: 3, imported: true }]
+  const after = [{ entryIndex: 0, file: 'slides.md', imported: false }, { entryIndex: 1, file: 'slides.md', imported: false },
+    { entryIndex: 2, file: 'slides.md', imported: false }, { entryIndex: 3, file: 'part.md', imported: true }, { entryIndex: 3, file: 'part.md', imported: true }]
   assert.equal(moveSlideSource(up, 3, 5, after), source)
 })
 
@@ -106,4 +107,28 @@ test('the deck moves a slide on disk, and refuses an imported one', async () => 
     assert.equal(await readFile(entry, 'utf8'), source)
   }
   finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('the overview and the server refuse the same moves', () => {
+  // What the overview knows of each slide: its file, and whether that is not the entry.
+  const at = (file, imported = file !== 'slides.md') => ({ file, imported })
+  const deck = [at('slides.md'), at('slides.md'), at('part.md'), at('part.md'), at('slides.md')]
+  assert.equal(slideMoveRefusal(deck, 2, 5), undefined)
+  assert.equal(slideMoveRefusal(deck, 5, 2), undefined)
+  assert.equal(slideMoveRefusal(deck, 1, 2), 'move-first')
+  assert.equal(slideMoveRefusal(deck, 5, 1), 'move-first')
+  assert.equal(slideMoveRefusal(deck, 3, 5), 'move-imported')
+  // Between two slides of one imported file, whichever src: slide imports them.
+  assert.equal(slideMoveRefusal(deck, 2, 3), 'move-imported')
+  assert.equal(slideMoveRefusal(deck, 5, 4), 'move-imported')
+  assert.equal(slideMoveRefusal(deck, 5, 3), undefined)
+  assert.deepEqual([1, 2, 3, 4, 5].map(no => slideStays(deck, no)), ['move-first', undefined, 'move-imported', 'move-imported', undefined])
+})
+
+test('a slide number follows a move: the moved slide and the ones it passed', () => {
+  // Slide 2 becomes 4: 3 and 4 shift up to 2 and 3.
+  assert.deepEqual([1, 2, 3, 4, 5].map(no => slideAfterMove(no, 2, 4)), [1, 4, 2, 3, 5])
+  assert.deepEqual([1, 2, 3, 4, 5].map(no => slideAfterMove(no, 4, 2)), [1, 3, 4, 2, 5])
+  // The reverse move maps every number back.
+  for (const no of [1, 2, 3, 4, 5]) assert.equal(slideAfterMove(slideAfterMove(no, 2, 4), 4, 2), no)
 })

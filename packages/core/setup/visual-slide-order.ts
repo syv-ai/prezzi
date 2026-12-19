@@ -1,11 +1,11 @@
 import { parseSync } from '@slidev/parser'
-import { VisualSyncError } from './visual-slides.ts'
+import { VisualSyncError, slideMoveRefusal } from './visual-slides.ts'
 
 /**
  * Where a visible deck slide comes from in the entry file: its own slide there, or the
  * `src:` slide that imports it from another file (`imported`).
  */
-export interface SlideOrigin { entryIndex: number; imported: boolean }
+export interface SlideOrigin { entryIndex: number; file: string; imported: boolean }
 
 /**
  * Moves visible slide `from` so that it becomes slide `to`, as a cut and paste of the
@@ -18,6 +18,7 @@ export interface SlideOrigin { entryIndex: number; imported: boolean }
  * hidden slide travels with the visible slide before it, and undo is the reverse move.
  * The first unit holds the deck's headmatter: it never moves and nothing goes before it.
  * Slides imported with `src:` move only with their `src:` slide, and that is not offered.
+ * The refusals are `slideMoveRefusal` (visual-slides.ts), which the overview checks too.
  *
  * `origins` maps each visible slide to the entry file (visual-deck.ts reads them from
  * Slidev's loader); without it the file is a deck of its own and its visible slides.
@@ -27,15 +28,12 @@ export function moveSlideSource(source: string, from: number, to: number, origin
   if (![from, to].every(no => Number.isInteger(no) && no >= 1 && no <= count))
     throw new VisualSyncError('Slide no longer exists', 409)
   if (from === to) return source
-  if (from === 1 || to === 1) throw new VisualSyncError('The first slide holds the headmatter and stays first', 400, 'move-first')
+  const refusal = slideMoveRefusal(origins, from, to)
+  if (refusal) throw new VisualSyncError(refusal === 'move-first' ? 'The first slide holds the headmatter and stays first'
+    : 'Slides imported with src: stay with their import', 400, refusal)
   const moving = origins[from - 1]
-  if (moving.imported) throw new VisualSyncError('Slides imported with src: cannot be moved', 400, 'move-imported')
-  const rest = origins.toSpliced(from - 1, 1)
-  // The slide lands between these two; within one import there is no place for it.
-  const before = rest[to - 2]
-  const after = rest[to - 1]
-  if (after && after.entryIndex === before.entryIndex)
-    throw new VisualSyncError('Slides cannot be moved into the middle of an import', 400, 'move-imported')
+  // The slide lands after this one's unit.
+  const before = origins.toSpliced(from - 1, 1)[to - 2]
 
   const lines = source.split('\n')
   const lineStarts = [0]
@@ -68,5 +66,5 @@ export function moveSlideSource(source: string, from: number, to: number, origin
 function ownOrigins(source: string): SlideOrigin[] {
   return parseSync(source, '').slides
     .filter(slide => !slide.frontmatter.hide && !slide.frontmatter.disabled)
-    .map(slide => ({ entryIndex: slide.index, imported: false }))
+    .map(slide => ({ entryIndex: slide.index, file: '', imported: false }))
 }

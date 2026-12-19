@@ -140,6 +140,7 @@ export const da: Messages = {
     noImage: 'Der er intet billede at indsætte.',
     inserted: 'Elementet er indsat. Fortryd for at fjerne det.',
     slideMoved: 'Sliden er flyttet. Fortryd for at flytte den tilbage.',
+    slideMoveOutside: 'slides.md er ændret udefra, så sliden blev ikke flyttet. Prøv igen i den nye version.',
     copied: 'Komponent kopieret.',
     pasted: 'Komponent indsat.',
     discarded: 'Ikke-synkroniserede ændringer kasseret.',
