@@ -6,6 +6,7 @@ import { applyVisualChanges, inspectPropSource, revision, type VisualChange } fr
 import { type LineEnding, lineEnding, toLF, withLineEnding } from './eol.ts'
 import { type SlideResolver, VisualSyncError } from './visual-slides.ts'
 import type { PropTarget } from './visual-props.ts'
+import { moveSlideSource } from './visual-slide-order.ts'
 import { applyStructureChange, inspectDeletionSource, inspectStructureSource, type DeletionReceipt, type ElementPath, type RenderedHint, type StructureChange } from './visual-structure.ts'
 
 // The editor addresses slides by their number in the visible deck. Slidev's
@@ -13,7 +14,11 @@ import { applyStructureChange, inspectDeletionSource, inspectStructureSource, ty
 // imports (with page ranges) into other files. Resolving through it means an
 // edit always lands in the file and slide the presenter is looking at.
 
-type SlideLocation = { filepath: string; index: number }
+/**
+ * A visible slide's file and index there, and the entry file's slide it comes from: itself, or
+ * the `src:` slide that imports it.
+ */
+type SlideLocation = { filepath: string; index: number; entryIndex: number }
 /**
  * A deck as the editor edits it: each file's text with LF line breaks (eol.ts), the line ending
  * to write it back with, and the revision of the bytes on disk.
@@ -33,7 +38,8 @@ export async function loadDeck(entry: string, roots: string[] = []): Promise<Dec
     return files[path]
   }
   const data = await load({ roots, userRoot: dirname(entry) }, entry, read)
-  return { entry, files, endings, revision: diskRevision(disk), slides: data.slides.map(slide => ({ filepath: slide.source.filepath, index: slide.source.index })) }
+  return { entry, files, endings, revision: diskRevision(disk), slides: data.slides.map(slide => ({ filepath: slide.source.filepath, index: slide.source.index,
+    entryIndex: (slide.importChain?.[0] ?? slide.source).index })) }
 }
 
 /** One revision for the whole deck. A single-file deck keeps its plain source revision. */
@@ -122,6 +128,14 @@ export async function syncDeckStructureChange(entry: string, expectedRevision: s
   return { revision: nextRevision,
     ...(operation.action === 'insert' || operation.action === 'author' ? { identity: operation.identity } : {}),
     ...(saved ? { deletionToken: saved.receipt.token } : {}) }
+}
+
+/** Moves visible slide `from` to become slide `to`, within the entry file (visual-slide-order.ts). */
+export function syncDeckSlideMove(entry: string, expectedRevision: string, from: number, to: number, roots: string[] = [], written?: WrittenFiles): Promise<string> {
+  return commitDeck(entry, roots, expectedRevision, deck => ({
+    [entry]: moveSlideSource(deck.files[entry], from, to,
+      deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry }))),
+  }), written)
 }
 
 export async function inspectDeckStructure(entry: string, slideNumber: number, path: ElementPath, hint?: RenderedHint, roots: string[] = []) {

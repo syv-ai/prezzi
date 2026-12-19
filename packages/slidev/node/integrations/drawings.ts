@@ -51,11 +51,13 @@ export async function writeDrawings(options: ResolvedSlidevOptions, drawing: Rec
 
   return Promise.all(
     Object.entries(drawing).map(async ([key, value]) => {
+      const file = join(dir, `${key}.svg`)
+      // A cleared drawing removes its file, so it does not come back on the next start.
       if (!value)
-        return
+        return fs.rm(file, { force: true })
 
       const svg = `${SVG_HEAD}\n${value}\n</svg>`
-      await fs.writeFile(join(dir, `${key}.svg`), svg, 'utf-8')
+      await fs.writeFile(file, svg, 'utf-8')
     }),
   )
 }

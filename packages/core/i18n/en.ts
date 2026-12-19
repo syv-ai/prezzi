@@ -141,11 +141,18 @@ export const en = {
     pickFile: 'Pick a file.',
     noImage: 'There is no image to insert.',
     inserted: 'The element is inserted. Undo to remove it.',
+    slideMoved: 'The slide is moved. Undo to put it back.',
+    slideMoveOutside: 'slides.md was changed outside the editor, so the slide was not moved. Try again on the new version.',
     copied: 'Component copied.',
     pasted: 'Component pasted.',
     discarded: 'Unsynced changes discarded.',
     /** Infinitives for "Could not …" (failureMessage in setup/visual-refusals.ts). */
-    action: { copy: 'copy', paste: 'paste', delete: 'delete the element', undo: 'undo', redo: 'redo' },
+    action: { copy: 'copy', paste: 'paste', delete: 'delete the element', undo: 'undo', redo: 'redo', moveSlide: 'move the slide' },
+    /** Why a slide cannot move in the overview (setup/visual-slide-order.ts); after "Could not move the slide: ". */
+    slideMove: {
+      first: 'the first slide holds the deck\'s settings, so it stays first.',
+      imported: 'the slide comes from another file (src: in slides.md), so it moves only with the slide that imports it.',
+    },
     /** What slides.md holds by hand, as the refusals name it. */
     authored: { width: 'the width', size: 'the size', rotation: 'the rotation', position: 'the position' },
     refusal: {

@@ -16,7 +16,7 @@ import { createAudiencePlugin } from './audience-plugin'
 import { uneditablePropText } from './prop-text-check'
 import { readLanguage } from '@prezzi/cli/lib/language-config.mjs'
 import { resolveLanguage, setLanguage } from '../i18n'
-import { inspectDeckProp, inspectDeckStructure, loadDeck, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck'
+import { inspectDeckProp, inspectDeckStructure, loadDeck, syncDeckSlideMove, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck'
 
 const MAX_BODY = 256 * 1024
 
@@ -293,7 +293,7 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
           setTimeout(() => void server.restart(), 50)
           return
         }
-        if (req.method !== 'POST' || !['/sync', '/structure'].includes(req.url ?? '')) return fail(404, 'Unknown visual-edit route')
+        if (req.method !== 'POST' || !['/sync', '/structure', '/move'].includes(req.url ?? '')) return fail(404, 'Unknown visual-edit route')
         try {
           const chunks: Buffer[] = []
           let total = 0
@@ -304,9 +304,12 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
           }
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
           if (typeof body?.revision !== 'string' || !/^[a-f0-9]{64}$/.test(body.revision)) return fail(400, 'Invalid source revision')
+          // POST /move { revision, from, to }: slide `from` becomes slide `to` (visual-slide-order.ts).
           const next = pending.then(() => req.url === '/structure'
             ? syncDeckStructureChange(slidesPath, body.revision, body.change, roots, announce)
-            : syncDeckVisualChanges(slidesPath, body.revision, body.changes, roots, announce).then(revision => ({ revision })))
+            : req.url === '/move'
+              ? syncDeckSlideMove(slidesPath, body.revision, body.from, body.to, roots, announce).then(revision => ({ revision }))
+              : syncDeckVisualChanges(slidesPath, body.revision, body.changes, roots, announce).then(revision => ({ revision })))
           pending = next.then(() => {}, () => {})
           res.end(JSON.stringify(await next))
         } catch (error) {

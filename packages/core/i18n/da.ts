@@ -139,10 +139,16 @@ export const da: Messages = {
     pickFile: 'Vælg en fil.',
     noImage: 'Der er intet billede at indsætte.',
     inserted: 'Elementet er indsat. Fortryd for at fjerne det.',
+    slideMoved: 'Sliden er flyttet. Fortryd for at flytte den tilbage.',
+    slideMoveOutside: 'slides.md er ændret udefra, så sliden blev ikke flyttet. Prøv igen i den nye version.',
     copied: 'Komponent kopieret.',
     pasted: 'Komponent indsat.',
     discarded: 'Ikke-synkroniserede ændringer kasseret.',
-    action: { copy: 'kopiere', paste: 'indsætte', delete: 'slette elementet', undo: 'fortryde', redo: 'gendanne' },
+    action: { copy: 'kopiere', paste: 'indsætte', delete: 'slette elementet', undo: 'fortryde', redo: 'gendanne', moveSlide: 'flytte sliden' },
+    slideMove: {
+      first: 'den første slide holder præsentationens indstillinger, så den bliver forrest.',
+      imported: 'sliden kommer fra en anden fil (src: i slides.md), så den flytter kun med sliden, der importerer den.',
+    },
     authored: { width: 'bredden', size: 'størrelsen', rotation: 'drejningen', position: 'placeringen' },
     refusal: {
       saveAuthored: what => `Kunne ikke gemme: ${what} er skrevet direkte i slides.md, så den kan ikke ændres her. Kassér fjerner alle ændringer, der ikke er gemt, så kopiér først dem, du vil beholde.`,

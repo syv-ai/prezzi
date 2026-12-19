@@ -6,6 +6,7 @@ import { isStage } from './views'
 import { setupServerBanner } from './server-banner'
 import { setLanguage } from '../i18n'
 import { setupRenderSource } from './render-source'
+import { setupSlideReorder } from './slide-reorder'
 
 export default defineAppSetup(({ app, router }) => {
   // Resolved by the dev server's prezzi-language plugin (deck, then machine, then English).
@@ -18,7 +19,11 @@ export default defineAppSetup(({ app, router }) => {
   // and no cursor once the mouse rests. Read once: Slidev's navigation drops the query.
   const stage = isStage(location.search)
   if (stage) setupStage()
-  else setupVisualEditor(router)
+  else {
+    setupVisualEditor(router)
+    // Reordering in the overview is offered only while the editor runs (dev), which saves it.
+    setupSlideReorder(app)
+  }
   if (!stage) setupServerBanner(router)
   setupAudience()
 })

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useEventListener } from '@vueuse/core'
-import { computed, ref, watchEffect } from 'vue'
+import { computed, inject, ref, watchEffect } from 'vue'
 import { createFixedClicks } from '../composables/useClicks'
 import { useNav } from '../composables/useNav'
-import { CLICKS_MAX } from '../constants'
+import { CLICKS_MAX, injectionSlideReorder } from '../constants'
 import { pathPrefix } from '../env'
 import { currentOverviewPage, overviewRowCount } from '../logic/overview'
 import { isScreenshotSupported } from '../logic/screenshot'
@@ -50,6 +50,59 @@ const rowCount = computed(() => {
 })
 
 const keyboardBuffer = ref<string>('')
+
+// Drag and drop reordering, when an addon provides it. `marker` is where the dragged
+// slide would land: before or after the card under the pointer.
+const reorder = inject(injectionSlideReorder, undefined)
+const dragged = ref<number>()
+const marker = ref<{ no: number, side: 'before' | 'after' }>()
+const landing = computed(() => {
+  if (!dragged.value || !marker.value)
+    return undefined
+  const gap = marker.value.no + (marker.value.side === 'after' ? 1 : 0)
+  return gap > dragged.value ? gap - 1 : gap
+})
+
+function onDragStart(e: DragEvent, no: number) {
+  if (!reorder?.canMove(no))
+    return
+  dragged.value = no
+  e.dataTransfer!.effectAllowed = 'move'
+  e.dataTransfer!.setData('text/plain', String(no))
+}
+
+function onDragOver(e: DragEvent) {
+  const from = dragged.value
+  const card = (e.target as Element | null)?.closest<HTMLElement>('[data-overview-no]')
+  if (!from || !reorder)
+    return
+  if (card) {
+    const no = Number(card.dataset.overviewNo)
+    const rect = card.getBoundingClientRect()
+    marker.value = { no, side: e.clientX < rect.left + cardWidth.value / 2 ? 'before' : 'after' }
+    if (landing.value === from || !reorder.canDrop(from, landing.value!))
+      marker.value = undefined
+  }
+  if (marker.value) {
+    e.preventDefault()
+    e.dataTransfer!.dropEffect = 'move'
+  }
+}
+
+function onDrop(e: DragEvent) {
+  const from = dragged.value
+  const to = landing.value
+  onDragEnd()
+  if (!from || !to || !reorder)
+    return
+  e.preventDefault()
+  reorder.move(from, to)
+}
+
+function onDragEnd() {
+  dragged.value = undefined
+  marker.value = undefined
+}
 
 async function captureSlidesOverview() {
   showOverview.value = false
@@ -124,12 +177,24 @@ watchEffect(() => {
       <div
         class="grid gap-y-4 gap-x-8 w-full"
         :style="`grid-template-columns: repeat(auto-fit,minmax(${cardWidth}px,1fr))`"
+        @dragover="onDragOver"
+        @drop="onDrop"
       >
         <div
           v-for="(route, idx) of slides"
           :key="route.no"
           class="relative"
+          :class="dragged === route.no ? 'opacity-40' : ''"
+          :data-overview-no="route.no"
+          :draggable="reorder?.canMove(route.no) ? 'true' : undefined"
+          @dragstart="onDragStart($event, route.no)"
+          @dragend="onDragEnd"
         >
+          <div
+            v-if="marker?.no === route.no"
+            class="absolute top-0 bottom-0 w-1 rounded bg-primary pointer-events-none"
+            :style="`left: ${marker.side === 'before' ? -gap / 2 - 2 : cardWidth + gap / 2 - 2}px`"
+          />
           <div
             class="inline-block border rounded overflow-hidden bg-main hover:border-primary transition"
             :class="(focus(idx + 1) || currentOverviewPage === idx + 1) ? 'border-primary' : 'border-main'"

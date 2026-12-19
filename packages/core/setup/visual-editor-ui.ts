@@ -25,6 +25,8 @@ export const editorUi = reactive({
   undo: () => {},
   redo: () => {},
   discard: () => {},
+  /** Makes slide `from` slide `to` in slides.md (the overview's drag and drop and Alt/Option+arrows, setup/slide-reorder.ts); resolves true once moved. */
+  moveSlide: async (_from: number, _to: number): Promise<boolean> => false,
   /** Adds an element from the + menu to the shown slide; rejects with a message to show. */
   insert: async (_kind: ElementKindName, _source?: File | ElementInput) => {},
   /** Text is being edited and takes formatting; what its selected characters have. */

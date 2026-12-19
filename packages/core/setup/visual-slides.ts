@@ -38,6 +38,60 @@ export function slideLayout(slide: any, parsed: { slides: any[] }): string {
 }
 
 /**
+ * Why visible slide `from` cannot become slide `to` (both in range), or undefined when it
+ * can. The overview checks this before offering a drop (slide-reorder.ts) and the server
+ * before writing (visual-slide-order.ts), so they agree. `file` is the file a slide is
+ * written in; `imported` means not the deck's entry file (a `src:` import).
+ * - The first slide holds the deck's headmatter: it stays first.
+ * - An imported slide moves only with its `src:` slide, which is not offered.
+ * - Between two slides of one imported file there is no place in the entry file.
+ */
+export type SlideMoveRefusal = 'move-first' | 'move-imported'
+type MovedSlide = { file: string; imported: boolean }
+/** Why slide `no` cannot move anywhere, or undefined when it can be dragged. */
+export function slideStays(slides: MovedSlide[], no: number): SlideMoveRefusal | undefined {
+  if (no === 1) return 'move-first'
+  if (slides[no - 1].imported) return 'move-imported'
+}
+export function slideMoveRefusal(slides: MovedSlide[], from: number, to: number): SlideMoveRefusal | undefined {
+  const stays = slideStays(slides, from)
+  if (stays) return stays
+  if (to === 1) return 'move-first'
+  const rest = slides.toSpliced(from - 1, 1)
+  const [before, after] = [rest[to - 2], rest[to - 1]]
+  if (after?.imported && before.imported && after.file === before.file) return 'move-imported'
+}
+
+/** The number slide `no` has after slide `from` became slide `to`. */
+export function slideAfterMove(no: number, from: number, to: number): number {
+  if (no === from) return to
+  if (from < no && no <= to) return no - 1
+  if (to <= no && no < from) return no + 1
+  return no
+}
+
+/**
+ * What a drawings state (Slidev's, by slide number) must change after slide `from` became
+ * slide `to`, so each slide keeps its drawing. A number whose new slide has no drawing gets
+ * `''`, which clears the canvas shown there and, with `drawings.persist`, its file.
+ */
+export function drawingsAfterMove(drawings: Record<number, string | undefined>, from: number, to: number): Record<number, string> {
+  const patch: Record<number, string> = {}
+  for (let no = Math.min(from, to); no <= Math.max(from, to); no++) {
+    const drawing = drawings[slideAfterMove(no, to, from)] ?? ''
+    if (drawing !== (drawings[no] ?? '')) patch[no] = drawing
+  }
+  return patch
+}
+
+/** The number Alt/Option+arrow `key` gives slide `no` in the overview's grid, or undefined at the deck's edge. */
+export function slideKeyMove(no: number, key: 'left' | 'right' | 'up' | 'down', grid: { rowCount: number; total: number }): number | undefined {
+  const step = { left: -1, right: 1, up: -grid.rowCount, down: grid.rowCount }[key]
+  const to = Math.min(Math.max(no + step, 1), grid.total)
+  return to === no ? undefined : to
+}
+
+/**
  * Where a parsed slide's `content` starts in its `raw` text. The parser records the line the
  * body starts on (`contentStart`, a line of the file like `start`); `content` is that body
  * after any ```yaml block, trimmed. Searching `raw` for the content instead can match inside
