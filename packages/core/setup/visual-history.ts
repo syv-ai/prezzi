@@ -10,6 +10,8 @@ export interface HistoryEntry {
   format?: boolean
   structure?: { action: 'insert' | 'author' | 'remove'; slideNumber: number; identity: string; receipt?: unknown; parentPath?: number[]; index?: number; author?: AuthoredElement }
   deletion?: { slideNumber: number; target: { path: number[]; tag: string; hash: string }; token: string; deleted: boolean }
+  /** Slide `from` became slide `to` (the overview's drag and drop); undo is the move from `to` to `from`. */
+  slideMove?: { from: number; to: number }
 }
 
 const reverse = (change: VisualChange): VisualChange => ({
@@ -57,6 +59,10 @@ export function createVisualHistory() {
     },
     recordDeletion(deletion: NonNullable<HistoryEntry['deletion']>) {
       undo.push({ forward: [], backward: [], deletion })
+      redo.length = 0
+    },
+    recordSlideMove(slideMove: NonNullable<HistoryEntry['slideMove']>) {
+      undo.push({ forward: [], backward: [], slideMove })
       redo.length = 0
     },
     /** Forgets every step: they describe a file that has since changed elsewhere. */

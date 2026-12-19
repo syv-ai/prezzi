@@ -573,7 +573,7 @@ test('undo/redo groups typing, reverses drags, and invalidates redo after a new 
   assert.equal(history.undo[0].backward[0].textBefore, 'Shared AB')
   assert.equal(history.undo[0].backward[0].textAfter, 'Shared presentation')
   assert.match(editorSource, /__pi_visual_edit\/receipt/)
-  assert.match(editorSource, /__pi_visual_edit\/structure/)
+  assert.match(editorSource, /postEdit\('structure'/)
   assert.match(editorSource, /key === 'd'/)
   assert.match(editorSource, /data-visual-handle/)
   assert.match(editorSource, /handleNames\(selectionDraft\)\.map/)
@@ -1148,7 +1148,7 @@ test('when slides.md changes elsewhere the editor follows it, and undo starts ov
   // An agent's or the side editor's write used to fail the next save until a reload.
   assert.match(editorSource, /const followOutsideChange = async \(revision: string\) => \{\s*sourceRevision = revision\s*history\.clear\(\)/)
   assert.match(editorSource, /if \(!response\.ok && await changedOutside\(response\.status\)\) return/)
-  assert.match(editorSource, /if \(!retry\) throw new OutsideChange\(\)\s*return postStructure\(change, \{ retry: false \}\)/)
+  assert.match(editorSource, /if \(!retry\) throw new OutsideChange\(\)\s*return postEdit\(route, payload, \{ retry: false \}\)/)
   assert.match(editorSource, /import\.meta\.hot\?\.on\('vite:afterUpdate', checkOutsideChange\)/)
   const history = createVisualHistory()
   history.record([heading('Changed')])

@@ -70,8 +70,12 @@ const enableTextEditing = (node: HTMLElement, onEditableKeyDown: (event: Keyboar
   node.addEventListener('keydown', onEditableKeyDown)
 }
 
-/** The part of Slidev's router the editor needs: a hook after each navigation. */
-type SlideRouter = { afterEach: (hook: (to: { path: string }, from: { path: string }) => void) => () => void }
+/** The part of Slidev's router the editor needs: a hook after each navigation, and going to a slide. */
+type SlideRouter = {
+  afterEach: (hook: (to: { path: string }, from: { path: string }) => void) => () => void
+  push: (to: { path: string; query?: Record<string, unknown> }) => Promise<unknown>
+  currentRoute: { value: { name?: unknown; query: Record<string, unknown> } }
+}
 
 const VisualEditor = defineComponent({
   props: { router: { type: Object as () => SlideRouter | undefined, default: undefined } },
@@ -1225,6 +1229,20 @@ const VisualEditor = defineComponent({
       if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return
+      if (entry.slideMove) {
+        syncing.value = true
+        try {
+          const { from, to } = entry.slideMove
+          const [source, destination] = direction === 'undo' ? [to, from] : [from, to]
+          await postSlideMove(source, destination, { retry: false })
+          clearSelection()
+          history.step(direction); historyVersion.value++
+          status.value = direction === 'undo' ? t.editor.undone : t.editor.redone
+          goToSlide(destination)
+        } catch (error) { if (error instanceof OutsideChange) status.value = t.editor.outsideUndo; else { failed.value = true; status.value = failureMessage(direction === 'undo' ? t.editor.action.undo : t.editor.action.redo, error) } }
+        finally { syncing.value = false }
+        return
+      }
       if (entry.deletion) {
         syncing.value = true
         try {
@@ -1394,19 +1412,49 @@ const VisualEditor = defineComponent({
       if (!response.ok) throw new SaveRefused(result.error ?? `Prop receipt failed (${response.status})`, result.reason)
       return result.receipt as { kind: 'prop'; path: number[] }
     }
-    // An insert, delete or paste checks its own target, so after slides.md changed
-    // elsewhere it is sent again against the new file; an undo step is not.
-    const postStructure = async (change: Record<string, unknown>, { retry = true } = {}): Promise<any> => {
+    // An insert, delete, paste or slide move checks its own target, so after slides.md
+    // changed elsewhere it is sent again against the new file; an undo step is not.
+    const postEdit = async (route: 'structure' | 'move', payload: Record<string, unknown>, { retry = true } = {}): Promise<any> => {
       if (!sourceRevision) await loadRevision()
-      const response = await fetch('/__pi_visual_edit/structure', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, change }) })
+      const response = await fetch(`/__pi_visual_edit/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, ...payload }) })
       const result = await response.json()
       if (!response.ok && await changedOutside(response.status)) {
         if (!retry) throw new OutsideChange()
-        return postStructure(change, { retry: false })
+        return postEdit(route, payload, { retry: false })
       }
       if (!response.ok) throw new SaveRefused(result.error ?? 'Structural change failed', result.reason)
       sourceRevision = result.revision
       return result
+    }
+    const postStructure = (change: Record<string, unknown>, options?: { retry?: boolean }) => postEdit('structure', { change }, options)
+    // Why the server refused a slide move (visual-slide-order.ts), as the author is told.
+    const slideMoveRefusals: Record<string, () => string> = {
+      'move-first': () => t.editor.slideMove.first,
+      'move-imported': () => t.editor.slideMove.imported,
+    }
+    const postSlideMove = (from: number, to: number, options?: { retry?: boolean }) => postEdit('move', { from, to }, options).catch((error) => {
+      throw error instanceof SaveRefused && error.reason && error.reason in slideMoveRefusals ? new ForAuthor(slideMoveRefusals[error.reason]()) : error
+    })
+    // The slide's new number shows the moved slide once the deck reloads.
+    const goToSlide = (no: number) => {
+      const route = props.router?.currentRoute.value
+      if (!route) return
+      void props.router!.push({ path: route.name === 'presenter' ? `/presenter/${no}` : `/${no}`, query: { ...route.query, clicks: undefined } })
+    }
+    const moveSlide = async (from: number, to: number) => {
+      if (locked.value || structuring || failed.value || composing || dragging) return
+      structuring = true
+      try {
+        if (!(await flushDrafts()) || locked.value) return
+        syncing.value = true
+        await postSlideMove(from, to)
+        clearSelection()
+        history.recordSlideMove({ from, to })
+        historyVersion.value++
+        status.value = t.editor.slideMoved
+        goToSlide(to)
+      } catch (error) { failed.value = true; status.value = failureMessage(t.editor.action.moveSlide, error) }
+      finally { syncing.value = false; structuring = false }
     }
     const deleteSelected = async () => {
       if (locked.value || structuring || failed.value || composing || dragging) return
@@ -2098,6 +2146,7 @@ const VisualEditor = defineComponent({
     editorUi.redo = () => void runHistory('redo')
     editorUi.discard = discard
     editorUi.insert = insertElement
+    editorUi.moveSlide = (from, to) => void moveSlide(from, to)
     editorUi.applyFormat = formatSelection
     editorUi.colorPicker = { open: openColorPicker, preview: previewColor, close: closeColorPicker }
     watchEffect(() => {
