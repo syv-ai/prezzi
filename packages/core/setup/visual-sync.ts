@@ -6,9 +6,10 @@ import { getDefaultConfig, parseSync } from '@slidev/parser'
 import { fieldMarkup, fieldValue, isListHost, isListMarkup, markupSourceHtml, parseInlineMarkup, serializeInline } from './visual-inline.ts'
 import { sourceInlineMarkup } from './visual-inline-source.ts'
 import { applyStructureChange, type StructureChange } from './visual-structure.ts'
+import { lineEnding, toLF, withLineEnding } from './eol.ts'
 import { editorOwnsWidth, insertedKind, insertedTextBoxShape } from './visual-elements.ts'
 import { findPropNode, propSource, type PropTarget } from './visual-props.ts'
-import { type SlideResolver, VisualSyncError, isFrontmatterField, slideLayout, visibleSlide } from './visual-slides.ts'
+import { type SlideResolver, VisualSyncError, contentOffset, isFrontmatterField, slideLayout, visibleSlide } from './visual-slides.ts'
 
 export interface VisualChange {
   slideNumber: number
@@ -429,8 +430,7 @@ export function applyVisualChanges(source: string, changes: VisualChange[], file
     }
     else if (group.every(change => change.target.kind === 'html' || change.target.kind === 'prop') && layout === 'default') {
       if (!slide.content) throw new VisualSyncError('No slide HTML to edit')
-      const start = slide.raw.indexOf(slide.content)
-      if (start < 0) throw new VisualSyncError('Slide content not found')
+      const start = contentOffset(slide)
       const next = editHTML(slide.content, group)
       changedRaw = slide.raw.slice(0, start) + next + slide.raw.slice(start + slide.content.length)
     }
@@ -453,10 +453,12 @@ export function inspectPropSource(source: string, slideNumber: number, target: P
 }
 
 async function commitSource(filepath: string, expectedRevision: string, transform: (source: string) => string, beforeCommit?: () => Promise<void>): Promise<string> {
-  const source = await readFile(filepath, 'utf8')
-  if (revision(source) !== expectedRevision) throw new VisualSyncError('The deck changed since editing began. No changes were written.', 409)
-  const result = transform(source)
-  if (result === source) return expectedRevision
+  const disk = await readFile(filepath, 'utf8')
+  if (revision(disk) !== expectedRevision) throw new VisualSyncError('The deck changed since editing began. No changes were written.', 409)
+  const source = toLF(disk)
+  const next = transform(source)
+  if (next === source) return expectedRevision
+  const result = withLineEnding(next, lineEnding(disk))
   const tmp = join(dirname(filepath), `.visual-sync-${randomUUID()}.tmp`)
   try {
     await writeFile(tmp, result, { flag: 'wx' })

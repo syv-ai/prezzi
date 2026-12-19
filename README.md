@@ -102,6 +102,8 @@ Phones join through a small relay, [syv-ai/join](https://github.com/syv-ai/join)
 
 prezzi is also a plugin for [Holi](https://github.com/syv-ai/holi): in a vault, a folder named `<name>.deck` opens as a live deck you can edit and present.
 
+The plugin gives the vault's agent one skill, `using-prezzi`, with Slidev's own skill bundled in its references. Earlier versions also installed it as a separate `slidev` skill, and Holi does not remove it on update. If `.claude/skills/slidev/` is still in your vault and you have not edited it, delete it; the `using-prezzi` skill tells the agent how to check.
+
 ## What's in the repository
 
 ```text

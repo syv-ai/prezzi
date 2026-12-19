@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { parse as parseTemplate, NodeTypes } from '@vue/compiler-dom'
 import { parseSync } from '@slidev/parser'
 import { createMarkdownExit } from 'markdown-exit'
-import { type SlideResolver, VisualSyncError, slideLayout, visibleSlide } from './visual-slides.ts'
+import { type SlideResolver, VisualSyncError, contentOffset, slideLayout, visibleSlide } from './visual-slides.ts'
 import { type ElementInput, type ElementKindName, elementKinds, insertedKind } from './visual-elements.ts'
 import { freshAudienceId } from './audience-markup.ts'
 import { sourceInlineMarkup } from './visual-inline-source.ts'
@@ -94,17 +94,23 @@ function element(root: any, path: ElementPath) {
 function attr(node: any, name: string): string | undefined {
   return node.props.find((p: any) => p.type === NodeTypes.ATTRIBUTE && p.name === name)?.value?.content
 }
-function sourceContentStart(source: string, slide: any): number {
-  const contentOffset = slide.content
-    ? slide.raw.indexOf(slide.content)
-    : (slide.raw.match(/^---[^\n]*\n[\s\S]*?\n---\n?/)?.[0].length ?? -1)
-  if (contentOffset < 0) throw new VisualSyncError('Slide content not found')
+function sourceLineStart(source: string, line: number): number {
   const lines = source.split('\n')
-  if (!Number.isInteger(slide.start) || slide.start < 0 || slide.start >= lines.length)
+  if (!Number.isInteger(line) || line < 0 || line >= lines.length)
     throw new VisualSyncError('Slide source location is ambiguous', 409)
   let offset = 0
-  for (let i = 0; i < slide.start; i++) offset += lines[i].length + 1
-  return offset + contentOffset
+  for (let i = 0; i < line; i++) offset += lines[i].length + 1
+  return offset
+}
+const sourceContentStart = (source: string, slide: any) => sourceLineStart(source, slide.start) + contentOffset(slide)
+/** A slide to add to, possibly empty. One whose frontmatter ends its text has no body line to
+ *  write on, so a blank one is opened after the frontmatter first. */
+function writableSlide(source: string, slideNumber: number, resolve: SlideResolver) {
+  const info = slideInfo(source, slideNumber, resolve, true)
+  if (info.slide.contentStart < info.slide.end) return { source, ...info }
+  const end = sourceLineStart(source, info.slide.start) + info.slide.raw.length
+  const opened = patch(source, [{ start: end, end, text: '\n' }])
+  return { source: opened, ...slideInfo(opened, slideNumber, resolve, true) }
 }
 function markup(slide: any, node: any): string {
   const start = slide.content.indexOf(slide.content.slice(node.loc.start.offset, node.loc.end.offset))
@@ -334,7 +340,8 @@ export function applyStructureChange(source: string, change: StructureChange, re
   if (change.action === 'restore') {
     if (!trusted || trusted.token !== change.token || trusted.slideNumber !== change.slideNumber)
       throw new VisualSyncError('Invalid deletion receipt', 409)
-    const { slide } = slideInfo(source, change.slideNumber, resolve, true)
+    const { source: writable, slide } = writableSlide(source, change.slideNumber, resolve)
+    source = writable
     const contentStart = sourceContentStart(source, slide)
     const candidates: number[] = []
     for (let at = 0; at <= slide.content.length; at++)
@@ -352,7 +359,8 @@ export function applyStructureChange(source: string, change: StructureChange, re
       throw new VisualSyncError('Invalid element placement')
     const invalid = kind.invalid(change)
     if (invalid) throw new VisualSyncError(invalid)
-    const { slide, root } = slideInfo(source, change.slideNumber, resolve, true)
+    const { source: writable, slide, root } = writableSlide(source, change.slideNumber, resolve)
+    source = writable
     // `shell: 'wrapper'`: the editor saw the slide's only top-level element as a positioned
     // container and placed the element relative to its box (`frame`). The slide must still
     // have exactly one top-level element; otherwise it changed since, so retry.
