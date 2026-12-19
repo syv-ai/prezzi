@@ -69,8 +69,10 @@ last touched it: this list is what an upstream sync merges against.
   stamp/layout, announce entry changes before parsing, and invalidate every slide on
   entry-byte changes (including comments/off-slide edits). Refresh the initial-source
   virtual module for new pages without hot-updating the running reporter. Explicit skipped
-  saves refresh snapshots/caches without pushing HMR. Close source-event streams with the
-  loader.
+  saves refresh snapshots/caches without pushing HMR. A skipped save stays skipped for every
+  change event that carries its text (one write can arrive as two events), until the file
+  holds other text; upstream clears the skip on the first event, so a duplicate event pushed
+  the skipped edit as HMR. Close source-event streams with the loader.
 - `node/vite/layoutWrapper.ts` — with the optional Holi reporter asset, extract and
   strip the compile snapshot marker, use its captured layout, embed its stamp in setup,
   and wrap the actual layout subtree with core's theme-neutral installation witness.
