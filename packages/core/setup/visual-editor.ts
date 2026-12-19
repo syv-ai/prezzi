@@ -1,4 +1,5 @@
 import { lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
+import { drawingState } from '@slidev/client/state/drawings.ts'
 import { createApp, defineComponent, h, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import type { Position } from './visual-position'
 import { rebaseVisualPosition } from './visual-position'
@@ -15,7 +16,7 @@ import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, res
 import { holdsKey, snapMove, snapResize, snapScale, snaps, type Box, type Guide } from './visual-snap'
 import { authoredTransforms, failureMessage, ForAuthor, gestureOwnership, lockedGesture, lockedTransformMessage, SaveRefused, saveFailureMessage, type Authored } from './visual-refusals'
 import { renderedVNode, restoreRendered } from './visual-rendered'
-import { isFrontmatterField, slideAfterMove } from './visual-slides'
+import { drawingsAfterMove, isFrontmatterField, slideAfterMove } from './visual-slides'
 import { t } from '../i18n/index.ts'
 import { caretPlaceholder, domMarkup, formattingLockedMessage, logicalLength, logicalOffset, positionAt, renderMarkup, selectOffsets } from './visual-format'
 import { applyInlineFormat, deleteInlineRange, type FormatChange, type Mark, inlineFormatsAt, inlineLength, inlinePlainText, inlineWordAt, insertInlineText, isListHost, isListMarkup, listToMarkup, markupSourceHtml, markupToList } from './visual-inline'
@@ -1434,7 +1435,9 @@ const VisualEditor = defineComponent({
     }
     // A move names slides by number, which a change elsewhere may give to other slides:
     // it is never sent again against a changed file (OutsideChange), only refused.
-    // A copied element names its slide by number too, so it follows the move.
+    // A copied element and Slidev's drawings name their slide by number too, so they follow
+    // the move. Drawings are shared state: this tab moves them, and Slidev syncs the other
+    // views (presenter) and, with `drawings.persist`, the files.
     const postSlideMove = async (from: number, to: number) => {
       try { await postEdit('move', { from, to }, { retry: false }) }
       catch (error) {
@@ -1445,6 +1448,7 @@ const VisualEditor = defineComponent({
         const { receipt } = clipboardReceipt
         clipboardReceipt = { ...clipboardReceipt, receipt: { ...receipt, slideNumber: slideAfterMove(receipt.slideNumber, from, to) } }
       }
+      Object.assign(drawingState, drawingsAfterMove(drawingState, from, to))
     }
     // The slide's new number shows the moved slide once the deck reloads.
     const goToSlide = (no: number) => {
@@ -1452,12 +1456,13 @@ const VisualEditor = defineComponent({
       if (!route) return
       void props.router!.push({ path: route.name === 'presenter' ? `/presenter/${no}` : `/${no}`, query: { ...route.query, clicks: undefined } })
     }
-    const moveSlide = async (from: number, to: number) => {
-      if (locked.value || structuring || failed.value || composing || dragging) return
+    /** Resolves true once slide `from` is slide `to`. */
+    const moveSlide = async (from: number, to: number): Promise<boolean> => {
+      if (locked.value || structuring || failed.value || composing || dragging) return false
       structuring = true
       try {
         if (pendingCopy) await pendingCopy
-        if (!(await flushDrafts()) || locked.value) return
+        if (!(await flushDrafts()) || locked.value) return false
         syncing.value = true
         await postSlideMove(from, to)
         clearSelection()
@@ -1465,9 +1470,11 @@ const VisualEditor = defineComponent({
         historyVersion.value++
         status.value = t.editor.slideMoved
         goToSlide(to)
+        return true
       } catch (error) {
         if (error instanceof OutsideChange) status.value = t.editor.slideMoveOutside
         else { failed.value = true; status.value = failureMessage(t.editor.action.moveSlide, error) }
+        return false
       }
       finally { syncing.value = false; structuring = false }
     }
@@ -2161,7 +2168,7 @@ const VisualEditor = defineComponent({
     editorUi.redo = () => void runHistory('redo')
     editorUi.discard = discard
     editorUi.insert = insertElement
-    editorUi.moveSlide = (from, to) => void moveSlide(from, to)
+    editorUi.moveSlide = moveSlide
     editorUi.applyFormat = formatSelection
     editorUi.colorPicker = { open: openColorPicker, preview: previewColor, close: closeColorPicker }
     watchEffect(() => {

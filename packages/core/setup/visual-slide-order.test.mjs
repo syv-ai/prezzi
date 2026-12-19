@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { moveSlideSource } from './visual-slide-order.ts'
 import { deckRevision, loadDeck, syncDeckSlideMove } from './visual-deck.ts'
-import { slideAfterMove, slideMoveRefusal, slideStays } from './visual-slides.ts'
+import { drawingsAfterMove, slideAfterMove, slideKeyMove, slideMoveRefusal, slideStays } from './visual-slides.ts'
 
 // One deck, cut into the pieces a move carries: each visible slide with its
 // frontmatter, body and notes, and a hidden slide travelling with the one before it.
@@ -131,4 +131,21 @@ test('a slide number follows a move: the moved slide and the ones it passed', ()
   assert.deepEqual([1, 2, 3, 4, 5].map(no => slideAfterMove(no, 4, 2)), [1, 3, 4, 2, 5])
   // The reverse move maps every number back.
   for (const no of [1, 2, 3, 4, 5]) assert.equal(slideAfterMove(slideAfterMove(no, 2, 4), 4, 2), no)
+})
+
+test('drawings follow their slide through a move, and its undo', () => {
+  // Slide 2 becomes 4. Slide 3 had no drawing, so the number it takes (2) is cleared.
+  const drawings = { 1: '<one/>', 2: '<two/>', 4: '<four/>', 5: '<five/>' }
+  const patch = drawingsAfterMove(drawings, 2, 4)
+  assert.deepEqual(patch, { 2: '', 3: '<four/>', 4: '<two/>' })
+  const moved = { ...drawings, ...patch }
+  assert.deepEqual({ ...moved, ...drawingsAfterMove(moved, 4, 2) }, { ...drawings, 3: '' })
+  assert.deepEqual(drawingsAfterMove({}, 2, 4), {})
+})
+
+test('a key moves a slide one place, or one row clamped to the deck', () => {
+  // Five slides, three to a row.
+  const move = (no, key) => slideKeyMove(no, key, { rowCount: 3, total: 5 })
+  assert.deepEqual([move(3, 'left'), move(3, 'right'), move(5, 'right'), move(1, 'left')], [2, 4, undefined, undefined])
+  assert.deepEqual([move(2, 'down'), move(4, 'up'), move(4, 'down'), move(2, 'up')], [5, 1, 5, 1])
 })

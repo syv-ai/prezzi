@@ -68,3 +68,24 @@ export function slideAfterMove(no: number, from: number, to: number): number {
   if (to <= no && no < from) return no + 1
   return no
 }
+
+/**
+ * What a drawings state (Slidev's, by slide number) must change after slide `from` became
+ * slide `to`, so each slide keeps its drawing. A number whose new slide has no drawing gets
+ * `''`, which clears the canvas shown there and, with `drawings.persist`, its file.
+ */
+export function drawingsAfterMove(drawings: Record<number, string | undefined>, from: number, to: number): Record<number, string> {
+  const patch: Record<number, string> = {}
+  for (let no = Math.min(from, to); no <= Math.max(from, to); no++) {
+    const drawing = drawings[slideAfterMove(no, to, from)] ?? ''
+    if (drawing !== (drawings[no] ?? '')) patch[no] = drawing
+  }
+  return patch
+}
+
+/** The number Alt/Option+arrow `key` gives slide `no` in the overview's grid, or undefined at the deck's edge. */
+export function slideKeyMove(no: number, key: 'left' | 'right' | 'up' | 'down', grid: { rowCount: number; total: number }): number | undefined {
+  const step = { left: -1, right: 1, up: -grid.rowCount, down: grid.rowCount }[key]
+  const to = Math.min(Math.max(no + step, 1), grid.total)
+  return to === no ? undefined : to
+}

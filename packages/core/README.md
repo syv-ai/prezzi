@@ -132,10 +132,12 @@ appear after an edit (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y); history lasts for t
 session and refuses to revert when the file changed outside the editor.
 
 **Slide order.** In the slides overview (`o`), drag a slide to a new place; a bar marks where it
-lands. The move cuts the slide out of `slides.md` with its frontmatter and notes and pastes it
-back unchanged, and it takes part in undo and redo. A hidden slide travels with the slide before
-it. The first slide holds the headmatter and stays first, and slides imported with `src:` stay
-with their import.
+lands. From the keyboard, Alt/Option+Left/Right moves the highlighted slide one place and
+Alt/Option+Up/Down one row; the highlight goes with it. Drawings go with their slide too. The
+move cuts the slide out of `slides.md` with its frontmatter and notes and pastes it back
+unchanged, and it takes part in undo and redo. A hidden slide travels with the slide before it.
+The first slide holds the headmatter and stays first, and slides imported with `src:` stay with
+their import.
 
 **What can be edited.** Raw HTML on `default` slides: text, gestures, and copy, paste and
 duplicate (Ctrl/Cmd+C/V/D). Frontmatter text that a layout marks with `data-frontmatter`: text

@@ -54,6 +54,7 @@ last touched it: this list is what an upstream sync merges against.
 
 - `package.json` — depends on `@prezzi/core` (`workspace:*`), so `node/integrations/addons.ts` can resolve it from the engine's own package
 - `node/cli.ts` — `server.restart()` runs the dev command's own restart (re-resolving the deck's options), not Vite's, so `@prezzi/core`'s restart button restarts Slidev fully
+- `node/integrations/drawings.ts` — `writeDrawings` deletes `<no>.svg` for an empty drawing instead of leaving it, so a cleared drawing (or one `@prezzi/core` moves to another slide number when slides are reordered) does not come back on the next start. Tested by `drawings.test.ts` (added; `node --test`)
 - `node/integrations/addons.ts` — every deck gets `@prezzi/core` as its first addon, resolved from the engine's own package (a dependency of `packages/slidev`), so a deck neither declares nor installs it
 - `node/commands/export.ts` — exports capture each slide at the end of its CSS animations and transitions (they are made instant and running ones finished), not mid-fade
 - `node/virtual/configs.ts` — reactive/HMR config virtual module
