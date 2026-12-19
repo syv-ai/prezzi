@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { moveSlideSource } from './visual-slide-order.ts'
-import { deckRevision, loadDeck, syncDeckSlideMove } from './visual-deck.ts'
+import { loadDeck, syncDeckSlideMove } from './visual-deck.ts'
 import { drawingsAfterMove, slideAfterMove, slideKeyMove, slideMoveRefusal, slideStays } from './visual-slides.ts'
 
 // One deck, cut into the pieces a move carries: each visible slide with its
@@ -96,7 +96,7 @@ test('the deck moves a slide on disk, and refuses an imported one', async () => 
     const source = crlf(deck(one, two, stub, three))
     await writeFile(entry, source)
     await writeFile(join(dir, 'part.md'), '# A\n\n---\n\n# B\n')
-    const before = deckRevision(await loadDeck(entry))
+    const before = (await loadDeck(entry)).revision
     const written = []
     const revision = await syncDeckSlideMove(entry, before, 5, 2, [], paths => written.push(...paths))
     assert.equal(await readFile(entry, 'utf8'), crlf(deck(one, three, two, stub)))

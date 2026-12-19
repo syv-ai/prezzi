@@ -1,7 +1,8 @@
 /**
  * What every visual-edit module on the server shares: the error it refuses an
- * edit with, and how a visible slide number and its layout are found in a
- * parsed slides file. It imports none of them, so none of them import each other.
+ * edit with, and how a visible slide number, its layout and where its content
+ * starts are found in a parsed slides file. It imports none of them, so none of them
+ * import each other.
  */
 
 export class VisualSyncError extends Error {
@@ -88,4 +89,23 @@ export function slideKeyMove(no: number, key: 'left' | 'right' | 'up' | 'down', 
   const step = { left: -1, right: 1, up: -grid.rowCount, down: grid.rowCount }[key]
   const to = Math.min(Math.max(no + step, 1), grid.total)
   return to === no ? undefined : to
+}
+
+/**
+ * Where a parsed slide's `content` starts in its `raw` text. The parser records the line the
+ * body starts on (`contentStart`, a line of the file like `start`); `content` is that body
+ * after any ```yaml block, trimmed. Searching `raw` for the content instead can match inside
+ * the frontmatter (`title: Agenda` above a body of `Agenda`). An empty slide whose frontmatter
+ * ends its text has no body line: its offset is `raw.length + 1`, past its last line.
+ */
+export function contentOffset(slide: any): number {
+  const lines: string[] = slide.raw.split('\n'), bodyLine = slide.contentStart - slide.start
+  if (!Number.isInteger(bodyLine) || bodyLine < 0 || bodyLine > lines.length)
+    throw new VisualSyncError('Slide source location is ambiguous', 409)
+  const bodyStart = lines.slice(0, bodyLine).reduce((offset, line) => offset + line.length + 1, 0)
+  let body: string = slide.raw.slice(bodyStart)
+  if (slide.frontmatterStyle === 'yaml') body = body.replace(/^\s*```ya?ml[\s\S]*?```/, '')
+  const offset = slide.content ? slide.raw.length - body.trimStart().length : bodyStart
+  if (!slide.raw.startsWith(slide.content, offset)) throw new VisualSyncError('Slide content not found', 409)
+  return offset
 }

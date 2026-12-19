@@ -21,11 +21,27 @@ pinned in `.holi/plugins/prezzi/manifest.json` (`version` and `commit`).
 
 - **Writing slides**: `references/authoring.md`. Read it before writing or changing a slide.
 - **Audience participation**: `references/audience.md`.
-- **Slidev syntax**: the `slidev` skill.
+- **Slidev syntax**: `references/slidev/SKILL.md`, Slidev's own agent skill (MIT, from
+  [slidevjs/slidev](https://github.com/slidevjs/slidev); see `references/slidev/LICENSE`). Its
+  `references/` hold one feature per file; read the one you need when the authoring rules do
+  not cover it.
 - **The example theme and blocks** (`theme: syv`, `@syv/slidev-blocks`) ship with the plugin.
   For a deck that uses them, read `examples/theme-syv/README.md` and the block catalogue
   `examples/blocks/docs/README.md` (with the HTML for each block) in the plugin's checkout:
   `"$(holi community path prezzi)"/examples/…`.
+
+## A leftover `slidev` skill
+
+Earlier versions of Prezzi installed Slidev's skill on its own, as `.claude/skills/slidev/`. It is
+now part of this skill, and Holi does not remove a skill a plugin stops shipping. When
+`.claude/skills/slidev/` exists, compare it with the copy this skill links to:
+
+```sh
+diff -r .claude/skills/slidev "$(holi community path prezzi)/.agents/skills/slidev"
+```
+
+If the only difference is `LICENSE` (added since), the folder is Prezzi's old copy: offer to
+delete it. If anything else differs, someone has edited it: leave it and tell the person.
 
 ## Where decks live
 

@@ -105,6 +105,10 @@ export interface SlidevMarkdown {
   filepath: string
   raw: string
   /**
+   * The file's dominant line ending when it was parsed; `save` writes it back with this one
+   */
+  eol: '\n' | '\r\n'
+  /**
    * All slides in this markdown file
    */
   slides: SourceSlideInfo[]

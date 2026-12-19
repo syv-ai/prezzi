@@ -16,7 +16,7 @@ import { createAudiencePlugin } from './audience-plugin'
 import { uneditablePropText } from './prop-text-check'
 import { readLanguage } from '@prezzi/cli/lib/language-config.mjs'
 import { resolveLanguage, setLanguage } from '../i18n'
-import { deckRevision, inspectDeckProp, inspectDeckStructure, loadDeck, syncDeckSlideMove, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck'
+import { inspectDeckProp, inspectDeckStructure, loadDeck, syncDeckSlideMove, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck'
 
 const MAX_BODY = 256 * 1024
 
@@ -242,7 +242,7 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
         const problem = localRequestProblem(req)
         if (problem) return fail(403, problem)
         if (req.method === 'GET' && req.url === '/state') {
-          try { res.end(JSON.stringify({ revision: deckRevision(await loadDeck(slidesPath, roots)) })) }
+          try { res.end(JSON.stringify({ revision: (await loadDeck(slidesPath, roots)).revision })) }
           catch { fail(500, 'Could not read the deck') }
           return
         }
