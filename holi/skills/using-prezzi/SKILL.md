@@ -32,7 +32,7 @@ pinned in `.holi/plugins/prezzi/manifest.json` (`version` and `commit`).
 
 ## A leftover `slidev` skill
 
-Prezzi 0.14.4 and earlier installed Slidev's skill on its own, as `.claude/skills/slidev/`. It is
+Earlier versions of Prezzi installed Slidev's skill on its own, as `.claude/skills/slidev/`. It is
 now part of this skill, and Holi does not remove a skill a plugin stops shipping. When
 `.claude/skills/slidev/` exists, compare it with the copy this skill links to:
 

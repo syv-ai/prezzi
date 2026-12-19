@@ -178,8 +178,10 @@ rendering, exporting, presenting, filing issues). Holi copies it into the vault 
 links: `template.md` links to `presentations/_template/slides.md`, and `references/` holds links
 to `.agents/skills/prezzi-dev/references/{authoring,audience}.md` and to `.agents/skills/slidev`.
 Holi never removes a skill a plugin stops listing, so the skill tells a vault's agent how to
-clear the separate `slidev` skill earlier versions installed. To release, bump `version` in `holi-plugin.json`: Holi installs tags,
-and merging a bump to `main` tags that commit `v<version>` (`.github/workflows/holi-release.yml`,
+clear the separate `slidev` skill earlier versions installed.
+
+To release, bump `version` in `holi-plugin.json`: Holi installs tags, and merging a bump to
+`main` tags that commit `v<version>` (`.github/workflows/holi-release.yml`,
 `scripts/holi-release.mjs`). A PR that changes what the plugin ships (`packages/`, `examples/`,
 `holi/`, `bin/`, the skills) without a bump gets a warning; a version that goes backwards fails.
 
