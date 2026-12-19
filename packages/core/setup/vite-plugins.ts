@@ -11,6 +11,7 @@ import type { Plugin } from 'vite'
 import type { ResolvedSlidevOptions } from '@slidev/types'
 import { VisualSyncError } from './visual-slides'
 import { createImageUploadPlugin } from './image-upload'
+import { holiRenderSourcePlugin } from './holi-render-source-plugin'
 import { createAudiencePlugin } from './audience-plugin'
 import { uneditablePropText } from './prop-text-check'
 import { readLanguage } from '@prezzi/cli/lib/language-config.mjs'
@@ -92,6 +93,7 @@ function prezziLanguage(options: ResolvedSlidevOptions): Plugin {
 
 export default function prezziVitePlugins(options: ResolvedSlidevOptions): Plugin[] {
   return [
+    holiRenderSourcePlugin(options.mode === 'dev'),
     prezziLanguage(options),
     deckImportsFromPackages(options),
     editablePropText(options),

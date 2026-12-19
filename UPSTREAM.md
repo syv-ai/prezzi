@@ -36,6 +36,9 @@ last touched it: this list is what an upstream sync merges against.
 
 ### packages/client
 
+- `composables/useWakeLock.ts` — handles optional screen wake-lock request/release
+  rejections locally, so browser policy denial does not become an unhandled runtime
+  failure; enabled and permitted wake locks retain upstream behavior
 - `internals/NavControls.vue` — bar items centred, and a `slidev-nav-bar` class that `@prezzi/core` styles from its `--prezzi-*` tokens
 - `internals/SlideWrapper.vue` — in dev, cancels `slidev:before-rerender` for its slide when its clicks context has anything registered, so a hot update remounts that slide instead of re-rendering it (`node/vite/hmrRerender.ts`)
 - `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (the example Syv theme: its night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the theme
@@ -57,7 +60,26 @@ last touched it: this list is what an upstream sync merges against.
 - `node/vite/hmrPatch.ts` — upstream forces every hot update to remount the slide (`if (false)`, so v-click resolves); it now re-renders when `hmrRerender.ts` allows it, so an edit no longer replays the slide's animations or remounts its components
 - `node/vite/hmrRerender.ts` (added) — `rerenderSignature`: a hash of a compiled slide's script, plus its whole markup when it uses clicks; `patchSlideHmr` exports it from the module and re-renders on a hot update only when old and new match and the cancelable `slidev:before-rerender` it dispatches on window (detail: the slide's `no`) is not cancelled. Click use is read from the markup (click directives, `v-click`-family components, code, KaTeX and magic-move blocks) and from the page (`SlideWrapper.vue`). A slide without clicks re-renders on any markup edit, a slide with clicks remounts as upstream does. Tested against Vue's compiler output by `hmrRerender.test.ts` (added; `node --test`)
 - `node/vite/importGuard.ts` — let public-dir assets through the slide import guard; Vite resolves `<img src="/file.png">` to the URL itself, which the guard read as a filesystem path outside server.fs.allow
-- `node/vite/loaders.ts` — flag frontmatter-patch saves for HMR (hmrSlidesIndexes) so the canvas $frontmatter repaints live; without it a frontmatter-only patch leaves the slide's virtual module stale
+- `node/vite/loaders.ts` — flag frontmatter-patch saves for HMR so the canvas
+  $frontmatter repaints live. With the optional Holi reporter asset, compile slide
+  content/frontmatter from captured entry snapshots, inject their encoded source
+  stamp/layout, announce entry changes before parsing, and invalidate every slide on
+  entry-byte changes (including comments/off-slide edits). Refresh the initial-source
+  virtual module for new pages without hot-updating the running reporter. Explicit skipped
+  saves refresh snapshots/caches without pushing HMR. Close source-event streams with the
+  loader.
+- `node/vite/layoutWrapper.ts` — with the optional Holi reporter asset, extract and
+  strip the compile snapshot marker, use its captured layout, embed its stamp in setup,
+  and wrap the actual layout subtree with core's theme-neutral installation witness.
+- `node/vite/renderSource.ts` (added) — captures entry-byte SHA-256 stamps and parsed
+  slide snapshots, transports compile metadata through Markdown, rejects obsolete
+  snapshot commits, and serves a narrow invalidation/status event stream independently
+  of Vite's serialized HMR queue. No source contents or arbitrary file access are
+  exposed.
+- `node/vite/render-source.test.ts` (added) — snapshot interface regression for exact
+  CRLF/Unicode bytes, uncommitted editor mutations, comments-only changes and obsolete
+  compilation snapshots; installation outcomes are exercised through the production
+  browser in core's `test/holi-render-source.test.mjs`.
 
 ### packages/parser
 

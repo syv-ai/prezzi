@@ -17,6 +17,7 @@ import { templateMonacoTypes } from '../virtual/monaco-types'
 import { templateSlides, VIRTUAL_SLIDE_PREFIX } from '../virtual/slides'
 import { templateTitleRendererMd } from '../virtual/titles'
 import { regexSlideFacadeId, regexSlideReqPath, regexSlideSourceId } from './common'
+import { createRenderSource, renderSourceId, stampSlideSource } from './renderSource'
 
 const RE_WORD_CHARS_ONLY = /^[\w-]+$/
 
@@ -25,6 +26,7 @@ export function createSlidesLoader(
   serverOptions: SlidevServerOptions,
 ): Plugin {
   const { data, mode, utils, withoutNotes } = options
+  const renderSource = createRenderSource(data, mode === 'dev' && !!process.env.HOLI_RENDER_BRIDGE_SCRIPT)
 
   const notesMd = MarkdownExit({ html: true })
   notesMd.use(markdownItLink)
@@ -62,9 +64,10 @@ export function createSlidesLoader(
   }
 
   function getFrontmatter(pageNo: number) {
+    const snapshot = renderSource.enabled ? renderSource.capture() : data
     return {
-      ...(data.headmatter?.defaults as object || {}),
-      ...(data.slides[pageNo]?.frontmatter || {}),
+      ...(snapshot.headmatter?.defaults as object || {}),
+      ...(snapshot.slides[pageNo]?.frontmatter || {}),
     }
   }
 
@@ -74,6 +77,7 @@ export function createSlidesLoader(
 
     configureServer(_server) {
       server = _server
+      renderSource.configureServer(server)
       updateServerWatcher()
 
       server.middlewares.use(async (req, res, next) => {
@@ -148,6 +152,10 @@ export function createSlidesLoader(
       })
     },
 
+    closeBundle() {
+      renderSource.dispose()
+    },
+
     async handleHotUpdate(ctx) {
       const forceChangedSlides = data.watchFiles[ctx.file]
       if (!forceChangedSlides)
@@ -157,19 +165,39 @@ export function createSlidesLoader(
         hmrSlidesIndexes.add(index)
       }
 
-      const newData = await serverOptions.loadData?.({
-        [ctx.file]: await ctx.read(),
-      })
+      const raw = await ctx.read()
+      const changedEntry = ctx.file === data.entry.filepath && renderSource.invalidate(raw)
 
-      if (!newData)
+      let newData: SlidevData | undefined
+      try {
+        newData = await serverOptions.loadData?.({ [ctx.file]: raw })
+      }
+      catch (error) {
+        if (changedEntry)
+          renderSource.fail(changedEntry)
+        throw error
+      }
+
+      if (!newData || !renderSource.isCurrent(newData.entry.raw))
         return []
 
       if (skipHmr && newData.markdownFiles[skipHmr.filePath]?.raw === skipHmr.fileContent) {
         skipHmr = null
+        if (renderSource.enabled) {
+          Object.assign(data, newData)
+          renderSource.commit()
+          Object.assign(utils, createDataUtils(options))
+          sourceIds = resolveSourceIds(newData)
+          ctx.server.moduleGraph.invalidateAll()
+          updateServerWatcher()
+        }
         return []
       }
 
       const moduleIds = new Set<string>()
+      if (changedEntry) {
+        range(newData.slides.length).forEach(i => hmrSlidesIndexes.add(i))
+      }
 
       const newSourceIds = resolveSourceIds(newData)
       for (const type of ['md', 'frontmatter'] as const) {
@@ -237,6 +265,12 @@ export function createSlidesLoader(
       }
 
       Object.assign(data, newData)
+      renderSource.commit()
+      if (changedEntry) {
+        const initialSource = ctx.server.moduleGraph.getModuleById(renderSourceId)
+        if (initialSource)
+          ctx.server.moduleGraph.invalidateModule(initialSource)
+      }
       Object.assign(utils, createDataUtils(options))
 
       if (hmrSlidesIndexes.size > 0)
@@ -291,6 +325,9 @@ export function createSlidesLoader(
     },
 
     async load(id): Promise<Rolldown.LoadResult> {
+      if (id === renderSourceId)
+        return `export default ${JSON.stringify(renderSource.enabled ? renderSource.capture().stamp : null)}`
+
       const template = templates.find(i => i.id === id)
       if (template) {
         const templateContext: VirtualModuleContext = {
@@ -318,13 +355,16 @@ export function createSlidesLoader(
       if (matchSource) {
         const [, no, type] = matchSource
         const idx = +no - 1
-        const slide = data.slides[idx]
+        const snapshot = renderSource.enabled ? renderSource.capture() : null
+        const slide = (snapshot ?? data).slides[idx]
         if (!slide)
           return
 
         if (type === 'md') {
           return {
-            code: slide.content,
+            code: renderSource.enabled
+              ? stampSlideSource(slide.content, snapshot!.stamp, slide.frontmatter.layout ?? snapshot!.slides[0]?.frontmatter?.defaults?.layout ?? null)
+              : slide.content,
             map: { mappings: '' },
           }
         }
