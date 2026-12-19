@@ -28,6 +28,7 @@
     "node_modules/"
   ],
   "skills": [
-    "holi/skills/using-prezzi"
+    "holi/skills/using-prezzi",
+    ".agents/skills/slidev"
   ]
 }
