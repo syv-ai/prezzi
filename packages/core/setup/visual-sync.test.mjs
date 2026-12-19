@@ -128,7 +128,7 @@ test('authored elements reject stale deck revisions and return their identity', 
     await writeFile(entry, source)
     await assert.rejects(syncDeckStructureChange(entry, '0'.repeat(64), author), { status: 409 })
     assert.equal(await readFile(entry, 'utf8'), source)
-    const result = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), author)
+    const result = await syncDeckStructureChange(entry, (await loadDeck(entry)).revision, author)
     assert.match(result.identity, /^[a-f0-9-]{36}$/)
     assert.match(await readFile(entry, 'utf8'), new RegExp(`data-visual-id="${result.identity}"`))
   } finally { await rm(directory, { recursive: true, force: true }) }
@@ -1002,7 +1002,7 @@ test('structure receipts after hidden slides read the visible slide', () => {
 
 // Slides pulled in with `src:` live in another file. The editor addresses the
 // visible deck, so edits and receipts must resolve through Slidev's loader.
-import { deckRevision, inspectDeckStructure, loadDeck, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck.ts'
+import { inspectDeckStructure, loadDeck, syncDeckStructureChange, syncDeckVisualChanges } from './visual-deck.ts'
 
 const withImportedDeck = async (entryMd, partMd, run) => {
   const dir = await mkdtemp(join(tmpdir(), 'visual-deck-'))
@@ -1023,13 +1023,13 @@ test('edits on src-imported slides land in the imported file, in one atomic batc
     // Visible deck: 1 Cover, 2 Part one, 3 Part two, 4 After.
     assert.equal((await inspectDeckStructure(entry, 3, [0])).receipt.text, 'Part two')
     assert.equal((await inspectDeckStructure(entry, 4, [0])).receipt.text, 'After')
-    const before = deckRevision(await loadDeck(entry))
+    const before = (await loadDeck(entry)).revision
     const next = await syncDeckVisualChanges(entry, before, [h1Edit(3, 'Part two', 'Edited two'), h1Edit(4, 'After', 'Edited after')])
     const partSource = await readFile(partPath, 'utf8'), entrySource = await readFile(entry, 'utf8')
     assert.match(partSource, /<h1>Edited two<\/h1>/)
     assert.match(partSource, /<h1>Part hidden<\/h1>/)
     assert.match(entrySource, /<h1>Edited after<\/h1>/)
-    assert.equal(next, deckRevision(await loadDeck(entry)))
+    assert.equal(next, (await loadDeck(entry)).revision)
     await assert.rejects(syncDeckVisualChanges(entry, before, [h1Edit(2, 'Part one', 'Stale')]), /changed/)
   }))
 
@@ -1038,13 +1038,13 @@ test('a save reports exactly the files it wrote, so the dev server never depends
   async ({ entry, part: partPath }) => {
     const reported = []
     const written = paths => reported.push(paths.map(path => path === entry ? 'entry' : path === partPath ? 'part' : path).sort())
-    await syncDeckVisualChanges(entry, deckRevision(await loadDeck(entry)), [h1Edit(3, 'Part two', 'Edited two'), h1Edit(4, 'After', 'Edited after')], [], written)
+    await syncDeckVisualChanges(entry, (await loadDeck(entry)).revision, [h1Edit(3, 'Part two', 'Edited two'), h1Edit(4, 'After', 'Edited after')], [], written)
     assert.deepEqual(reported, [['entry', 'part']])
     // A change that leaves the files as they are writes nothing and reports nothing.
-    await syncDeckVisualChanges(entry, deckRevision(await loadDeck(entry)), [h1Edit(4, 'Edited after', 'Edited after')], [], written)
+    await syncDeckVisualChanges(entry, (await loadDeck(entry)).revision, [h1Edit(4, 'Edited after', 'Edited after')], [], written)
     assert.equal(reported.length, 1)
     // Structure changes report too.
-    await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), { action: 'author', slideNumber: 4, element: 'text', text: 'New', x: 50, y: 50, width: 30, height: 12 }, [], written)
+    await syncDeckStructureChange(entry, (await loadDeck(entry)).revision, { action: 'author', slideNumber: 4, element: 'text', text: 'New', x: 50, y: 50, width: 30, height: 12 }, [], written)
     assert.deepEqual(reported.at(-1), ['entry'])
   }))
 
@@ -1059,7 +1059,7 @@ test('a single-file deck keeps the plain source revision', async () => {
   try {
     const entry = join(dir, 'slides.md')
     await writeFile(entry, hiddenDeck)
-    assert.equal(deckRevision(await loadDeck(entry)), revision(hiddenDeck))
+    assert.equal((await loadDeck(entry)).revision, revision(hiddenDeck))
   }
   finally { await rm(dir, { recursive: true, force: true }) }
 })
@@ -1251,7 +1251,7 @@ test('source-backed text and image deletion round-trip through server receipts',
     await writeFile(entry, original)
     for (const path of [[0, 1], [0, 2]]) {
       const { receipt } = await inspectDeckStructure(entry, 1, path)
-      const deleted = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+      const deleted = await syncDeckStructureChange(entry, (await loadDeck(entry)).revision, {
         action: 'delete', slideNumber: 1, path: receipt.path, tag: receipt.tag, hash: receipt.hash,
       })
       assert.ok(deleted.deletionToken)
@@ -1263,23 +1263,23 @@ test('source-backed text and image deletion round-trip through server receipts',
       await assert.rejects(syncDeckStructureChange(entry, restored.revision, { action: 'restore', slideNumber: 1, token: deleted.deletionToken }), { status: 409 })
     }
     const parent = (await inspectDeckStructure(entry, 1, [0])).receipt
-    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+    await assert.rejects(syncDeckStructureChange(entry, (await loadDeck(entry)).revision, {
       action: 'delete', slideNumber: 1, path: [0, 1], tag: 'div', hash: '0'.repeat(64),
     }), { status: 409 })
-    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+    await assert.rejects(syncDeckStructureChange(entry, (await loadDeck(entry)).revision, {
       action: 'delete', slideNumber: 1, path: parent.path, tag: parent.tag, hash: parent.hash,
     }), /leaf text and image/)
     assert.equal(await readFile(entry, 'utf8'), original)
     const empty = '---\nlayout: default\n---\n<div class="frame-content">  </div>\n'
     await writeFile(entry, empty)
     const container = (await inspectDeckStructure(entry, 1, [0])).receipt
-    await assert.rejects(syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+    await assert.rejects(syncDeckStructureChange(entry, (await loadDeck(entry)).revision, {
       action: 'delete', slideNumber: 1, path: container.path, tag: container.tag, hash: container.hash,
     }), /leaf text and image/)
     for (const single of ['---\nlayout: default\n---\n<p>Only</p>', '---\nlayout: default\n---\n<p>Only</p>\n']) {
       await writeFile(entry, single)
       const receipt = (await inspectDeckStructure(entry, 1, [0])).receipt
-      const gone = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+      const gone = await syncDeckStructureChange(entry, (await loadDeck(entry)).revision, {
         action: 'delete', slideNumber: 1, path: receipt.path, tag: receipt.tag, hash: receipt.hash,
       })
       await syncDeckStructureChange(entry, gone.revision, { action: 'restore', slideNumber: 1, token: gone.deletionToken })
@@ -1288,7 +1288,7 @@ test('source-backed text and image deletion round-trip through server receipts',
     const indented = '---\nlayout: default\n---\n<div class="frame-content">\n    <p>Remove</p>\n    <img src="/photo.png" />\n</div>\n'
     await writeFile(entry, indented)
     const first = (await inspectDeckStructure(entry, 1, [0, 0])).receipt
-    const gone = await syncDeckStructureChange(entry, deckRevision(await loadDeck(entry)), {
+    const gone = await syncDeckStructureChange(entry, (await loadDeck(entry)).revision, {
       action: 'delete', slideNumber: 1, path: first.path, tag: first.tag, hash: first.hash,
     })
     assert.match(await readFile(entry, 'utf8'), /<div class="frame-content">\n    <img src="\/photo.png" \/>/)
