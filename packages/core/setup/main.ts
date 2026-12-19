@@ -5,6 +5,7 @@ import { countUp } from '../directives/countup'
 import { isStage } from './views'
 import { setupServerBanner } from './server-banner'
 import { setLanguage } from '../i18n'
+import { setupRenderSource } from './render-source'
 
 export default defineAppSetup(({ app, router }) => {
   // Resolved by the dev server's prezzi-language plugin (deck, then machine, then English).
@@ -12,6 +13,7 @@ export default defineAppSetup(({ app, router }) => {
   // Behaviour for plain HTML in slides.md, so slide text never has to move into a component.
   app.directive('countup', countUp)
   if (typeof document === 'undefined') return
+  setupRenderSource(app, router)
   // The stage view (`?stage`, for the projector) is slides only: no editor, no nav bar,
   // and no cursor once the mouse rests. Read once: Slidev's navigation drops the query.
   const stage = isStage(location.search)

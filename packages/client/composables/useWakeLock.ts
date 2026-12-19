@@ -9,9 +9,9 @@ export function useWakeLock() {
     wakeLockEnabled,
     (enabled) => {
       if (enabled)
-        request('screen')
+        request('screen').catch(() => {})
       else
-        release()
+        release().catch(() => {})
     },
     { immediate: true },
   )
