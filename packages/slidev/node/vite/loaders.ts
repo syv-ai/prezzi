@@ -181,8 +181,11 @@ export function createSlidesLoader(
       if (!newData || !renderSource.isCurrent(newData.entry.raw))
         return []
 
-      if (skipHmr && newData.markdownFiles[skipHmr.filePath]?.raw === skipHmr.fileContent) {
+      // One save can reach the watcher as more than one change event, so the skip holds while
+      // the saved file still holds the saved text, for every event that carries that text.
+      if (skipHmr && newData.markdownFiles[skipHmr.filePath]?.raw !== skipHmr.fileContent)
         skipHmr = null
+      if (skipHmr && raw === skipHmr.fileContent) {
         if (renderSource.enabled) {
           Object.assign(data, newData)
           renderSource.commit()

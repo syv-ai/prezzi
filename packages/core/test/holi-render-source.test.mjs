@@ -187,6 +187,8 @@ test('production producer proves exact entry installation, not an HMR response o
     assert.equal(save.status(), 200)
     const skippedSource = await readFile(slides, 'utf8')
     await pendingAfter(page, beforeSkip)
+    // One save can reach the watcher as two change events; the second must be skipped too.
+    await writeFile(slides, skippedSource)
     await noInstallation(page, skippedSource)
     assert.equal(await page.locator('.proof').first().textContent(), 'Newest committed compilation')
     await page.reload({ waitUntil: 'domcontentloaded' })
