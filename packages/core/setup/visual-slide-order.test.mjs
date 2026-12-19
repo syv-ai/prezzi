@@ -1,0 +1,109 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { moveSlideSource } from './visual-slide-order.ts'
+import { deckRevision, loadDeck, syncDeckSlideMove } from './visual-deck.ts'
+
+// One deck, cut into the pieces a move carries: each visible slide with its
+// frontmatter, body and notes, and a hidden slide travelling with the one before it.
+// A piece starts at the line break before its `---`.
+const one = '---\ntitle: Deck\n---\n# One\n'
+const two = '\n---\nlayout: center\nclass: big\n---\n# Two\n\n<!--\nNotes for two\n-->\n'
+const three = '\n---\n\n# Three\n'
+const hidden = '\n---\nhide: true\n---\n# Hidden\n'
+const four = '\n---\n\n# Four\n'
+const stub = '\n---\nsrc: ./part.md\n---\n'
+const deck = (...pieces) => pieces.join('')
+const original = deck(one, two, three, hidden, four)
+const crlf = text => text.replace(/\n/g, '\r\n')
+
+test('a slide moves down with its frontmatter and notes, and back', () => {
+  const moved = moveSlideSource(original, 2, 4)
+  assert.equal(moved, deck(one, three, hidden, four, two))
+  assert.equal(moveSlideSource(moved, 4, 2), original)
+})
+
+test('a slide moves up, and back', () => {
+  const moved = moveSlideSource(original, 4, 2)
+  assert.equal(moved, deck(one, four, two, three, hidden))
+  assert.equal(moveSlideSource(moved, 2, 4), original)
+})
+
+test('a hidden slide travels with the visible slide before it', () => {
+  const moved = moveSlideSource(original, 3, 2)
+  assert.equal(moved, deck(one, three, hidden, two, four))
+  assert.equal(moveSlideSource(moved, 2, 3), original)
+})
+
+test('CR LF line breaks are kept as they are', () => {
+  const source = crlf(original)
+  const moved = moveSlideSource(source, 2, 4)
+  assert.equal(moved, crlf(deck(one, three, hidden, four, two)))
+  assert.equal(moveSlideSource(moved, 4, 2), source)
+})
+
+test('a last slide without a final newline still ends its line when it moves', () => {
+  const source = original.slice(0, -1)
+  const open = four.slice(0, -1)
+  const down = moveSlideSource(source, 2, 4)
+  assert.equal(down, deck(one, three, hidden, open, two))
+  assert.equal(moveSlideSource(down, 4, 2), source)
+  const up = moveSlideSource(source, 4, 3)
+  assert.equal(up, deck(one, two, open, three, hidden))
+  assert.match(up, /# Four\n---\n/)
+  assert.equal(moveSlideSource(up, 3, 4), source)
+  const crlfSource = crlf(source)
+  assert.equal(moveSlideSource(moveSlideSource(crlfSource, 4, 2), 2, 4), crlfSource)
+})
+
+test('moving a slide onto its own place changes nothing', () => {
+  assert.equal(moveSlideSource(original, 3, 3), original)
+})
+
+test('the first slide holds the headmatter: it stays first', () => {
+  assert.throws(() => moveSlideSource(original, 1, 3), { status: 400, reason: 'move-first' })
+  assert.throws(() => moveSlideSource(original, 3, 1), { status: 400, reason: 'move-first' })
+})
+
+test('a move outside the deck is refused', () => {
+  assert.throws(() => moveSlideSource(original, 2, 5), { status: 409 })
+  assert.throws(() => moveSlideSource(original, 0, 2), { status: 409 })
+  assert.throws(() => moveSlideSource(original, 2.5, 3), { status: 409 })
+})
+
+test('imported slides stay where their src: slide puts them', () => {
+  // Visible: One, Two, A and B (imported by the src: slide), Three.
+  const source = deck(one, two, stub, three)
+  const origins = [{ entryIndex: 0, imported: false }, { entryIndex: 1, imported: false },
+    { entryIndex: 2, imported: true }, { entryIndex: 2, imported: true }, { entryIndex: 3, imported: false }]
+  assert.throws(() => moveSlideSource(source, 3, 2, origins), { reason: 'move-imported' })
+  // Between A and B is inside the import.
+  assert.throws(() => moveSlideSource(source, 2, 3, origins), { reason: 'move-imported' })
+  const up = moveSlideSource(source, 5, 3, origins)
+  assert.equal(up, deck(one, two, three, stub))
+  const after = [{ entryIndex: 0, imported: false }, { entryIndex: 1, imported: false },
+    { entryIndex: 2, imported: false }, { entryIndex: 3, imported: true }, { entryIndex: 3, imported: true }]
+  assert.equal(moveSlideSource(up, 3, 5, after), source)
+})
+
+test('the deck moves a slide on disk, and refuses an imported one', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezzi-order-'))
+  try {
+    const entry = join(dir, 'slides.md')
+    const source = crlf(deck(one, two, stub, three))
+    await writeFile(entry, source)
+    await writeFile(join(dir, 'part.md'), '# A\n\n---\n\n# B\n')
+    const before = deckRevision(await loadDeck(entry))
+    const written = []
+    const revision = await syncDeckSlideMove(entry, before, 5, 2, [], paths => written.push(...paths))
+    assert.equal(await readFile(entry, 'utf8'), crlf(deck(one, three, two, stub)))
+    assert.deepEqual(written, [entry])
+    await assert.rejects(syncDeckSlideMove(entry, before, 2, 5), { status: 409 })
+    await assert.rejects(syncDeckSlideMove(entry, revision, 4, 2), { reason: 'move-imported' })
+    await syncDeckSlideMove(entry, revision, 2, 5)
+    assert.equal(await readFile(entry, 'utf8'), source)
+  }
+  finally { await rm(dir, { recursive: true, force: true }) }
+})
