@@ -949,6 +949,36 @@ test('Markdown list, quote and table text is found as Markdown, and is not copie
     assert.throws(() => applyStructureChange(deck, { action: 'insert', slideNumber: 1, source: found(tag, text), parentPath: [], index: 1 }), { status: 400 })
 })
 
+test('formatted Markdown text, loose list items and their formatting are found as Markdown, and are not copied', () => {
+  const deck = '---\nlayout: default\n---\n- A **bold** word\n- Plain\n\nBetween.\n\n- Loose *first*\n\n- Loose second\n\nSome *em*, `code`, [a link](https://example.com) and &amp;.\n\n| Who | **Lead** |\n| --- | --- |\n\n- Also **bold**\n'
+  const content = parseSync(deck, 'slides.md').slides[0].content
+  // The editor sends the text the browser renders, which has no Markdown syntax.
+  const found = (tag, text, occurrence = 0, candidateCount = 1) =>
+    inspectStructureSource(deck, 1, [1, 0], { tag, className: '', text, occurrence, candidateCount })
+  for (const [tag, text, source, occurrence, candidateCount] of [
+    ['li', 'A bold word', 'A **bold** word'],
+    // A loose list renders each item's text as a paragraph inside the item.
+    ['p', 'Loose first', 'Loose *first*'],
+    ['li', 'Loose first', 'Loose *first*'],
+    ['p', 'Loose second', 'Loose second'],
+    ['p', 'Some em, code, a link and &.', 'Some *em*, `code`, [a link](https://example.com) and &amp;.'],
+    ['th', 'Lead', '**Lead**'],
+    // A click on formatting inside Markdown text selects the formatting element.
+    ['strong', 'bold', 'A **bold** word', 0, 2],
+    ['em', 'first', 'Loose *first*'],
+    ['code', 'code', 'Some *em*, `code`, [a link](https://example.com) and &amp;.'],
+    ['strong', 'bold', 'Also **bold**', 1, 2],
+  ]) {
+    const receipt = found(tag, text, occurrence, candidateCount)
+    assert.equal(receipt.kind, 'markdown', `${tag} ${text}`)
+    assert.equal(content.slice(receipt.span.start, receipt.span.end), source, `${tag} ${text}`)
+  }
+  // A tight list's item is no paragraph.
+  assert.throws(() => found('p', 'Plain'), { status: 409 })
+  // Copying would drop the formatting, so formatted Markdown is not copied as HTML.
+  assert.throws(() => applyStructureChange(deck, { action: 'insert', slideNumber: 1, source: found('p', 'Some em, code, a link and &.'), parentPath: [], index: 0 }), { status: 400 })
+})
+
 test('mixed Markdown and styled HTML sources preserve descendants and reject ambiguous hints', () => {
   const deck = '---\nlayout: default\n---\n# Shared\n\n<div><span class="emphasis">Styled child</span></div>\n'
   const markdown = inspectStructureSource(deck, 1, [0], { tag: 'h1', text: 'Shared' })
