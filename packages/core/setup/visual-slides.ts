@@ -1,7 +1,8 @@
 /**
  * What every visual-edit module on the server shares: the error it refuses an
  * edit with, and how a visible slide number, its layout and where its content
- * starts are found in a parsed slides file. It imports none of them, so none of them import each other.
+ * starts are found in a parsed slides file. It imports none of them, so none of them
+ * import each other.
  */
 
 export class VisualSyncError extends Error {
