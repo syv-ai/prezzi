@@ -36,10 +36,12 @@ last touched it: this list is what an upstream sync merges against.
 
 ### packages/client
 
+- `constants.ts` — `injectionSlideReorder` and its `SlideReorder` type (`canMove`, `canDrop`, `move`): an addon provides it on the app to let the slides overview reorder slides (`@prezzi/core`'s `setup/slide-reorder.ts`)
 - `composables/useWakeLock.ts` — handles optional screen wake-lock request/release
   rejections locally, so browser policy denial does not become an unhandled runtime
   failure; enabled and permitted wake locks retain upstream behavior
 - `internals/NavControls.vue` — bar items centred, and a `slidev-nav-bar` class that `@prezzi/core` styles from its `--prezzi-*` tokens
+- `internals/QuickOverview.vue` — when `injectionSlideReorder` is provided, the cards its `canMove` allows are draggable (HTML5 drag and drop); while dragging, a bar before or after the card under the pointer marks where the slide lands, only where `canDrop` accepts it, and a drop calls `move(from, to)` with the slide's number and the number it gets. Click and keyboard navigation are unchanged; with nothing provided the overview is upstream's
 - `internals/SlideWrapper.vue` — in dev, cancels `slidev:before-rerender` for its slide when its clicks context has anything registered, so a hot update remounts that slide instead of re-rendering it (`node/vite/hmrRerender.ts`)
 - `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (the example Syv theme: its night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the theme
 - `logic/slidePath.ts` (added) — `getSlideRoutePath`: a slide's path relative to the router base; backported from upstream slidevjs/slidev#2630 (after v52.16.0), so it matches upstream from the next sync on

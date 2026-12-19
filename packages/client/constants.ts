@@ -14,6 +14,17 @@ export const injectionRenderContext = '$$slidev-render-context' as unknown as In
 export const injectionFrontmatter = '$$slidev-fontmatter' as unknown as InjectionKey<Record<string, any>>
 export const injectionSlideZoom = '$$slidev-slide-zoom' as unknown as InjectionKey<ComputedRef<number>>
 
+/** Lets the slides overview reorder slides by drag and drop. Provided by an addon on the app; without it the overview does not reorder. */
+export interface SlideReorder {
+  /** Whether slide `no` can be dragged. */
+  canMove: (no: number) => boolean
+  /** Whether slide `from` can become slide `to`. */
+  canDrop: (from: number, to: number) => boolean
+  /** Makes slide `from` slide `to`; the slides between shift by one. */
+  move: (from: number, to: number) => void
+}
+export const injectionSlideReorder = '$$slidev-slide-reorder' as unknown as InjectionKey<SlideReorder>
+
 export const CLASS_VCLICK_TARGET = 'slidev-vclick-target'
 export const CLASS_VCLICK_HIDDEN = 'slidev-vclick-hidden'
 export const CLASS_VCLICK_GONE = 'slidev-vclick-gone'
