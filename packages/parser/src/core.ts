@@ -45,6 +45,15 @@ function advanceHtmlCommentState(line: string, inHtmlComment: boolean) {
   return inHtmlComment
 }
 
+/**
+ * The file's dominant line ending: CR LF when more lines end in it than in a bare LF, else LF.
+ */
+function detectEol(markdown: string): SlidevMarkdown['eol'] {
+  const crlf = markdown.split('\r\n').length - 1
+  const lf = markdown.split('\n').length - 1 - crlf
+  return crlf > lf ? '\r\n' : '\n'
+}
+
 export function stringify(data: SlidevMarkdown) {
   return `${data.slides.map(stringifySlide).join('\n').trim()}\n`
 }
@@ -322,6 +331,7 @@ export async function parse(
   return {
     filepath,
     raw: markdown,
+    eol: detectEol(markdown),
     slides,
   }
 }
@@ -400,6 +410,7 @@ export function parseSync(
   return {
     filepath,
     raw: markdown,
+    eol: detectEol(markdown),
     slides,
   }
 }

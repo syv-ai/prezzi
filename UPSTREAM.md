@@ -84,9 +84,12 @@ last touched it: this list is what an upstream sync merges against.
 ### packages/parser
 
 - `src/config.ts` — the deck's `title` from headmatter passes through `plainTitle` (`src/utils.ts`), so a cover title formatted in the visual editor gives a plain deck title (PDF download name, presenter notes print); defaults `selectable: true` (the editor selects slide text) and `browserExporter: false` (`@prezzi/core`'s export menu replaces it)
-- `src/core.ts` — a slide's `title` (and `name`) from frontmatter is used only when it is a string; otherwise the slide takes its heading as a title, as one without a title does. An unquoted `title: Øvelse: x` is a YAML mapping, and the dev server's HMR crashed on `title.trim()`. A frontmatter title passes through `plainTitle` (`src/utils.ts`), so the overview, table of contents and export outline show a formatted cover title as text
+- `src/core.ts` — `parse` and `parseSync` record the file's dominant line ending as `eol` on the `SlidevMarkdown` (CR LF when more lines end in it than in a bare LF, else LF), so `save` can write it back. A slide's `title` (and `name`) from frontmatter is used only when it is a string; otherwise the slide takes its heading as a title, as one without a title does. An unquoted `title: Øvelse: x` is a YAML mapping, and the dev server's HMR crashed on `title.trim()`. A frontmatter title passes through `plainTitle` (`src/utils.ts`), so the overview, table of contents and export outline show a formatted cover title as text
+- `src/fs.ts` — `save` converts the stringified text to the file's `eol`, so an edit to a CR LF file (Windows, `core.autocrlf`) keeps it CR LF instead of rewriting every line as LF; LF files are written as upstream does
+- `test/save.test.mts` (added) — saving after a slide edit keeps a CR LF file's bytes CR LF and an LF file's LF; runs against the built package (`pnpm engine:build`, then `node --test`)
 - `src/utils.ts` — adds `plainTitle`: drops the inline formatting tags prezzi's visual editor writes in frontmatter (`<strong>`, `<em>`, `<u>`, `<s>`, `<span style>`) and decodes `&amp;`/`&lt;`/`&gt;`; a title without them is returned as written
 
 ### packages/types
 
 - `client.d.ts` — declares the `#slidev/presenter-panel` module
+- `src/types.ts` — `SlidevMarkdown.eol`: the line ending (`'\n'` or `'\r\n'`) the parser found and `save` writes

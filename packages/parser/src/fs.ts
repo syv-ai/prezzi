@@ -159,7 +159,8 @@ export async function load(
 }
 
 export async function save(markdown: SlidevMarkdown) {
-  const fileContent = stringify(markdown)
+  const lf = stringify(markdown)
+  const fileContent = markdown.eol === '\r\n' ? lf.replace(RE_CRLF, '\r\n') : lf
   await writeFile(markdown.filepath, fileContent, 'utf-8')
   return fileContent
 }
