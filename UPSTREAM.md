@@ -41,8 +41,8 @@ last touched it: this list is what an upstream sync merges against.
   rejections locally, so browser policy denial does not become an unhandled runtime
   failure; enabled and permitted wake locks retain upstream behavior
 - `internals/NavControls.vue` — compact, centred navigation with keyboard tooltips.
-  More groups the source editor, recording, drawing, sync, theme, settings, info and
-  addon tools. Core styles the bar through `slidev-nav-bar`.
+  More groups the source editor, recording, drawing, sync, theme, settings, info
+  and addon tools in a wrapping menu. Core styles the bar through `slidev-nav-bar`.
 - `internals/QuickOverview.vue` — when `injectionSlideReorder` is provided, the cards its `canMove` allows are draggable (HTML5 drag and drop); while dragging, a bar before or after the card under the pointer marks where the slide lands, only where `canDrop` accepts it, and a drop calls `move(from, to)` with the slide's number and the number it gets. Click and keyboard navigation are unchanged; with nothing provided the overview is upstream's
 - `internals/SlideWrapper.vue` — in dev, cancels `slidev:before-rerender` for its slide when its clicks context has anything registered, so a hot update remounts that slide instead of re-rendering it (`node/vite/hmrRerender.ts`)
 - `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (the example Syv theme: its night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the theme

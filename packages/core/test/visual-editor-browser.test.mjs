@@ -53,13 +53,15 @@ test('fullscreen locks the editor and restores its previous lock state', async (
     await page.goto(url, { waitUntil: 'networkidle' })
     await page.mouse.move(640, 719)
     const lock = page.locator('.prezzi-editor-lock-toggle')
-    await lock.waitFor()
+    await lock.waitFor({ state: 'attached' })
     const fullscreenButton = page.getByRole('button', { name: 'Enter fullscreen' })
     const more = page.getByRole('button', { name: 'More', exact: true })
     const sourceEditor = page.getByRole('button', { name: 'Show editor', exact: true })
-    assert.equal(await sourceEditor.isVisible(), false)
+    const secondary = [sourceEditor, lock, page.getByRole('status', { name: 'Saved' }),
+      page.getByRole('button', { name: 'Undo' }), page.getByRole('button', { name: 'Redo' })]
+    for (const control of secondary) assert.equal(await control.isVisible(), false)
     await more.click()
-    await sourceEditor.waitFor()
+    for (const control of secondary) await control.waitFor()
     await page.getByRole('button', { name: 'Settings', exact: true }).waitFor()
     await page.getByRole('button', { name: /drawing toolbar/i }).waitFor()
     await more.click()
@@ -85,7 +87,9 @@ test('fullscreen locks the editor and restores its previous lock state', async (
     await page.waitForFunction(() => document.querySelector('.prezzi-editor-lock-toggle')?.getAttribute('aria-pressed') === 'false')
     assert.equal(await lock.getAttribute('aria-pressed'), 'false')
 
+    await more.click()
     await lock.click()
+    await more.click()
     assert.equal(await lock.getAttribute('aria-pressed'), 'true')
     await page.getByRole('button', { name: 'Enter fullscreen' }).click()
     await page.waitForFunction(() => !!document.fullscreenElement)

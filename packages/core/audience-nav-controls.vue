@@ -25,7 +25,7 @@ function act(run: () => void, event: Event) {
 
 <template>
   <!-- Only with a session to talk to: a built or exported deck has none. -->
-  <template v-if="audienceUi.enabled && snapshot">
+  <template v-if="audienceUi.enabled && snapshot && status !== 'no-config'">
     <VerticalDivider />
     <div class="prezzi-audience" role="group" :aria-label="t.audience.group">
       <div v-if="label" class="prezzi-audience-status" :data-tone="tone" role="status" :title="label">

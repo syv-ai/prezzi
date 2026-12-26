@@ -181,6 +181,13 @@ if (__SLIDEV_FEATURE_RECORD__)
 </template>
 
 <style scoped>
+.slidev-more {
+  width: max-content;
+  max-width: 95vw;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
 .slidev-more > :deep(.flex.relative) {
   position: static;
 }

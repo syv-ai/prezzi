@@ -345,30 +345,30 @@ async function restart(event: MouseEvent) {
         <span class="sr-only">{{ t.nav.restart.label }}</span>
         <div :class="restarting ? 'i-carbon:renew animate-spin' : 'i-carbon:restart'" />
       </button>
+      <button
+        class="slidev-icon-btn prezzi-editor-lock-toggle"
+        :aria-pressed="editorLocked"
+        :title="editorLocked ? t.nav.lock.unlock : t.nav.lock.lock"
+        @click="toggleEditorLock"
+      >
+        <span class="sr-only">{{ editorLocked ? t.nav.lock.unlock : t.nav.lock.lock }}</span>
+        <div :class="editorLocked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
+      </button>
+      <!-- Hidden, not removed, while locked: the bar keeps its width and the lock stays put. -->
+      <!-- An icon of fixed width: a label that changes length would move the centred bar under the pointer. -->
+      <div class="prezzi-editor-save" :class="{ 'prezzi-editor-concealed': editorLocked }" :data-state="editorUi.save" role="status" :title="save.label" :aria-label="save.label">
+        <div :class="save.icon" aria-hidden="true" />
+        <span class="sr-only">{{ save.label }}</span>
+      </div>
+      <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canUndo, 'prezzi-editor-concealed': editorLocked }" :disabled="!editorUi.canUndo" :title="t.nav.undo.title" @click="run(editorUi.undo, $event)">
+        <span class="sr-only">{{ t.nav.undo.label }}</span>
+        <div class="i-carbon:undo" />
+      </button>
+      <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canRedo, 'prezzi-editor-concealed': editorLocked }" :disabled="!editorUi.canRedo" :title="t.nav.redo.title" @click="run(editorUi.redo, $event)">
+        <span class="sr-only">{{ t.nav.redo.label }}</span>
+        <div class="i-carbon:redo" />
+      </button>
     </Teleport>
-    <button
-      class="slidev-icon-btn prezzi-editor-lock-toggle"
-      :aria-pressed="editorLocked"
-      :title="editorLocked ? t.nav.lock.unlock : t.nav.lock.lock"
-      @click="toggleEditorLock"
-    >
-      <span class="sr-only">{{ editorLocked ? t.nav.lock.unlock : t.nav.lock.lock }}</span>
-      <div :class="editorLocked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
-    </button>
-    <!-- Hidden, not removed, while locked: the bar keeps its width and the lock stays put. -->
-    <!-- An icon of fixed width: a label that changes length would move the centred bar under the pointer. -->
-    <div class="prezzi-editor-save" :class="{ 'prezzi-editor-concealed': editorLocked }" :data-state="editorUi.save" role="status" :title="save.label" :aria-label="save.label">
-      <div :class="save.icon" aria-hidden="true" />
-      <span class="sr-only">{{ save.label }}</span>
-    </div>
-    <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canUndo, 'prezzi-editor-concealed': editorLocked }" :disabled="!editorUi.canUndo" :title="t.nav.undo.title" @click="run(editorUi.undo, $event)">
-      <span class="sr-only">{{ t.nav.undo.label }}</span>
-      <div class="i-carbon:undo" />
-    </button>
-    <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canRedo, 'prezzi-editor-concealed': editorLocked }" :disabled="!editorUi.canRedo" :title="t.nav.redo.title" @click="run(editorUi.redo, $event)">
-      <span class="sr-only">{{ t.nav.redo.label }}</span>
-      <div class="i-carbon:redo" />
-    </button>
     <!-- Shown only while text is being edited; the controls format its selected characters. -->
     <div v-if="formatting" ref="formatRoot" class="prezzi-format-controls relative" data-visual-editor role="toolbar" :aria-label="t.nav.format.toolbar" @mousedown="keepSelection">
       <VerticalDivider />
