@@ -176,3 +176,34 @@ test('browser editor saves, recovers, and reopens whitespace-rich text', async (
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('overview appends a slide at the end while an earlier slide is selected', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezzi-slide-append-'))
+  const slides = join(dir, 'slides.md')
+  const port = await freePort()
+  const url = `http://localhost:${port}`
+  const deck = `---\ntheme: ${themeDefault}\n---\n# First\n\n---\n# Last\n`
+  await writeFile(slides, deck)
+  const child = spawn(process.execPath, [cli, slides, `--port=${port}`, '--log=error'], {
+    cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let browser
+  try {
+    await waitForServer(url, child)
+    browser = await chromium.launch({ headless: true })
+    const page = await browser.newPage()
+    await page.goto(`${url}/1`, { waitUntil: 'networkidle' })
+    await page.keyboard.press('o')
+    const append = page.getByRole('button', { name: 'Add slide at end' })
+    await append.waitFor({ state: 'visible' })
+    await append.press('Enter')
+    await page.waitForURL(/\/3(?:\?|$)/)
+    await page.locator('.slidev-page-3 .slidev-layout.default').waitFor({ state: 'visible' })
+    const persisted = await readFile(slides, 'utf8')
+    assert.match(persisted, /# First[\s\S]*# Last[\s\S]*layout: default/)
+  } finally {
+    await browser?.close()
+    child.kill('SIGTERM')
+    await rm(dir, { recursive: true, force: true })
+  }
+})

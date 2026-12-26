@@ -4,6 +4,7 @@ import { currentOverviewPage, overviewRowCount } from '@slidev/client/logic/over
 import { slides } from '@slidev/client/logic/slides.ts'
 import { computed, type App } from 'vue'
 import { editorUi } from './visual-editor-ui'
+import { t } from '../i18n'
 import { slideKeyMove, slideMoveRefusal, slideStays } from './visual-slides'
 
 /**
@@ -23,6 +24,9 @@ const slideReorder: SlideReorder = {
   canMove: no => editing() && inRange(no) && !slideStays(deck(), no),
   canDrop: (from, to) => editing() && inRange(from) && inRange(to) && !slideMoveRefusal(deck(), from, to),
   move: (from, to) => void editorUi.moveSlide(from, to),
+  canAppend: editing,
+  appendLabel: () => t.nav.add.slide,
+  append: () => void editorUi.insertSlide('end'),
 }
 
 /** The overview's slides can be reordered now. */

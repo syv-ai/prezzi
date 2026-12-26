@@ -1480,15 +1480,16 @@ const VisualEditor = defineComponent({
       }
       Object.assign(drawingState, shifted)
     }
-    const insertSlide = async () => {
+    const insertSlide = async (target?: number | 'end') => {
       if (locked.value || structuring || failed.value || composing || dragging) return false
-      const after = slideNumber()
+      const current = slideNumber()
+      const after = target === 'end' ? slides.value.length : current
       structuring = true
       try {
         if (pendingCopy) await pendingCopy
-        if (!(await flushDrafts()) || locked.value || after !== slideNumber()) return false
+        if (!(await flushDrafts()) || locked.value || (target !== 'end' && after !== slideNumber())) return false
         syncing.value = true
-        await postEdit('slide', { after }, { retry: false })
+        await postEdit('slide', { after, append: target === 'end' }, { retry: false })
         shiftSlideReferences(after, 1)
         clearSelection()
         history.recordSlideInsert(after)
