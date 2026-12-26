@@ -68,6 +68,8 @@ export const da: Messages = {
       generating: 'Genererer…',
       noModel: 'Ingen billedmodel sat op',
       placeholder: 'Beskriv billedet, fx »en rolig skandinavisk havn ved daggry«',
+      slide: 'Nyt slide',
+      appendSlide: 'Tilføj slide til sidst',
     },
   },
 
@@ -139,12 +141,13 @@ export const da: Messages = {
     pickFile: 'Vælg en fil.',
     noImage: 'Der er intet billede at indsætte.',
     inserted: 'Elementet er indsat. Fortryd for at fjerne det.',
+    slideInserted: 'Et nyt slide er indsat. Fortryd for at fjerne det.',
     slideMoved: 'Sliden er flyttet. Fortryd for at flytte den tilbage.',
     slideMoveOutside: 'slides.md er ændret udefra, så sliden blev ikke flyttet. Prøv igen i den nye version.',
     copied: 'Komponent kopieret.',
     pasted: 'Komponent indsat.',
     discarded: 'Ikke-synkroniserede ændringer kasseret.',
-    action: { copy: 'kopiere', paste: 'indsætte', delete: 'slette elementet', undo: 'fortryde', redo: 'gendanne', moveSlide: 'flytte sliden' },
+    action: { copy: 'kopiere', paste: 'indsætte', delete: 'slette elementet', undo: 'fortryde', redo: 'gendanne', moveSlide: 'flytte sliden', insertSlide: 'indsætte et slide' },
     slideMove: {
       first: 'den første slide holder præsentationens indstillinger, så den bliver forrest.',
       imported: 'sliden kommer fra en anden fil (src: i slides.md), så den flytter kun med sliden, der importerer den.',
