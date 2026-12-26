@@ -14,7 +14,7 @@ import SlideContainer from '../internals/SlideContainer.vue'
 import SlidesShow from '../internals/SlidesShow.vue'
 import { onContextMenu } from '../logic/contextMenu'
 import { registerShortcuts } from '../logic/shortcuts'
-import { editorHeight, editorWidth, isEditorVertical, isScreenVertical, navPinned, showEditor, viewerCssFilter, viewerCssFilterDefaults } from '../state'
+import { editorHeight, editorWidth, fullscreen, isEditorVertical, isScreenVertical, navPinned, showEditor, viewerCssFilter, viewerCssFilterDefaults } from '../state'
 
 const { next, prev, isPrintMode, isPlaying, isEmbedded } = useNav()
 const { isDrawing } = useDrawings()
@@ -108,6 +108,7 @@ const contentStyle = computed(() => {
           :class="[
             persistNav ? 'is-persistent' : 'px-2 pt-2 pb-4',
             navPinned ? 'is-pinned' : '',
+            fullscreen.isFullscreen ? 'is-fullscreen' : '',
           ]"
         >
           <div v-if="!persistNav" class="slidev-nav-hover-zone" :class="isDrawing ? '' : 'pointer-events-auto'" />
@@ -126,11 +127,14 @@ const contentStyle = computed(() => {
   transform: translateY(calc(100% + 2rem));
   transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.slidev-nav-dock:hover .slidev-nav-slider,
-.slidev-nav-dock:focus-within .slidev-nav-slider,
-.slidev-nav-dock.is-pinned .slidev-nav-slider,
-.slidev-nav-dock.is-persistent .slidev-nav-slider {
+.slidev-nav-dock:not(.is-fullscreen):hover .slidev-nav-slider,
+.slidev-nav-dock:not(.is-fullscreen):focus-within .slidev-nav-slider,
+.slidev-nav-dock:not(.is-fullscreen).is-pinned .slidev-nav-slider,
+.slidev-nav-dock:not(.is-fullscreen).is-persistent .slidev-nav-slider {
   transform: none;
+}
+.slidev-nav-dock.is-fullscreen {
+  display: none;
 }
 /* A strip along the bottom edge that calls the hidden nav up. */
 .slidev-nav-hover-zone {
