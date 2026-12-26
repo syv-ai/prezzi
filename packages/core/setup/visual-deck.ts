@@ -130,11 +130,11 @@ export async function syncDeckStructureChange(entry: string, expectedRevision: s
     ...(saved ? { deletionToken: saved.receipt.token } : {}) }
 }
 
-export function syncDeckSlideInsert(entry: string, expectedRevision: string, after: number, undo = false, roots: string[] = [], written?: WrittenFiles): Promise<string> {
+export function syncDeckSlideInsert(entry: string, expectedRevision: string, after: number, undo = false, roots: string[] = [], written?: WrittenFiles, append = false): Promise<string> {
   const edit = undo ? undoInsertedSlideSource : insertSlideSource
   return commitDeck(entry, roots, expectedRevision, deck => ({
     [entry]: edit(deck.files[entry], after,
-      deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry }))),
+      deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry })), append),
   }), written)
 }
 

@@ -68,7 +68,7 @@ export const da: Messages = {
       generating: 'Genererer…',
       noModel: 'Ingen billedmodel sat op',
       placeholder: 'Beskriv billedet, fx »en rolig skandinavisk havn ved daggry«',
-      slide: 'Nyt slide',
+      slide: 'Tilføj slide til sidst',
     },
   },
 

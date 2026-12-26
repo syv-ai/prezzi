@@ -46,11 +46,11 @@ export function moveSlideSource(source: string, from: number, to: number, origin
 
 const blankSlide = '\n---\nlayout: default\n---\n'
 
-export function insertSlideSource(source: string, after: number, origins = ownOrigins(source)): string {
+export function insertSlideSource(source: string, after: number, origins = ownOrigins(source), append = false): string {
   if (!Number.isInteger(after) || after < 1 || after > origins.length)
     throw new VisualSyncError('Slide no longer exists', 409)
   const anchor = origins[after - 1]
-  if (anchor.imported) throw new VisualSyncError('Slides imported with src: stay with their import', 400, 'move-imported')
+  if (anchor.imported && !(append && after === origins.length)) throw new VisualSyncError('Slides imported with src: stay with their import', 400, 'move-imported')
   const { units, unitOf, count } = splitSlideUnits(source, origins)
   units.splice(unitOf(anchor.entryIndex) + 1, 0, blankSlide)
   const result = units.join('')

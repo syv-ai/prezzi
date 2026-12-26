@@ -56,6 +56,10 @@ const keyboardBuffer = ref<string>('')
 const reorder = inject(injectionSlideReorder, undefined)
 const dragged = ref<number>()
 const marker = ref<{ no: number, side: 'before' | 'after' }>()
+const appendSlide = () => {
+  if (reorder?.canAppend()) reorder.append()
+}
+
 const landing = computed(() => {
   if (!dragged.value || !marker.value)
     return undefined
@@ -93,7 +97,7 @@ function onDrop(e: DragEvent) {
   const from = dragged.value
   const to = landing.value
   onDragEnd()
-  if (!from || !to || !reorder)
+  if (!from || !to || !reorder || !reorder.canDrop(from, to))
     return
   e.preventDefault()
   reorder.move(from, to)
@@ -115,6 +119,7 @@ useEventListener('keypress', (e) => {
     keyboardBuffer.value = ''
     return
   }
+  if ((e.target as HTMLElement | null)?.closest('[data-overview-append]')) return
   if (e.key === 'Enter') {
     e.preventDefault()
     if (keyboardBuffer.value) {
@@ -228,6 +233,18 @@ watchEffect(() => {
             </span>
           </div>
         </div>
+        <button
+          v-if="reorder?.canAppend()"
+          data-overview-append
+          type="button"
+          class="inline-flex items-center justify-center border border-dashed rounded bg-main hover:border-primary focus-visible:border-primary transition"
+          :style="`width: ${cardWidth}px; aspect-ratio: 16 / 9`"
+          :aria-label="reorder.appendLabel()"
+          :title="reorder.appendLabel()"
+          @click.stop="appendSlide"
+        >
+          <div class="i-carbon:add text-3xl" aria-hidden="true" />
+        </button>
       </div>
     </div>
   </Transition>
