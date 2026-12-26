@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useNav } from '@slidev/client/composables/useNav.ts'
 import { choosePreset, type Preset } from './setup/preset'
 
-// The theme's own nav control: flip between its two presets. prezzi's controls
-// (editor, export, views) come from @prezzi/core and render beside this one.
+const { isEmbedded } = useNav()
 const preset = ref<Preset>('night')
 
 onMounted(() => {
@@ -18,12 +18,14 @@ function toggle() {
 </script>
 
 <template>
-  <button
-    class="slidev-icon-btn syv-preset-toggle"
-    :title="`Switch preset (currently ${preset})`"
-    @click="toggle"
-  >
-    <span class="sr-only">Toggle preset</span>
-    <div class="i-carbon-contrast syv-preset-icon" :data-preset="preset" />
-  </button>
+  <Teleport to="#slidev-more-tools" :disabled="isEmbedded" defer>
+    <button
+      class="slidev-icon-btn syv-preset-toggle"
+      :title="preset === 'night' ? 'Switch to Paper (light)' : 'Switch to Night (dark)'"
+      @click="toggle"
+    >
+      <span class="sr-only">Toggle preset</span>
+      <div class="i-carbon-contrast syv-preset-icon" :data-preset="preset" />
+    </button>
+  </Teleport>
 </template>

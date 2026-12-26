@@ -10,7 +10,6 @@ import { editorUi, setEditorLock } from './setup/visual-editor-ui'
 import { createImagePrompt, failureMessage as imageFailureMessage } from './setup/image-prompt'
 import { failureMessage } from './setup/visual-refusals'
 import { type ElementKindName, elementKinds } from './setup/visual-elements'
-import { type View, viewUrl } from './setup/views'
 import { t } from './i18n'
 
 // Slidev renders this inside its nav bar. The visual editor's controls and messages
@@ -44,21 +43,6 @@ const exportFailure = ref('')
 const exportMessage = computed(() => exporting.value
   ? t.nav.export.progress(exporting.value.label)
   : exportFailure.value)
-
-// The pop-out menu: the deck's other views at the current slide. In Holi a new window opens in
-// the default browser (its deck frame hands window.open to the system); in a browser, a new tab.
-const views: { view: View; readonly label: string; readonly hint: string }[] = [
-  { view: 'presenter', get label() { return t.nav.views.presenter }, get hint() { return t.nav.views.presenterHint } },
-  { view: 'stage', get label() { return t.nav.views.stage }, get hint() { return t.nav.views.stageHint } },
-  { view: 'notes', get label() { return t.nav.views.notes }, get hint() { return t.nav.views.notesHint } },
-]
-const viewMenu = ref(false)
-function openView(view: View, event: Event) {
-  viewMenu.value = false
-  window.open(viewUrl(view, currentSlideNo.value, location.origin, import.meta.env.BASE_URL), '_blank')
-  // Slidev ignores its shortcuts while a nav button has focus.
-  ;(event.currentTarget as HTMLElement | null)?.blur()
-}
 
 async function exportAs(choice: (typeof exports)[number]) {
   exportMenu.value = false
@@ -296,21 +280,6 @@ async function restart(event: MouseEvent) {
     <template #menu>
       <div class="prezzi-export-menu">
         <button v-for="choice in exports" :key="choice.format" class="prezzi-export-choice" @click="exportAs(choice)">
-          <span>{{ choice.label }}</span>
-          <span class="prezzi-export-hint">{{ choice.hint }}</span>
-        </button>
-      </div>
-    </template>
-  </MenuButton>
-  <MenuButton v-if="canExport" v-model="viewMenu">
-    <template #button="{ value }">
-      <IconButton :title="t.nav.views.button" :active="value">
-        <div class="i-carbon:launch" />
-      </IconButton>
-    </template>
-    <template #menu>
-      <div class="prezzi-export-menu">
-        <button v-for="choice in views" :key="choice.view" class="prezzi-export-choice" @click="openView(choice.view, $event)">
           <span>{{ choice.label }}</span>
           <span class="prezzi-export-hint">{{ choice.hint }}</span>
         </button>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onClickOutside } from '@vueuse/core'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import CustomNavControls from '#slidev/custom-nav-controls'
 import { useDrawings } from '../composables/useDrawings'
 import { useNav } from '../composables/useNav'
@@ -51,27 +51,35 @@ function onMouseLeave() {
     activeElement.value.blur()
 }
 
-function hideNativeTitle(event: Event) {
-  const button = (event.target as HTMLElement).closest<HTMLElement>('.slidev-icon-btn[title]')
-  if (!button || !root.value?.contains(button))
-    return
+const tooltip = shallowRef<{ target: HTMLElement, label: string, left: number, bottom: number }>()
 
-  button.dataset.tooltip = button.title
+function hideTooltip(event?: PointerEvent) {
+  const tip = tooltip.value
+  if (!tip || (event?.relatedTarget instanceof Node && tip.target.contains(event.relatedTarget)))
+    return
+  if (!tip.target.hasAttribute('title'))
+    tip.target.title = tip.label
+  tooltip.value = undefined
+}
+
+function showTooltip(event: PointerEvent | FocusEvent) {
+  const target = event.target as HTMLElement
+  const button = target.closest<HTMLElement>('.slidev-icon-btn, [role="status"]')
+    ?? target.querySelector<HTMLElement>(':scope > .slidev-icon-btn')
+  if (!button?.title || (event.type === 'focusin' && !target.matches(':focus-visible')))
+    return
+  hideTooltip()
+  const rect = button.getBoundingClientRect()
+  tooltip.value = {
+    target: button,
+    label: button.title,
+    left: rect.left + rect.width / 2,
+    bottom: window.innerHeight - rect.top + 6,
+  }
   button.removeAttribute('title')
 }
 
-function restoreNativeTitle(event: FocusEvent | PointerEvent) {
-  const button = (event.target as HTMLElement).closest<HTMLElement>('.slidev-icon-btn')
-  if (!button || !root.value?.contains(button) || !button.dataset.tooltip)
-    return
-  if (event.relatedTarget instanceof Node && button.contains(event.relatedTarget))
-    return
-  if (button.matches(':hover, :focus'))
-    return
-
-  button.title = button.dataset.tooltip
-  delete button.dataset.tooltip
-}
+watch([isFullscreen, moreOpen], () => hideTooltip())
 
 const barStyle = computed(() => props.persist
   ? 'text-$slidev-controls-foreground bg-transparent'
@@ -88,19 +96,21 @@ if (__SLIDEV_FEATURE_RECORD__)
       class="slidev-nav-bar relative flex flex-wrap-reverse justify-center items-center text-xl gap-0.5 p-1 lg:p-2"
       :class="barStyle"
       @mouseleave="onMouseLeave"
-      @pointerover="hideNativeTitle"
-      @pointerout="restoreNativeTitle"
-      @focusin="hideNativeTitle"
-      @focusout="restoreNativeTitle"
+      @pointerover="showTooltip"
+      @pointerout="hideTooltip"
+      @focusin="showTooltip"
+      @focusout="hideTooltip()"
+      @click.capture="hideTooltip()"
+      @keydown.esc="hideTooltip()"
     >
       <IconButton v-if="!isEmbedded" :title="isFullscreen ? 'Close fullscreen' : 'Enter fullscreen'" @click="onFullscreenClick">
         <div v-if="isFullscreen" class="i-carbon:minimize" />
         <div v-else class="i-carbon:maximize" />
       </IconButton>
-      <IconButton :disabled="!hasPrev" title="Go to previous slide" @click="hasPrev && prev()">
+      <IconButton :disabled="!hasPrev" :aria-disabled="!hasPrev" title="Go to previous slide" @click="hasPrev && prev()">
         <div class="i-carbon:arrow-left" />
       </IconButton>
-      <IconButton :disabled="!hasNext" title="Go to next slide" @click="hasNext && next()">
+      <IconButton :disabled="!hasNext" :aria-disabled="!hasNext" title="Go to next slide" @click="hasNext && next()">
         <div class="i-carbon:arrow-right" />
       </IconButton>
       <div class="px2 my-auto">
@@ -203,6 +213,11 @@ if (__SLIDEV_FEATURE_RECORD__)
 
       <CustomNavControls />
     </div>
+    <Teleport to="body">
+      <div v-if="tooltip" role="tooltip" class="slidev-nav-tooltip" :style="{ '--anchor': tooltip.left + 'px', bottom: tooltip.bottom + 'px' }">
+        {{ tooltip.label }}
+      </div>
+    </Teleport>
   </nav>
 </template>
 
@@ -225,12 +240,15 @@ if (__SLIDEV_FEATURE_RECORD__)
   max-height: 65vh;
   overflow: auto;
 }
-.slidev-nav-bar :deep(.slidev-icon-btn:is(:hover, :focus-visible)[data-tooltip])::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  transform: translateX(-50%);
+.slidev-nav-bar :deep(.slidev-icon-btn:is(:disabled, [aria-disabled="true"])) {
+  pointer-events: auto;
+  cursor: default;
+}
+.slidev-nav-tooltip {
+  position: fixed;
+  pointer-events: none;
+  left: var(--anchor);
+  transform: translateX(clamp(calc(0.5rem - var(--anchor)), -50%, calc(100vw - var(--anchor) - 100% - 0.5rem)));
   width: max-content;
   max-width: min(15rem, 80vw);
   white-space: normal;
@@ -240,6 +258,6 @@ if (__SLIDEV_FEATURE_RECORD__)
   color: white;
   border-radius: 0.3rem;
   font-size: 0.8rem;
-  z-index: 1;
+  z-index: 10000;
 }
 </style>

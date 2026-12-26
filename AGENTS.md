@@ -170,8 +170,8 @@ vendored CLI through `node_modules/@slidev/cli`, which puts the engine in global
 deck outside `presentations/` resolves its theme and addons from this checkout. Decks export
 from the nav bar's export menu: core's dev server runs `prezzi export` on the deck
 (`/__prezzi_export`) and answers with the file, which Holi saves through its own dialog. The
-pop-out menu opens presenter view, a slides-only stage view (`?stage`) or the notes in the
-default browser; the deck's Holi tab must stay open, since it holds the server.
+nav bar’s Presenter Mode opens in the same tab. Keep the deck’s Holi tab open because
+it hosts the server.
 
 The plugin ships one skill to a vault's agent, `holi/skills/using-prezzi` (decks in a vault,
 rendering, exporting, presenting, filing issues). Holi copies it into the vault following its

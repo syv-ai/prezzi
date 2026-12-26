@@ -19,15 +19,6 @@ export const da: Messages = {
       pdfClicksHint: 'Én side pr. klik',
       pptx: 'Slides som billeder, med noter',
     },
-    views: {
-      button: 'Åbn visning',
-      presenter: 'Præsentationsvisning',
-      presenterHint: 'Noter, næste slide og publikum',
-      stage: 'Slides',
-      stageHint: 'Til projektoren — gør vinduet fuldskærm',
-      notes: 'Noter',
-      notesHint: 'Kun noterne',
-    },
     restart: {
       label: 'Genstart præsentationen',
       title: 'Genstart præsentationen (læser slides.md og opsætningen igen)',
