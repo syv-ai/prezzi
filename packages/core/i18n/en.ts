@@ -67,7 +67,8 @@ export const en = {
       generating: 'Generating…',
       noModel: 'No image model set up',
       placeholder: 'Describe the image, e.g. “a calm Scandinavian harbour at dawn”',
-      slide: 'Add slide at end',
+      slide: 'New slide',
+      appendSlide: 'Add slide at end',
     },
   },
 

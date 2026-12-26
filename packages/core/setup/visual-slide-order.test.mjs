@@ -96,12 +96,12 @@ test('the deck inserts a blank visible slide and undo restores every source byte
     const source = crlf(deck(one, two, hidden, three))
     await writeFile(entry, source)
     let revision = (await loadDeck(entry)).revision
-    revision = await syncDeckSlideInsert(entry, revision, 1)
+    revision = (await syncDeckSlideInsert(entry, revision, 1)).revision
     const inserted = await readFile(entry, 'utf8')
     assert.match(inserted, /layout: default/)
     assert.equal((await loadDeck(entry)).slides.length, 4)
     await assert.rejects(syncDeckSlideInsert(entry, revision, 2, true), { status: 409 })
-    revision = await syncDeckSlideInsert(entry, revision, 1, true)
+    revision = (await syncDeckSlideInsert(entry, revision, 1, true)).revision
     assert.equal(await readFile(entry, 'utf8'), source)
     await assert.rejects(syncDeckSlideInsert(entry, revision, 0), { status: 409 })
   }
@@ -120,6 +120,25 @@ test('insertion refuses an imported anchor', async () => {
     await writeFile(join(dir, 'part.md'), '# A\n')
     const revision = (await loadDeck(entry)).revision
     await assert.rejects(syncDeckSlideInsert(entry, revision, 2), { reason: 'move-imported' })
+  }
+  finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('appending after a final import uses the visible deck end and undoes in the entry file', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezzi-append-'))
+  try {
+    const entry = join(dir, 'slides.md')
+    const part = join(dir, 'part.md')
+    const imported = '# A\n\n---\n\n# B\n'
+    await writeFile(entry, deck(one, stub))
+    await writeFile(part, imported)
+    const before = await loadDeck(entry)
+    const { revision, after } = await syncDeckSlideInsert(entry, before.revision, 'end')
+    assert.equal(after, 3)
+    assert.equal((await loadDeck(entry)).slides[3].filepath, entry)
+    assert.equal(await readFile(part, 'utf8'), imported)
+    await syncDeckSlideInsert(entry, revision, after, true)
+    assert.equal(await readFile(entry, 'utf8'), deck(one, stub))
   }
   finally { await rm(dir, { recursive: true, force: true }) }
 })

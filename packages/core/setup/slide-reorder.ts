@@ -24,9 +24,7 @@ const slideReorder: SlideReorder = {
   canMove: no => editing() && inRange(no) && !slideStays(deck(), no),
   canDrop: (from, to) => editing() && inRange(from) && inRange(to) && !slideMoveRefusal(deck(), from, to),
   move: (from, to) => void editorUi.moveSlide(from, to),
-  canAppend: editing,
-  appendLabel: () => t.nav.add.slide,
-  append: () => void editorUi.insertSlide('end'),
+  append: () => editing() ? { label: t.nav.add.appendSlide, run: () => editorUi.insertSlide('end') } : undefined,
 }
 
 /** The overview's slides can be reordered now. */

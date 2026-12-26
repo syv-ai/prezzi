@@ -130,12 +130,15 @@ export async function syncDeckStructureChange(entry: string, expectedRevision: s
     ...(saved ? { deletionToken: saved.receipt.token } : {}) }
 }
 
-export function syncDeckSlideInsert(entry: string, expectedRevision: string, after: number, undo = false, roots: string[] = [], written?: WrittenFiles, append = false): Promise<string> {
+export async function syncDeckSlideInsert(entry: string, expectedRevision: string, target: number | 'end', undo = false, roots: string[] = [], written?: WrittenFiles) {
   const edit = undo ? undoInsertedSlideSource : insertSlideSource
-  return commitDeck(entry, roots, expectedRevision, deck => ({
-    [entry]: edit(deck.files[entry], after,
-      deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry })), append),
-  }), written)
+  let after = typeof target === 'number' ? target : 0
+  const revision = await commitDeck(entry, roots, expectedRevision, deck => {
+    if (target === 'end' && !undo) after = deck.slides.length
+    const origins = deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry }))
+    return { [entry]: edit(deck.files[entry], after, origins) }
+  }, written)
+  return { revision, after }
 }
 
 /** Moves visible slide `from` to become slide `to`, within the entry file (visual-slide-order.ts). */

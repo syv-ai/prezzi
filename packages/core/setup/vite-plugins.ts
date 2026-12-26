@@ -310,7 +310,7 @@ function visualEditSync(options: ResolvedSlidevOptions): Plugin | Plugin[] {
             : req.url === '/move'
               ? syncDeckSlideMove(slidesPath, body.revision, body.from, body.to, roots, announce).then(revision => ({ revision }))
               : req.url === '/slide'
-                ? syncDeckSlideInsert(slidesPath, body.revision, body.after, body.undo === true, roots, announce, body.append === true).then(revision => ({ revision }))
+                ? syncDeckSlideInsert(slidesPath, body.revision, body.after, body.undo === true, roots, announce)
                 : syncDeckVisualChanges(slidesPath, body.revision, body.changes, roots, announce).then(revision => ({ revision })))
           pending = next.then(() => {}, () => {})
           res.end(JSON.stringify(await next))

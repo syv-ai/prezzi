@@ -197,6 +197,7 @@ test('overview appends a slide at the end while an earlier slide is selected', a
     const append = page.getByRole('button', { name: 'Add slide at end' })
     await append.waitFor({ state: 'visible' })
     await append.press('Enter')
+    await append.waitFor({ state: 'hidden' })
     await page.waitForURL(/\/3(?:\?|$)/)
     await page.locator('.slidev-page-3 .slidev-layout.default').waitFor({ state: 'visible' })
     const persisted = await readFile(slides, 'utf8')

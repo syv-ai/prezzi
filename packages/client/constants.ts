@@ -22,9 +22,7 @@ export interface SlideReorder {
   canDrop: (from: number, to: number) => boolean
   /** Makes slide `from` slide `to`; the slides between shift by one. */
   move: (from: number, to: number) => void
-  canAppend: () => boolean
-  appendLabel: () => string
-  append: () => void
+  append?: () => { label: string, run: () => Promise<boolean> } | undefined
 }
 export const injectionSlideReorder = '$$slidev-slide-reorder' as unknown as InjectionKey<SlideReorder>
 

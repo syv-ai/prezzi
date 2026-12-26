@@ -4,7 +4,7 @@ import { computed, inject, ref, watchEffect } from 'vue'
 import { createFixedClicks } from '../composables/useClicks'
 import { useNav } from '../composables/useNav'
 import { CLICKS_MAX, injectionSlideReorder } from '../constants'
-import { pathPrefix } from '../env'
+import { pathPrefix, slideAspect } from '../env'
 import { currentOverviewPage, overviewRowCount } from '../logic/overview'
 import { isScreenshotSupported } from '../logic/screenshot'
 import { snapshotManager } from '../logic/snapshot'
@@ -56,8 +56,10 @@ const keyboardBuffer = ref<string>('')
 const reorder = inject(injectionSlideReorder, undefined)
 const dragged = ref<number>()
 const marker = ref<{ no: number, side: 'before' | 'after' }>()
-const appendSlide = () => {
-  if (reorder?.canAppend()) reorder.append()
+const append = computed(() => reorder?.append?.())
+async function appendSlide() {
+  if (await append.value?.run())
+    close()
 }
 
 const landing = computed(() => {
@@ -119,7 +121,6 @@ useEventListener('keypress', (e) => {
     keyboardBuffer.value = ''
     return
   }
-  if ((e.target as HTMLElement | null)?.closest('[data-overview-append]')) return
   if (e.key === 'Enter') {
     e.preventDefault()
     if (keyboardBuffer.value) {
@@ -234,16 +235,19 @@ watchEffect(() => {
           </div>
         </div>
         <button
-          v-if="reorder?.canAppend()"
-          data-overview-append
+          v-if="append"
           type="button"
-          class="inline-flex items-center justify-center border border-dashed rounded bg-main hover:border-primary focus-visible:border-primary transition"
-          :style="`width: ${cardWidth}px; aspect-ratio: 16 / 9`"
-          :aria-label="reorder.appendLabel()"
-          :title="reorder.appendLabel()"
+          class="group relative inline-flex items-center justify-center self-start border-2 border-dashed border-current rounded opacity-50 hover:opacity-100 focus-visible:opacity-100 hover:border-primary focus-visible:border-primary transition"
+          :style="{ width: cardWidth + 'px', height: cardWidth / slideAspect + 'px' }"
+          :aria-label="append.label"
+          @dragover.stop="marker = undefined"
+          @keydown.enter.stop
+          @keydown.space.stop
+          @keypress.stop
           @click.stop="appendSlide"
         >
-          <div class="i-carbon:add text-3xl" aria-hidden="true" />
+          <div class="i-carbon:add text-4xl" aria-hidden="true" />
+          <span aria-hidden="true" class="absolute bottom-2 bg-main rounded px-2 py-1 text-sm shadow opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">{{ append.label }}</span>
         </button>
       </div>
     </div>

@@ -46,11 +46,11 @@ export function moveSlideSource(source: string, from: number, to: number, origin
 
 const blankSlide = '\n---\nlayout: default\n---\n'
 
-export function insertSlideSource(source: string, after: number, origins = ownOrigins(source), append = false): string {
+export function insertSlideSource(source: string, after: number, origins = ownOrigins(source)): string {
   if (!Number.isInteger(after) || after < 1 || after > origins.length)
     throw new VisualSyncError('Slide no longer exists', 409)
   const anchor = origins[after - 1]
-  if (anchor.imported && !(append && after === origins.length)) throw new VisualSyncError('Slides imported with src: stay with their import', 400, 'move-imported')
+  if (anchor.imported && after !== origins.length) throw new VisualSyncError('Slides imported with src: stay with their import', 400, 'move-imported')
   const { units, unitOf, count } = splitSlideUnits(source, origins)
   units.splice(unitOf(anchor.entryIndex) + 1, 0, blankSlide)
   const result = units.join('')
@@ -67,7 +67,7 @@ export function undoInsertedSlideSource(source: string, after: number, origins =
   const inserted = origins[after]
   const anchorUnit = unitOf(anchor.entryIndex)
   const unit = unitOf(inserted.entryIndex)
-  if (anchor.imported || inserted.imported || unit !== anchorUnit + 1
+  if ((anchor.imported && after + 1 !== origins.length) || inserted.imported || unit !== anchorUnit + 1
     || units[unit] !== blankSlide)
     throw new VisualSyncError('Inserted slide does not match', 409)
   units.splice(unit, 1)
