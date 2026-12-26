@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { useNav } from '@slidev/client/composables/useNav.ts'
-import { navPinned } from '@slidev/client/state/index.ts'
+import { fullscreen, navPinned } from '@slidev/client/state/index.ts'
 import IconButton from '@slidev/client/internals/IconButton.vue'
 import MenuButton from '@slidev/client/internals/MenuButton.vue'
 import VerticalDivider from '@slidev/client/internals/VerticalDivider.vue'
@@ -244,6 +244,17 @@ const syncEditorLock = (event?: Event) => {
     : document.documentElement.dataset.visualEditorLocked === 'true'
 }
 
+let lockBeforeFullscreen: boolean | undefined
+watch(fullscreen.isFullscreen, (active) => {
+  if (active) {
+    lockBeforeFullscreen = editorLocked.value
+    if (!editorLocked.value) setEditorLock(true)
+  } else if (lockBeforeFullscreen !== undefined) {
+    setEditorLock(lockBeforeFullscreen)
+    lockBeforeFullscreen = undefined
+  }
+})
+
 onMounted(() => {
   syncEditorLock()
   document.addEventListener('prezzi-visual-editor-lock-change', syncEditorLock)
@@ -260,11 +271,14 @@ onBeforeUnmount(() => {
   navPinned.value = false
 })
 
+function setEditorLock(locked: boolean) {
+  editorLocked.value = locked
+  document.documentElement.dataset.visualEditorLocked = String(locked)
+  document.dispatchEvent(new CustomEvent('prezzi-visual-editor-lock-change', { detail: locked }))
+}
+
 function toggleEditorLock(event: MouseEvent) {
-  editorLocked.value = !editorLocked.value
-  document.documentElement.dataset.visualEditorLocked = String(editorLocked.value)
-  document.dispatchEvent(new CustomEvent('prezzi-visual-editor-lock-change', { detail: editorLocked.value }))
-  // Slidev suppresses navigation shortcuts while a button has focus.
+  setEditorLock(!editorLocked.value)
   ;(event.currentTarget as HTMLButtonElement).blur()
 }
 

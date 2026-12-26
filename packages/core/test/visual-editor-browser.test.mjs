@@ -32,6 +32,61 @@ async function waitForServer(url, child) {
   throw new Error('Slidev did not start')
 }
 
+test('fullscreen locks the editor and restores its previous lock state', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezzi-fullscreen-'))
+  const slides = join(dir, 'slides.md')
+  const port = await freePort()
+  const url = `http://localhost:${port}`
+  await writeFile(slides, `${source()}\n---\n# Second slide\n`)
+  const child = spawn(process.execPath, [cli, slides, `--port=${port}`, '--log=error'], {
+    cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let serverLog = ''
+  child.stdout.on('data', chunk => serverLog += chunk)
+  child.stderr.on('data', chunk => serverLog += chunk)
+  let browser
+  try {
+    await waitForServer(url, child)
+    browser = await chromium.launch({ headless: true })
+    const page = await browser.newPage()
+    await page.goto(url, { waitUntil: 'networkidle' })
+    const lock = page.locator('.prezzi-editor-lock-toggle')
+    await lock.waitFor()
+    const toggleFullscreen = async () => {
+      await page.evaluate(() => document.body.requestFullscreen())
+      await page.waitForFunction(() => !!document.fullscreenElement)
+    }
+
+    await toggleFullscreen()
+    await page.waitForFunction(() => document.documentElement.dataset.visualEditorLocked === 'true')
+    assert.equal(await lock.getAttribute('aria-pressed'), 'true')
+    await lock.click()
+    assert.equal(await lock.getAttribute('aria-pressed'), 'false')
+    await page.keyboard.press('ArrowRight')
+    await page.locator('.slidev-page-2').waitFor({ state: 'visible' })
+    assert.equal(await page.locator('.slidev-page-2').getAttribute('data-slidev-no'), '2')
+    await page.evaluate(() => document.exitFullscreen())
+    await page.waitForFunction(() => !document.fullscreenElement)
+    await page.waitForFunction(() => document.documentElement.dataset.visualEditorLocked === 'false')
+    assert.equal(await lock.getAttribute('aria-pressed'), 'false')
+
+    await lock.click()
+    assert.equal(await lock.getAttribute('aria-pressed'), 'true')
+    await toggleFullscreen()
+    await page.evaluate(() => document.exitFullscreen())
+    await page.waitForFunction(() => !document.fullscreenElement)
+    await page.waitForFunction(() => document.documentElement.dataset.visualEditorLocked === 'true')
+    assert.equal(await lock.getAttribute('aria-pressed'), 'true')
+  } catch (error) {
+    if (serverLog) error.message += `\nSlidev log:\n${serverLog}`
+    throw error
+  } finally {
+    await browser?.close()
+    child.kill('SIGTERM')
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('browser editor saves, recovers, and reopens whitespace-rich text', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'prezzi-visual-editor-'))
   const slides = join(dir, 'slides.md')
