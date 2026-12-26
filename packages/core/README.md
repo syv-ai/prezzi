@@ -170,8 +170,8 @@ selection: outlines and handles.
 
 ## Presenting from other windows
 
-The nav bar's pop-out button opens presenter view, the stage view or the notes at the current
-slide with `window.open` (in Holi, in the default browser). Addresses come from `setup/views.ts`.
+**Presenter Mode** switches the current tab to the presenter view. Open `/notes`
+for notes alone or add `?stage` to a slide URL in another window for a projector.
 The stage view is any slide with `?stage`: `setup/main.ts` marks `<html data-prezzi-stage>` and
 skips the editor, and `styles/index.css` hides the nav bar and, after 2 s without movement, the
 cursor. `setup/server-banner.ts` warns in presenter view when the dev server goes away.

@@ -18,15 +18,6 @@ export const en = {
       pdfClicksHint: 'One page per click',
       pptx: 'Slides as images, with notes',
     },
-    views: {
-      button: 'Open view',
-      presenter: 'Presenter view',
-      presenterHint: 'Notes, next slide and audience',
-      stage: 'Slides',
-      stageHint: 'For the projector — make the window full screen',
-      notes: 'Notes',
-      notesHint: 'Only the notes',
-    },
     restart: {
       label: 'Restart the presentation',
       title: 'Restart the presentation (reads slides.md and the setup again)',

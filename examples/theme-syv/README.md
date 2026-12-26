@@ -22,8 +22,8 @@ A deck uses it with `theme: syv`. `prezzi new --theme syv` starts a deck from
   rotations to those headmatter fields.
 - **Chrome the editor leaves alone.** `<SyvFooter>` carries `data-visual-ignore`, so the editor
   never offers the footer for editing.
-- **Its own nav control and setup.** `custom-nav-controls.vue` adds the preset toggle beside
-  core's controls. `setup/main.ts` applies the preset. Slidev loads both from the theme and from
+- **Its own nav control and setup.** `custom-nav-controls.vue` puts the preset switch
+  in **More**. `setup/main.ts` applies the preset. Slidev loads both from the theme and from
   core, so neither replaces the other.
 - **A starter deck.** `template/slides.md` is what `prezzi new --theme syv` copies. Any theme can
   ship one.

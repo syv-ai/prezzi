@@ -30,8 +30,8 @@ window shows only slides: no session status or controls in it.
    (rehearsal), so you can try it with your own phone. Rehearsal answers are kept apart and never
    shown in exports. **Stop publikum** closes the room. While the editor is locked, the nav bar
    shows only the status.
-2. **Pop out presenter view** (the nav bar's pop-out menu, **Presenter view**) and the
-   slides window for the projector (**Slides**). Presenter view opens the room in **Rehearsal**, or
+2. Choose **Presenter Mode** in the nav bar. For a projector, open the slide URL
+   with `?stage` in a separate window. Presenter view opens a room in **Rehearsal** or
    takes over the room already open. Its panel, above the notes, shows Rehearsal, Live or
    Ended, the connection, how many phones are connected, the code and the join address.
 3. **Go live** in the panel starts the real session in the same room and code: phones stay

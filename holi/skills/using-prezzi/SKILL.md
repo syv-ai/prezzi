@@ -117,12 +117,10 @@ typically 10–25 MB.
 
 ## Presenting
 
-A deck can be presented from its Holi tab. For a projector, the nav bar's pop-out button opens a
-view in the default browser at the current slide: **Presenter view** (presenter view:
-notes, next slide, audience), **Slides** (slides only: drag the window to the projector and make
-it fullscreen) or **Notes** (notes only, for a tablet). The views follow each other. The deck's
-server lives in its Holi tab, so that tab must stay open; if it closes, presenter view says so and
-carries on when it is opened again.
+Present from the Holi tab. **Presenter Mode** switches the tab to notes, the next
+slide and audience controls. For a projector, open the slide URL with `?stage` in a
+separate browser window and make it fullscreen. Keep the Holi tab open: it hosts the
+server.
 
 For a deck with audience participation, presenter view opens the room and runs the session; see
 `references/audience.md`.

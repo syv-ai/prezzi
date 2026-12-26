@@ -32,6 +32,91 @@ async function waitForServer(url, child) {
   throw new Error('Slidev did not start')
 }
 
+test('fullscreen locks the editor and restores its previous lock state', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezzi-fullscreen-'))
+  const slides = join(dir, 'slides.md')
+  const port = await freePort()
+  const url = `http://localhost:${port}`
+  await writeFile(slides, `${source()}\n---\n# Second slide\n`)
+  const child = spawn(process.execPath, [cli, slides, `--port=${port}`, '--log=error'], {
+    cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let serverLog = ''
+  child.stdout.on('data', chunk => serverLog += chunk)
+  child.stderr.on('data', chunk => serverLog += chunk)
+  let browser
+  try {
+    await waitForServer(url, child)
+    browser = await chromium.launch({ headless: true })
+    const page = await browser.newPage()
+    await page.addInitScript(() => localStorage.setItem('slidev-show-editor', 'true'))
+    await page.goto(url, { waitUntil: 'networkidle' })
+    await page.mouse.move(640, 719)
+    const lock = page.locator('.prezzi-editor-lock-toggle')
+    await lock.waitFor({ state: 'attached' })
+    const fullscreenButton = page.getByRole('button', { name: 'Enter fullscreen' })
+    const more = page.getByRole('button', { name: 'More', exact: true })
+    const sourceEditor = page.getByRole('button', { name: 'Show editor', exact: true })
+    const tooltip = page.getByRole('tooltip')
+    await fullscreenButton.hover()
+    assert.equal(await tooltip.isVisible(), true)
+    assert.equal(await tooltip.textContent(), 'Enter fullscreen')
+    await page.keyboard.press('Tab')
+    await more.focus()
+    assert.equal(await tooltip.textContent(), 'More')
+    assert.equal(await page.getByRole('button', { name: 'Open view' }).count(), 0)
+    const secondary = [sourceEditor, lock, page.getByRole('status', { name: 'Saved' }),
+      page.getByRole('button', { name: 'Undo' }), page.getByRole('button', { name: 'Redo' })]
+    for (const control of secondary) assert.equal(await control.isVisible(), false)
+    await more.click()
+    assert.equal(await tooltip.isVisible(), false)
+    await lock.hover()
+    assert.equal(await tooltip.textContent(), 'Lock editing')
+    for (const control of secondary) await control.waitFor()
+    await page.getByRole('button', { name: 'Settings', exact: true }).waitFor()
+    await page.getByRole('button', { name: /drawing toolbar/i }).waitFor()
+    await more.click()
+    const leaveFullscreen = async () => {
+      await page.evaluate(() => document.exitFullscreen())
+      await page.waitForFunction(() => !document.fullscreenElement)
+    }
+
+    await fullscreenButton.click()
+    await page.waitForFunction(() => !!document.fullscreenElement)
+    await lock.and(page.locator('[aria-pressed="true"]')).waitFor({ state: 'attached' })
+    assert.equal(await lock.getAttribute('aria-pressed'), 'true')
+    const lockedText = page.locator('.review-box')
+    await lockedText.dblclick()
+    assert.equal(await lockedText.evaluate(el => el.isContentEditable), false)
+    await page.keyboard.press('ArrowRight')
+    await page.locator('.slidev-page-2').waitFor({ state: 'visible' })
+    const dock = page.locator('.slidev-nav-dock')
+    assert.equal(await dock.isVisible(), false)
+    await page.mouse.move(640, 719)
+    assert.equal(await dock.isVisible(), false)
+    await leaveFullscreen()
+    await page.waitForFunction(() => document.querySelector('.prezzi-editor-lock-toggle')?.getAttribute('aria-pressed') === 'false')
+    assert.equal(await lock.getAttribute('aria-pressed'), 'false')
+
+    await more.click()
+    await lock.click()
+    await more.click()
+    assert.equal(await lock.getAttribute('aria-pressed'), 'true')
+    await page.getByRole('button', { name: 'Enter fullscreen' }).click()
+    await page.waitForFunction(() => !!document.fullscreenElement)
+    await leaveFullscreen()
+    await page.waitForFunction(() => document.querySelector('.prezzi-editor-lock-toggle')?.getAttribute('aria-pressed') === 'true')
+    assert.equal(await lock.getAttribute('aria-pressed'), 'true')
+  } catch (error) {
+    if (serverLog) error.message += `\nSlidev log:\n${serverLog}`
+    throw error
+  } finally {
+    await browser?.close()
+    child.kill('SIGTERM')
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('browser editor saves, recovers, and reopens whitespace-rich text', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'prezzi-visual-editor-'))
   const slides = join(dir, 'slides.md')
@@ -60,6 +145,7 @@ test('browser editor saves, recovers, and reopens whitespace-rich text', async (
     await page.getByRole('menuitem', { name: 'New slide' }).click()
     await page.waitForURL(/\/2(?:\?|$)/)
     await page.locator('.slidev-page-2 .slidev-layout.default').waitFor({ state: 'visible' })
+    await page.getByRole('button', { name: 'More', exact: true }).click()
     await page.getByRole('button', { name: 'Undo' }).click()
     await page.waitForURL(url + '/1')
     assert.equal(await readFile(slides, 'utf8'), source())

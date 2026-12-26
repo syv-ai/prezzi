@@ -1,4 +1,4 @@
-import { lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
+import { fullscreen, lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
 import { getSlide } from '@slidev/client/logic/slides.ts'
 import { drawingState } from '@slidev/client/state/drawings.ts'
 import { createApp, defineComponent, h, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
@@ -12,7 +12,7 @@ import type { VisualChange } from './visual-sync'
 import { classifyOwner, lockedMessage, propBinding, renderOwnerFile, sourceElement, sourceText } from './visual-source'
 import { formatMarker } from './visual-prop-marker'
 import { audienceKinds } from './audience-markup'
-import { editorUi } from './visual-editor-ui'
+import { editorUi, setEditorLock } from './visual-editor-ui'
 import { anchoredResizeDimensions, centeredResizeCompensation, pressGesture, resizeCursor, resizedWidth, resizedDimensions, rotatedHandlePoint, rotationDegrees, rotationPinPoint, shownHandles, slideEdge, slidePoint, visualTranslate } from './visual-gestures'
 import { holdsKey, snapMove, snapResize, snapScale, snaps, type Box, type Guide } from './visual-snap'
 import { authoredTransforms, failureMessage, ForAuthor, gestureOwnership, lockedGesture, lockedTransformMessage, SaveRefused, saveFailureMessage, type Authored } from './visual-refusals'
@@ -163,6 +163,11 @@ const VisualEditor = defineComponent({
       }
     }
     document.addEventListener('prezzi-visual-editor-lock-change', onLockChange)
+    watch(fullscreen.isFullscreen, (active, _, onCleanup) => {
+      if (!active || locked.value) return
+      setEditorLock(true)
+      onCleanup(() => setEditorLock(false))
+    }, { immediate: true })
 
     const slideNumber = () => getSlide(String(props.router?.currentRoute.value.params.no ?? '1'))?.no ?? 1
     const slide = () => [...document.querySelectorAll<HTMLElement>('.slidev-page')].find(page => {

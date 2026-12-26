@@ -14,9 +14,10 @@ import SlideContainer from '../internals/SlideContainer.vue'
 import SlidesShow from '../internals/SlidesShow.vue'
 import { onContextMenu } from '../logic/contextMenu'
 import { registerShortcuts } from '../logic/shortcuts'
-import { editorHeight, editorWidth, isEditorVertical, isScreenVertical, navPinned, showEditor, viewerCssFilter, viewerCssFilterDefaults } from '../state'
+import { editorHeight, editorWidth, fullscreen, isEditorVertical, isScreenVertical, navPinned, showEditor, viewerCssFilter, viewerCssFilterDefaults } from '../state'
 
 const { next, prev, isPrintMode, isPlaying, isEmbedded } = useNav()
+const { isFullscreen } = fullscreen
 const { isDrawing } = useDrawings()
 
 const root = ref<HTMLDivElement>()
@@ -104,6 +105,7 @@ const contentStyle = computed(() => {
         <!-- The nav slides up from the bottom edge on hover, focus or when pinned. -->
         <div
           v-if="!isPrintMode"
+          v-show="!isFullscreen"
           class="slidev-nav-dock absolute bottom-0 left-0 right-0 flex justify-center pointer-events-none"
           :class="[
             persistNav ? 'is-persistent' : 'px-2 pt-2 pb-4',

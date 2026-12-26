@@ -6,16 +6,15 @@ import IconButton from '@slidev/client/internals/IconButton.vue'
 import MenuButton from '@slidev/client/internals/MenuButton.vue'
 import VerticalDivider from '@slidev/client/internals/VerticalDivider.vue'
 import AudienceNavControls from './audience-nav-controls.vue'
-import { editorUi } from './setup/visual-editor-ui'
+import { editorUi, setEditorLock } from './setup/visual-editor-ui'
 import { createImagePrompt, failureMessage as imageFailureMessage } from './setup/image-prompt'
 import { failureMessage } from './setup/visual-refusals'
 import { type ElementKindName, elementKinds } from './setup/visual-elements'
-import { type View, viewUrl } from './setup/views'
 import { t } from './i18n'
 
 // Slidev renders this inside its nav bar. The visual editor's controls and messages
 // live here, so the editor has one surface that matches Slidev's own chrome.
-const { isPresenter, currentLayout, currentSlideNo } = useNav()
+const { isEmbedded, isPresenter, currentLayout, currentSlideNo } = useNav()
 // Stage view (`?stage`, the projector) is marked on <html> before anything renders.
 const isStage = typeof document !== 'undefined' && 'prezziStage' in document.documentElement.dataset
 const editorLocked = ref(typeof document !== 'undefined' && document.documentElement.dataset.visualEditorLocked === 'true')
@@ -44,21 +43,6 @@ const exportFailure = ref('')
 const exportMessage = computed(() => exporting.value
   ? t.nav.export.progress(exporting.value.label)
   : exportFailure.value)
-
-// The pop-out menu: the deck's other views at the current slide. In Holi a new window opens in
-// the default browser (its deck frame hands window.open to the system); in a browser, a new tab.
-const views: { view: View; readonly label: string; readonly hint: string }[] = [
-  { view: 'presenter', get label() { return t.nav.views.presenter }, get hint() { return t.nav.views.presenterHint } },
-  { view: 'stage', get label() { return t.nav.views.stage }, get hint() { return t.nav.views.stageHint } },
-  { view: 'notes', get label() { return t.nav.views.notes }, get hint() { return t.nav.views.notesHint } },
-]
-const viewMenu = ref(false)
-function openView(view: View, event: Event) {
-  viewMenu.value = false
-  window.open(viewUrl(view, currentSlideNo.value, location.origin, import.meta.env.BASE_URL), '_blank')
-  // Slidev ignores its shortcuts while a nav button has focus.
-  ;(event.currentTarget as HTMLElement | null)?.blur()
-}
 
 async function exportAs(choice: (typeof exports)[number]) {
   exportMenu.value = false
@@ -262,10 +246,7 @@ onBeforeUnmount(() => {
 })
 
 function toggleEditorLock(event: MouseEvent) {
-  editorLocked.value = !editorLocked.value
-  document.documentElement.dataset.visualEditorLocked = String(editorLocked.value)
-  document.dispatchEvent(new CustomEvent('prezzi-visual-editor-lock-change', { detail: editorLocked.value }))
-  // Slidev suppresses navigation shortcuts while a button has focus.
+  setEditorLock(!editorLocked.value)
   ;(event.currentTarget as HTMLButtonElement).blur()
 }
 
@@ -306,21 +287,6 @@ async function restart(event: MouseEvent) {
       </div>
     </template>
   </MenuButton>
-  <MenuButton v-if="canExport" v-model="viewMenu">
-    <template #button="{ value }">
-      <IconButton :title="t.nav.views.button" :active="value">
-        <div class="i-carbon:launch" />
-      </IconButton>
-    </template>
-    <template #menu>
-      <div class="prezzi-export-menu">
-        <button v-for="choice in views" :key="choice.view" class="prezzi-export-choice" @click="openView(choice.view, $event)">
-          <span>{{ choice.label }}</span>
-          <span class="prezzi-export-hint">{{ choice.hint }}</span>
-        </button>
-      </div>
-    </template>
-  </MenuButton>
   <Teleport v-if="canExport" to="body">
     <Transition name="prezzi-editor-message">
       <div
@@ -338,39 +304,41 @@ async function restart(event: MouseEvent) {
   <AudienceNavControls v-if="!isPresenter && !isStage" :locked="editorLocked" />
   <template v-if="showEditor">
     <VerticalDivider />
-    <button
-      class="slidev-icon-btn"
-      :class="{ disabled: restarting || editorUi.save === 'saving' }"
-      :disabled="restarting || editorUi.save === 'saving'"
-      :title="restarting ? t.nav.restart.restarting : t.nav.restart.title"
-      @click="restart"
-    >
-      <span class="sr-only">{{ t.nav.restart.label }}</span>
-      <div :class="restarting ? 'i-carbon:renew animate-spin' : 'i-carbon:restart'" />
-    </button>
-    <button
-      class="slidev-icon-btn prezzi-editor-lock-toggle"
-      :aria-pressed="editorLocked"
-      :title="editorLocked ? t.nav.lock.unlock : t.nav.lock.lock"
-      @click="toggleEditorLock"
-    >
-      <span class="sr-only">{{ editorLocked ? t.nav.lock.unlock : t.nav.lock.lock }}</span>
-      <div :class="editorLocked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
-    </button>
-    <!-- Hidden, not removed, while locked: the bar keeps its width and the lock stays put. -->
-    <!-- An icon of fixed width: a label that changes length would move the centred bar under the pointer. -->
-    <div class="prezzi-editor-save" :class="{ 'prezzi-editor-concealed': editorLocked }" :data-state="editorUi.save" role="status" :title="save.label" :aria-label="save.label">
-      <div :class="save.icon" aria-hidden="true" />
-      <span class="sr-only">{{ save.label }}</span>
-    </div>
-    <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canUndo, 'prezzi-editor-concealed': editorLocked }" :disabled="!editorUi.canUndo" :title="t.nav.undo.title" @click="run(editorUi.undo, $event)">
-      <span class="sr-only">{{ t.nav.undo.label }}</span>
-      <div class="i-carbon:undo" />
-    </button>
-    <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canRedo, 'prezzi-editor-concealed': editorLocked }" :disabled="!editorUi.canRedo" :title="t.nav.redo.title" @click="run(editorUi.redo, $event)">
-      <span class="sr-only">{{ t.nav.redo.label }}</span>
-      <div class="i-carbon:redo" />
-    </button>
+    <Teleport to="#slidev-more-tools" :disabled="isEmbedded" defer>
+      <button
+        class="slidev-icon-btn"
+        :class="{ disabled: restarting || editorUi.save === 'saving' }"
+        :disabled="restarting || editorUi.save === 'saving'"
+        :title="restarting ? t.nav.restart.restarting : t.nav.restart.title"
+        @click="restart"
+      >
+        <span class="sr-only">{{ t.nav.restart.label }}</span>
+        <div :class="restarting ? 'i-carbon:renew animate-spin' : 'i-carbon:restart'" />
+      </button>
+      <button
+        class="slidev-icon-btn prezzi-editor-lock-toggle"
+        :aria-pressed="editorLocked"
+        :title="editorLocked ? t.nav.lock.unlock : t.nav.lock.lock"
+        @click="toggleEditorLock"
+      >
+        <span class="sr-only">{{ editorLocked ? t.nav.lock.unlock : t.nav.lock.lock }}</span>
+        <div :class="editorLocked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
+      </button>
+      <!-- Hidden, not removed, while locked: the bar keeps its width and the lock stays put. -->
+      <!-- An icon of fixed width: a label that changes length would move the centred bar under the pointer. -->
+      <div class="prezzi-editor-save" :class="{ 'prezzi-editor-concealed': editorLocked }" :data-state="editorUi.save" role="status" :title="save.label" :aria-label="save.label">
+        <div :class="save.icon" aria-hidden="true" />
+        <span class="sr-only">{{ save.label }}</span>
+      </div>
+      <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canUndo, 'prezzi-editor-concealed': editorLocked }" :disabled="!editorUi.canUndo" :title="t.nav.undo.title" @click="run(editorUi.undo, $event)">
+        <span class="sr-only">{{ t.nav.undo.label }}</span>
+        <div class="i-carbon:undo" />
+      </button>
+      <button class="slidev-icon-btn" :class="{ 'disabled': !editorUi.canRedo, 'prezzi-editor-concealed': editorLocked }" :disabled="!editorUi.canRedo" :title="t.nav.redo.title" @click="run(editorUi.redo, $event)">
+        <span class="sr-only">{{ t.nav.redo.label }}</span>
+        <div class="i-carbon:redo" />
+      </button>
+    </Teleport>
     <!-- Shown only while text is being edited; the controls format its selected characters. -->
     <div v-if="formatting" ref="formatRoot" class="prezzi-format-controls relative" data-visual-editor role="toolbar" :aria-label="t.nav.format.toolbar" @mousedown="keepSelection">
       <VerticalDivider />
