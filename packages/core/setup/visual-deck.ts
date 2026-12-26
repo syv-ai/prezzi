@@ -6,7 +6,7 @@ import { applyVisualChanges, inspectPropSource, revision, type VisualChange } fr
 import { type LineEnding, lineEnding, toLF, withLineEnding } from './eol.ts'
 import { type SlideResolver, VisualSyncError } from './visual-slides.ts'
 import type { PropTarget } from './visual-props.ts'
-import { moveSlideSource } from './visual-slide-order.ts'
+import { insertSlideSource, moveSlideSource, undoInsertedSlideSource } from './visual-slide-order.ts'
 import { applyStructureChange, inspectDeletionSource, inspectStructureSource, type DeletionReceipt, type ElementPath, type RenderedHint, type StructureChange } from './visual-structure.ts'
 
 // The editor addresses slides by their number in the visible deck. Slidev's
@@ -128,6 +128,14 @@ export async function syncDeckStructureChange(entry: string, expectedRevision: s
   return { revision: nextRevision,
     ...(operation.action === 'insert' || operation.action === 'author' ? { identity: operation.identity } : {}),
     ...(saved ? { deletionToken: saved.receipt.token } : {}) }
+}
+
+/** Inserts or removes a blank slide after a visible entry-file slide. */
+export function syncDeckSlideInsert(entry: string, expectedRevision: string, after: number, undo = false, roots: string[] = [], written?: WrittenFiles): Promise<string> {
+  return commitDeck(entry, roots, expectedRevision, deck => ({ [entry]: undo
+    ? undoInsertedSlideSource(deck.files[entry], after, deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry })))
+    : insertSlideSource(deck.files[entry], after, deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry })))
+  }), written)
 }
 
 /** Moves visible slide `from` to become slide `to`, within the entry file (visual-slide-order.ts). */

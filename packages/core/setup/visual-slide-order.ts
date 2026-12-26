@@ -35,15 +35,47 @@ export function moveSlideSource(source: string, from: number, to: number, origin
   // The slide lands after this one's unit.
   const before = origins.toSpliced(from - 1, 1)[to - 2]
 
+  const { units, unitOf } = splitSlideUnits(source, origins)
+  const movingUnit = unitOf(moving.entryIndex)
+  if (movingUnit === 0) throw new VisualSyncError('The first slide holds the headmatter and stays first', 400, 'move-first')
+  const [unit] = units.splice(movingUnit, 1)
+  const beforeUnit = unitOf(before.entryIndex)
+  units.splice(beforeUnit > movingUnit ? beforeUnit : beforeUnit + 1, 0, unit)
+  return units.join('')
+}
+
+export function insertSlideSource(source: string, after: number, origins = ownOrigins(source)): string {
+  if (!Number.isInteger(after) || after < 1 || after > origins.length)
+    throw new VisualSyncError('Slide no longer exists', 409)
+  const anchor = origins[after - 1]
+  if (anchor.imported) throw new VisualSyncError('Slides imported with src: stay with their import', 400, 'move-imported')
+  const { units, unitOf } = splitSlideUnits(source, origins)
+  const unit = unitOf(anchor.entryIndex)
+  units.splice(unit + 1, 0, '\n---\nlayout: default\n---\n')
+  return units.join('')
+}
+
+export function undoInsertedSlideSource(source: string, after: number, origins = ownOrigins(source)): string {
+  if (!Number.isInteger(after) || after < 1 || after >= origins.length)
+    throw new VisualSyncError('Inserted slide no longer exists', 409)
+  const { units, unitOf } = splitSlideUnits(source, origins)
+  const anchor = origins[after - 1]
+  const inserted = origins[after]
+  const anchorUnit = unitOf(anchor.entryIndex)
+  const unit = unitOf(inserted.entryIndex)
+  if (anchor.imported || inserted.imported || unit !== anchorUnit + 1
+    || units[unit] !== '\n---\nlayout: default\n---\n')
+    throw new VisualSyncError('Inserted slide does not match', 409)
+  units.splice(unit, 1)
+  return units.join('')
+}
+
+function splitSlideUnits(source: string, origins: SlideOrigin[]) {
   const lines = source.split('\n')
   const lineStarts = [0]
   for (const line of lines) lineStarts.push(lineStarts.at(-1)! + line.length + 1)
   const slides = parseSync(source, '').slides
   if (origins.some(origin => !slides[origin.entryIndex])) throw new VisualSyncError('Slide no longer exists', 409)
-  // A unit starts at the line break before its slide's `---` separator (the frontmatter's
-  // opening line, or the bare `---` Slidev's parser leaves out of both slides). Every unit
-  // after the first then begins a line of its own wherever it lands, and the file's last
-  // line, with or without a final line break, stays with its slide.
   const cut = (index: number) => {
     const { start } = slides[index]
     const separator = lines[start].trimEnd().startsWith('---') ? start : start - 1
@@ -54,12 +86,7 @@ export function moveSlideSource(source: string, from: number, to: number, origin
   const unitOf = (entryIndex: number) => heads.findLastIndex(head => head <= entryIndex)
   const starts = heads.map(head => head === 0 ? 0 : cut(head))
   const units = starts.map((start, i) => source.slice(start, starts[i + 1] ?? source.length))
-  const movingUnit = unitOf(moving.entryIndex)
-  if (movingUnit === 0) throw new VisualSyncError('The first slide holds the headmatter and stays first', 400, 'move-first')
-  const [unit] = units.splice(movingUnit, 1)
-  const beforeUnit = unitOf(before.entryIndex)
-  units.splice(beforeUnit > movingUnit ? beforeUnit : beforeUnit + 1, 0, unit)
-  return units.join('')
+  return { units, unitOf }
 }
 
 /** A single-file deck's visible slides: Slidev leaves `hide` and `disabled` slides out. */
