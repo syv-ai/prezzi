@@ -1,4 +1,5 @@
 import { fullscreen, lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
+import { getSlide } from '@slidev/client/logic/slides.ts'
 import { drawingState } from '@slidev/client/state/drawings.ts'
 import { createApp, defineComponent, h, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import type { Position } from './visual-position'
@@ -75,7 +76,7 @@ const enableTextEditing = (node: HTMLElement, onEditableKeyDown: (event: Keyboar
 type SlideRouter = {
   afterEach: (hook: (to: { path: string }, from: { path: string }) => void) => () => void
   push: (to: { path: string; query?: Record<string, unknown> }) => Promise<unknown>
-  currentRoute: { value: { name?: unknown; query: Record<string, unknown> } }
+  currentRoute: { value: { name?: unknown; params: Record<string, unknown>; query: Record<string, unknown> } }
 }
 
 const VisualEditor = defineComponent({
@@ -168,7 +169,7 @@ const VisualEditor = defineComponent({
       onCleanup(() => setEditorLock(false))
     }, { immediate: true })
 
-    const slideNumber = () => Number(location.pathname.match(/\/(\d+)\/?$/)?.[1] ?? 1)
+    const slideNumber = () => getSlide(String(props.router?.currentRoute.value.params.no ?? '1'))?.no ?? 1
     const slide = () => [...document.querySelectorAll<HTMLElement>('.slidev-page')].find(page => {
       const r = page.getBoundingClientRect()
       return r.width > 0 && r.height > 0 && getComputedStyle(page).display !== 'none'
@@ -1235,12 +1236,21 @@ const VisualEditor = defineComponent({
       if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return
-      if (entry.slideMove) {
+      if (entry.slideInsert !== undefined || entry.slideMove) {
         syncing.value = true
         try {
-          const { from, to } = entry.slideMove
-          const [source, destination] = direction === 'undo' ? [to, from] : [from, to]
-          await postSlideMove(source, destination)
+          let destination: number
+          if (entry.slideInsert !== undefined) {
+            const after = entry.slideInsert
+            const undo = direction === 'undo'
+            await postEdit('slide', { after, undo }, { retry: false })
+            shiftSlideReferences(after, undo ? -1 : 1)
+            destination = undo ? after : after + 1
+          } else {
+            const { from, to } = entry.slideMove!
+            destination = direction === 'undo' ? from : to
+            await postSlideMove(direction === 'undo' ? to : from, destination)
+          }
           clearSelection()
           history.step(direction); historyVersion.value++
           status.value = direction === 'undo' ? t.editor.undone : t.editor.redone
@@ -1420,7 +1430,7 @@ const VisualEditor = defineComponent({
     }
     // An insert, delete, paste or slide move checks its own target, so after slides.md
     // changed elsewhere it is sent again against the new file; an undo step is not.
-    const postEdit = async (route: 'structure' | 'move', payload: Record<string, unknown>, { retry = true } = {}): Promise<any> => {
+    const postEdit = async (route: 'structure' | 'move' | 'slide', payload: Record<string, unknown>, { retry = true } = {}): Promise<any> => {
       if (!sourceRevision) await loadRevision()
       const response = await fetch(`/__pi_visual_edit/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, ...payload }) })
       const result = await response.json()
@@ -1460,6 +1470,42 @@ const VisualEditor = defineComponent({
       const route = props.router?.currentRoute.value
       if (!route) return
       void props.router!.push({ path: route.name === 'presenter' ? `/presenter/${no}` : `/${no}`, query: { ...route.query, clicks: undefined } })
+    }
+    const shiftSlideReferences = (after: number, amount: 1 | -1) => {
+      if (amount === -1 && clipboardReceipt?.receipt.slideNumber === after + 1) clipboardReceipt = undefined
+      if (clipboardReceipt && clipboardReceipt.receipt.slideNumber > after) {
+        clipboardReceipt = { ...clipboardReceipt, receipt: { ...clipboardReceipt.receipt, slideNumber: clipboardReceipt.receipt.slideNumber + amount } }
+      }
+      const shifted: Record<number, string> = {}
+      for (const [key, value] of Object.entries(drawingState)) {
+        const no = Number(key)
+        if (no <= after || !value) continue
+        shifted[no] ??= ''
+        if (no + amount > after) shifted[no + amount] = value
+      }
+      Object.assign(drawingState, shifted)
+    }
+    const insertSlide = async (target?: 'end') => {
+      if (locked.value || structuring || failed.value || composing || dragging) return false
+      const anchor = target ?? slideNumber()
+      structuring = true
+      try {
+        if (pendingCopy) await pendingCopy
+        if (!(await flushDrafts()) || locked.value || (anchor !== 'end' && anchor !== slideNumber())) return false
+        syncing.value = true
+        const { after } = await postEdit('slide', { after: anchor }, { retry: false })
+        shiftSlideReferences(after, 1)
+        clearSelection()
+        history.recordSlideInsert(after)
+        historyVersion.value++
+        status.value = t.editor.slideInserted
+        goToSlide(after + 1)
+        return true
+      } catch (error) {
+        if (error instanceof OutsideChange) status.value = t.editor.outsideChange
+        else { failed.value = true; status.value = failureMessage(t.editor.action.insertSlide, error) }
+        return false
+      } finally { syncing.value = false; structuring = false }
     }
     /** Resolves true once slide `from` is slide `to`. */
     const moveSlide = async (from: number, to: number): Promise<boolean> => {
@@ -2174,6 +2220,7 @@ const VisualEditor = defineComponent({
     editorUi.discard = discard
     editorUi.insert = insertElement
     editorUi.moveSlide = moveSlide
+    editorUi.insertSlide = insertSlide
     editorUi.applyFormat = formatSelection
     editorUi.colorPicker = { open: openColorPicker, preview: previewColor, close: closeColorPicker }
     watchEffect(() => {

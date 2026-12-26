@@ -36,7 +36,9 @@ last touched it: this list is what an upstream sync merges against.
 
 ### packages/client
 
-- `constants.ts` — `injectionSlideReorder` and its `SlideReorder` type (`canMove`, `canDrop`, `move`): an addon provides it on the app to let the slides overview reorder slides (`@prezzi/core`'s `setup/slide-reorder.ts`)
+- `constants.ts` — `injectionSlideReorder` lets an addon provide `canMove`,
+  `canDrop`, `move` and an optional `append` action with a localized label. Core
+  provides these via `setup/slide-reorder.ts`.
 - `composables/useWakeLock.ts` — handles optional screen wake-lock request/release
   rejections locally, so browser policy denial does not become an unhandled runtime
   failure; enabled and permitted wake locks retain upstream behavior
@@ -44,7 +46,11 @@ last touched it: this list is what an upstream sync merges against.
   keyboard-focus tooltips kept on screen, even for disabled navigation. More
   groups the source editor, recording, drawing, sync, theme, settings, info and addon
   tools in a wrapping menu. Core styles the bar through `slidev-nav-bar`.
-- `internals/QuickOverview.vue` — when `injectionSlideReorder` is provided, the cards its `canMove` allows are draggable (HTML5 drag and drop); while dragging, a bar before or after the card under the pointer marks where the slide lands, only where `canDrop` accepts it, and a drop calls `move(from, to)` with the slide's number and the number it gets. Click and keyboard navigation are unchanged; with nothing provided the overview is upstream's
+- `internals/QuickOverview.vue` — with `injectionSlideReorder`, `canMove` enables
+  dragging a card. A bar marks the drop position where `canDrop` allows it, and
+  dropping calls `move(from, to)`. An optional outlined + tile follows the last
+  slide and matches its aspect ratio. Click, Enter or Space appends a slide and
+  closes the overview on success. Without the addon, behavior is unchanged.
 - `internals/SlideWrapper.vue` — in dev, cancels `slidev:before-rerender` for its slide when its clicks context has anything registered, so a hot update remounts that slide instead of re-rendering it (`node/vite/hmrRerender.ts`)
 - `logic/dark.ts` — `themeColorSchema` ref: a theme can drive dark mode (the example Syv theme: its night/paper preset), winning over `colorSchema`, so Slidev's chrome follows the theme
 - `logic/slidePath.ts` (added) — `getSlideRoutePath`: a slide's path relative to the router base; backported from upstream slidevjs/slidev#2630 (after v52.16.0), so it matches upstream from the next sync on

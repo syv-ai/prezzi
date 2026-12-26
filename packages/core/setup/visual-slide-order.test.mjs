@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { moveSlideSource } from './visual-slide-order.ts'
-import { loadDeck, syncDeckSlideMove } from './visual-deck.ts'
+import { insertSlideSource, moveSlideSource } from './visual-slide-order.ts'
+import { loadDeck, syncDeckSlideInsert, syncDeckSlideMove } from './visual-deck.ts'
 import { drawingsAfterMove, slideAfterMove, slideKeyMove, slideMoveRefusal, slideStays } from './visual-slides.ts'
 
 // One deck, cut into the pieces a move carries: each visible slide with its
@@ -87,6 +87,60 @@ test('imported slides stay where their src: slide puts them', () => {
   const after = [{ entryIndex: 0, file: 'slides.md', imported: false }, { entryIndex: 1, file: 'slides.md', imported: false },
     { entryIndex: 2, file: 'slides.md', imported: false }, { entryIndex: 3, file: 'part.md', imported: true }, { entryIndex: 3, file: 'part.md', imported: true }]
   assert.equal(moveSlideSource(up, 3, 5, after), source)
+})
+
+test('the deck inserts a blank visible slide and undo restores every source byte', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezzi-slide-'))
+  try {
+    const entry = join(dir, 'slides.md')
+    const source = crlf(deck(one, two, hidden, three))
+    await writeFile(entry, source)
+    let revision = (await loadDeck(entry)).revision
+    revision = (await syncDeckSlideInsert(entry, revision, 1)).revision
+    const inserted = await readFile(entry, 'utf8')
+    assert.match(inserted, /layout: default/)
+    assert.equal((await loadDeck(entry)).slides.length, 4)
+    await assert.rejects(syncDeckSlideInsert(entry, revision, 2, true), { status: 409 })
+    revision = (await syncDeckSlideInsert(entry, revision, 1, true)).revision
+    assert.equal(await readFile(entry, 'utf8'), source)
+    await assert.rejects(syncDeckSlideInsert(entry, revision, 0), { status: 409 })
+  }
+  finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('an unfinished separator cannot turn one insertion into two slides', () => {
+  assert.throws(() => insertSlideSource(one + '---', 1), { status: 400 })
+})
+
+test('insertion refuses an imported anchor', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezzi-slide-'))
+  try {
+    const entry = join(dir, 'slides.md')
+    await writeFile(entry, deck(one, stub, three))
+    await writeFile(join(dir, 'part.md'), '# A\n')
+    const revision = (await loadDeck(entry)).revision
+    await assert.rejects(syncDeckSlideInsert(entry, revision, 2), { reason: 'move-imported' })
+  }
+  finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('appending after a final import uses the visible deck end and undoes in the entry file', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezzi-append-'))
+  try {
+    const entry = join(dir, 'slides.md')
+    const part = join(dir, 'part.md')
+    const imported = '# A\n\n---\n\n# B\n'
+    await writeFile(entry, deck(one, stub))
+    await writeFile(part, imported)
+    const before = await loadDeck(entry)
+    const { revision, after } = await syncDeckSlideInsert(entry, before.revision, 'end')
+    assert.equal(after, 3)
+    assert.equal((await loadDeck(entry)).slides[3].filepath, entry)
+    assert.equal(await readFile(part, 'utf8'), imported)
+    await syncDeckSlideInsert(entry, revision, after, true)
+    assert.equal(await readFile(entry, 'utf8'), deck(one, stub))
+  }
+  finally { await rm(dir, { recursive: true, force: true }) }
 })
 
 test('the deck moves a slide on disk, and refuses an imported one', async () => {

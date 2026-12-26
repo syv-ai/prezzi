@@ -784,6 +784,15 @@ test('clone preserves a quoted angle bracket in HTML attributes', () => {
   assert.match(cloned, /<div data-visual-id="[a-f0-9-]{36}"><img src="a>b" alt="arrow > text" \/><\/div>/)
 })
 
+test('a pasted element can be the first content on a blank slide', () => {
+  const deck = '---\nlayout: default\n---\n<div>Copy me</div>\n\n---\nlayout: default\n---\n'
+  const source = inspectStructureSource(deck, 1, [0])
+  const pasted = applyStructureChange(deck, { action: 'insert', slideNumber: 2, source, parentPath: [], index: 0 })
+  const slides = parseSync(pasted, 'slides.md').slides
+  assert.equal(slides[0].content, '<div>Copy me</div>')
+  assert.match(slides[1].content, />Copy me<\/div>/)
+})
+
 test('structure append separates a copied block from existing Markdown text', () => {
   const deck = '---\nlayout: default\n---\n<div>Copy me</div>\n\n---\nlayout: default\n---\nMore text'
   const receipt = inspectStructureSource(deck, 1, [0])

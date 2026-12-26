@@ -141,6 +141,29 @@ test('browser editor saves, recovers, and reopens whitespace-rich text', async (
       if (response.url().includes('/__pi_visual_edit/sync')) syncs.push(response.status())
     })
     await page.goto(url, { waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Add element' }).click()
+    await page.getByRole('menuitem', { name: 'New slide' }).click()
+    await page.waitForURL(/\/2(?:\?|$)/)
+    await page.locator('.slidev-page-2 .slidev-layout.default').waitFor({ state: 'visible' })
+    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await page.waitForURL(url + '/1')
+    assert.equal(await readFile(slides, 'utf8'), source())
+    await page.getByRole('button', { name: 'Redo' }).click()
+    await page.waitForURL(url + '/2')
+    await page.locator('.slidev-page-2 .slidev-layout.default').waitFor({ state: 'visible' })
+    await page.getByRole('button', { name: 'Add element' }).click()
+    await page.getByRole('menuitem', { name: 'Text box' }).click()
+    await page.waitForFunction(() => document.querySelector('.slidev-page-2 [data-visual-inserted="text"]'))
+    const inserted = page.locator('.slidev-page-2 [data-visual-inserted="text"]')
+    await inserted.dblclick()
+    await page.waitForFunction(() => document.querySelector('.slidev-page-2 [data-visual-inserted="text"]')?.isContentEditable)
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/__pi_visual_edit/sync') && response.ok()),
+      inserted.fill('Added on the new slide'),
+    ])
+    assert.match(await readFile(slides, 'utf8'), /Added on the new slide/)
+    await page.goto(url + '/1', { waitUntil: 'networkidle' })
     const box = page.locator('.review-box')
     const canonicalText = () => box.evaluate(node => {
       const read = current => [...current.childNodes].map(child => child instanceof HTMLElement
@@ -233,6 +256,38 @@ test('browser editor saves, recovers, and reopens whitespace-rich text', async (
   } catch (error) {
     if (serverLog) error.message += `\nSlidev log:\n${serverLog}`
     throw error
+  } finally {
+    await browser?.close()
+    child.kill('SIGTERM')
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('overview appends a slide at the end while an earlier slide is selected', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezzi-slide-append-'))
+  const slides = join(dir, 'slides.md')
+  const port = await freePort()
+  const url = `http://localhost:${port}`
+  const deck = `---\ntheme: ${themeDefault}\n---\n# First\n\n---\n# Last\n`
+  await writeFile(slides, deck)
+  const child = spawn(process.execPath, [cli, slides, `--port=${port}`, '--log=error'], {
+    cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  let browser
+  try {
+    await waitForServer(url, child)
+    browser = await chromium.launch({ headless: true })
+    const page = await browser.newPage()
+    await page.goto(`${url}/1`, { waitUntil: 'networkidle' })
+    await page.keyboard.press('o')
+    const append = page.getByRole('button', { name: 'Add slide at end' })
+    await append.waitFor({ state: 'visible' })
+    await append.press('Enter')
+    await append.waitFor({ state: 'hidden' })
+    await page.waitForURL(/\/3(?:\?|$)/)
+    await page.locator('.slidev-page-3 .slidev-layout.default').waitFor({ state: 'visible' })
+    const persisted = await readFile(slides, 'utf8')
+    assert.match(persisted, /# First[\s\S]*# Last[\s\S]*layout: default/)
   } finally {
     await browser?.close()
     child.kill('SIGTERM')

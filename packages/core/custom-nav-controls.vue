@@ -73,7 +73,8 @@ async function exportAs(choice: (typeof exports)[number]) {
 
 // The + menu: one item per kind in visual-elements.ts. Elements go on slides written
 // as HTML, which Slidev renders with the default layout (slide 1 defaults to cover).
-const kinds = Object.keys(elementKinds) as ElementKindName[]
+const allKinds = Object.keys(elementKinds) as ElementKindName[]
+const kinds = computed(() => currentLayout.value === 'default' ? allKinds : [])
 const menuOpen = ref(false)
 const menuBusy = ref(false)
 const menuError = ref('')
@@ -97,7 +98,7 @@ const imageBusy = computed(() => imagePrompt.phase === 'generating' || imageProm
 const imageMessage = computed(() => imagePrompt.phase === 'generating'
   ? t.image.generating
   : imagePrompt.phase === 'inserting' ? t.image.inserting : imagePrompt.message)
-const canInsert = computed(() => editorUi.canInsert && !editorLocked.value && currentLayout.value === 'default')
+const canInsert = computed(() => editorUi.canInsert && !editorLocked.value)
 watch(canInsert, (can) => { if (!can) closeMenu() })
 
 async function toggleMenu() {
@@ -106,7 +107,7 @@ async function toggleMenu() {
   menuError.value = ''
   promptKind.value = undefined
   menuOpen.value = true
-  if (kinds.some(isPrompt)) void imagePrompt.check()
+  if (kinds.value.some(isPrompt)) void imagePrompt.check()
   await nextTick()
   menuRoot.value?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
 }
@@ -162,7 +163,7 @@ function onPromptKeydown(event: KeyboardEvent) {
 }
 function retryImage(event: MouseEvent) {
   ;(event.currentTarget as HTMLButtonElement).blur()
-  const kind = kinds.find(isPrompt)
+  const kind = allKinds.find(isPrompt)
   if (kind) void imagePrompt.retry(kind)
 }
 function onMenuKeydown(event: KeyboardEvent) {
@@ -414,7 +415,7 @@ async function restart(event: MouseEvent) {
         class="slidev-icon-btn"
         :class="{ 'disabled': !canInsert }"
         :disabled="!canInsert"
-        :title="currentLayout === 'default' ? t.nav.add.label : t.nav.add.htmlOnly"
+        :title="currentLayout === 'default' ? t.nav.add.label : t.nav.add.slide"
         aria-haspopup="menu"
         :aria-expanded="menuOpen"
         @click="toggleMenu"
@@ -442,6 +443,14 @@ async function restart(event: MouseEvent) {
           <p v-if="imagePrompt.status?.model" class="prezzi-image-prompt-hint">{{ imagePrompt.status.model }}</p>
         </form>
         <template v-else>
+          <button
+            class="prezzi-element-menu-item block w-full px-3 py-2 text-left"
+            role="menuitem"
+            :disabled="menuBusy || editorUi.save === 'saving'"
+            @click="closeMenu(); editorUi.insertSlide()"
+          >
+            {{ t.nav.add.slide }}
+          </button>
           <button
             v-for="kind in kinds"
             :key="kind"
