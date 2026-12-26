@@ -40,3 +40,8 @@ export const editorUi = reactive({
    */
   colorPicker: { open: () => {}, preview: (_color: string) => {}, close: (_focusTo?: EventTarget | null) => {} },
 })
+
+export function setEditorLock(locked: boolean) {
+  document.documentElement.dataset.visualEditorLocked = String(locked)
+  document.dispatchEvent(new CustomEvent('prezzi-visual-editor-lock-change', { detail: locked }))
+}

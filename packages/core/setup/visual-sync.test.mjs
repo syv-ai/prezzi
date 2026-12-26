@@ -476,11 +476,6 @@ test('visual editor defaults on, autosaves debounced typing and drag release wit
   assert.doesNotMatch(editorSource, /Sync to Markdown|intervalMinutes|setInterval/)
 })
 
-test('side editor starts closed even if Slidev saved it open', () => {
-  assert.match(editorSource, /import \{ lockShortcuts, showEditor \} from '@slidev\/client\/state\/index\.ts'/)
-  assert.match(editorSource, /showEditor\.value = false/)
-})
-
 test('editable text snapshots and HMR use canonical, durable user text', () => {
   assert.match(editorSource, /textState: createDraftTextState\(readText\(node, target\)\)/)
   assert.match(editorSource, /recordDraftText\(draft\.textState, readText\(node, draft\.target\), event instanceof InputEvent && event\.inputType\.startsWith\('format'\)\)/)

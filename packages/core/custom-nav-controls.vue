@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { useNav } from '@slidev/client/composables/useNav.ts'
-import { fullscreen, navPinned } from '@slidev/client/state/index.ts'
+import { navPinned } from '@slidev/client/state/index.ts'
 import IconButton from '@slidev/client/internals/IconButton.vue'
 import MenuButton from '@slidev/client/internals/MenuButton.vue'
 import VerticalDivider from '@slidev/client/internals/VerticalDivider.vue'
 import AudienceNavControls from './audience-nav-controls.vue'
-import { editorUi } from './setup/visual-editor-ui'
+import { editorUi, setEditorLock } from './setup/visual-editor-ui'
 import { createImagePrompt, failureMessage as imageFailureMessage } from './setup/image-prompt'
 import { failureMessage } from './setup/visual-refusals'
 import { type ElementKindName, elementKinds } from './setup/visual-elements'
@@ -15,7 +15,7 @@ import { t } from './i18n'
 
 // Slidev renders this inside its nav bar. The visual editor's controls and messages
 // live here, so the editor has one surface that matches Slidev's own chrome.
-const { isPresenter, currentLayout, currentSlideNo } = useNav()
+const { isEmbedded, isPresenter, currentLayout, currentSlideNo } = useNav()
 // Stage view (`?stage`, the projector) is marked on <html> before anything renders.
 const isStage = typeof document !== 'undefined' && 'prezziStage' in document.documentElement.dataset
 const editorLocked = ref(typeof document !== 'undefined' && document.documentElement.dataset.visualEditorLocked === 'true')
@@ -244,17 +244,6 @@ const syncEditorLock = (event?: Event) => {
     : document.documentElement.dataset.visualEditorLocked === 'true'
 }
 
-let lockBeforeFullscreen: boolean | undefined
-watch(fullscreen.isFullscreen, (active) => {
-  if (active) {
-    lockBeforeFullscreen = editorLocked.value
-    if (!editorLocked.value) setEditorLock(true)
-  } else if (lockBeforeFullscreen !== undefined) {
-    setEditorLock(lockBeforeFullscreen)
-    lockBeforeFullscreen = undefined
-  }
-})
-
 onMounted(() => {
   syncEditorLock()
   document.addEventListener('prezzi-visual-editor-lock-change', syncEditorLock)
@@ -270,12 +259,6 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onFormatOutside)
   navPinned.value = false
 })
-
-function setEditorLock(locked: boolean) {
-  editorLocked.value = locked
-  document.documentElement.dataset.visualEditorLocked = String(locked)
-  document.dispatchEvent(new CustomEvent('prezzi-visual-editor-lock-change', { detail: locked }))
-}
 
 function toggleEditorLock(event: MouseEvent) {
   setEditorLock(!editorLocked.value)
@@ -351,16 +334,18 @@ async function restart(event: MouseEvent) {
   <AudienceNavControls v-if="!isPresenter && !isStage" :locked="editorLocked" />
   <template v-if="showEditor">
     <VerticalDivider />
-    <button
-      class="slidev-icon-btn"
-      :class="{ disabled: restarting || editorUi.save === 'saving' }"
-      :disabled="restarting || editorUi.save === 'saving'"
-      :title="restarting ? t.nav.restart.restarting : t.nav.restart.title"
-      @click="restart"
-    >
-      <span class="sr-only">{{ t.nav.restart.label }}</span>
-      <div :class="restarting ? 'i-carbon:renew animate-spin' : 'i-carbon:restart'" />
-    </button>
+    <Teleport to="#slidev-more-tools" :disabled="isEmbedded" defer>
+      <button
+        class="slidev-icon-btn"
+        :class="{ disabled: restarting || editorUi.save === 'saving' }"
+        :disabled="restarting || editorUi.save === 'saving'"
+        :title="restarting ? t.nav.restart.restarting : t.nav.restart.title"
+        @click="restart"
+      >
+        <span class="sr-only">{{ t.nav.restart.label }}</span>
+        <div :class="restarting ? 'i-carbon:renew animate-spin' : 'i-carbon:restart'" />
+      </button>
+    </Teleport>
     <button
       class="slidev-icon-btn prezzi-editor-lock-toggle"
       :aria-pressed="editorLocked"

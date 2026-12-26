@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onClickOutside } from '@vueuse/core'
 import { computed, ref, shallowRef } from 'vue'
 import CustomNavControls from '#slidev/custom-nav-controls'
 import { useDrawings } from '../composables/useDrawings'
@@ -11,7 +12,6 @@ import IconButton from './IconButton.vue'
 import MenuButton from './MenuButton.vue'
 import Settings from './Settings.vue'
 import SyncControls from './SyncControls.vue'
-
 
 const props = defineProps({
   persist: {
@@ -41,6 +41,10 @@ function onFullscreenClick(event: MouseEvent) {
   ;(event.currentTarget as HTMLElement).blur()
 }
 
+const more = ref<HTMLElement>()
+const moreOpen = ref(false)
+onClickOutside(more, () => moreOpen.value = false)
+
 const root = ref<HTMLDivElement>()
 function onMouseLeave() {
   if (root.value && activeElement.value && root.value.contains(activeElement.value))
@@ -59,7 +63,7 @@ if (__SLIDEV_FEATURE_RECORD__)
 <template>
   <nav ref="root" class="flex flex-col">
     <div
-      class="slidev-nav-bar flex flex-wrap-reverse justify-center items-center text-xl gap-0.5 p-1 lg:p-2"
+      class="slidev-nav-bar relative flex flex-wrap-reverse justify-center items-center text-xl gap-0.5 p-1 lg:p-2"
       :class="barStyle"
       @mouseleave="onMouseLeave"
     >
@@ -81,15 +85,7 @@ if (__SLIDEV_FEATURE_RECORD__)
         <div class="i-carbon:apps" />
       </IconButton>
       <IconButton
-        v-if="__DEV__ && __SLIDEV_FEATURE_EDITOR__ && !isEmbedded"
-        :title="showEditor ? 'Hide editor' : 'Show editor'"
-        class="lt-md:hidden"
-        @click="showEditor = !showEditor"
-      >
-        <div class="i-carbon:text-annotation-toggle" />
-      </IconButton>
-      <IconButton
-        v-if="!isPresenter && configs.download && !__DEV__"
+        v-if="configs.download && !__DEV__"
         title="Download as PDF"
         @click="downloadPDF"
       >
@@ -105,15 +101,20 @@ if (__SLIDEV_FEATURE_RECORD__)
       <template v-if="!isEmbedded">
         <IconButton
           v-if="isPresenter"
-          :title="cursorStyle === 'laser' ? (showPresenterCursor ? 'Disable laser pointer' : 'Enable laser pointer') : (showPresenterCursor ? 'Hide presenter cursor' : 'Show presenter cursor')"
+          :title="cursorStyle === 'laser'
+            ? (showPresenterCursor ? 'Disable laser pointer' : 'Enable laser pointer')
+            : (showPresenterCursor ? 'Hide presenter cursor' : 'Show presenter cursor')"
           :active="showPresenterCursor"
           @click="togglePresenterCursor()"
         >
-          <div :class="showPresenterCursor ? 'i-carbon-magic-wand-filled' : 'i-carbon-magic-wand'" />
-        </IconButton>
-        <IconButton v-if="isPresenter" title="Toggle Presenter Layout" @click="togglePresenterLayout">
-          <div class="i-carbon:template" />
-          {{ presenterLayout }}
+          <template v-if="cursorStyle === 'laser'">
+            <div v-if="showPresenterCursor" class="i-carbon-magic-wand-filled color-red-600 dark:color-red-400" />
+            <div v-else class="i-carbon-magic-wand" />
+          </template>
+          <template v-else>
+            <div v-if="showPresenterCursor" class="i-ph-cursor-fill" />
+            <div v-else class="i-ph-cursor-duotone" />
+          </template>
         </IconButton>
         <IconButton v-if="isPresenter" title="Play Mode" @click="exitPresenter">
           <div class="i-carbon:presentation-file" />
@@ -121,57 +122,88 @@ if (__SLIDEV_FEATURE_RECORD__)
         <IconButton v-if="__SLIDEV_FEATURE_PRESENTER__ && isPresenterAvailable" title="Presenter Mode" @click="enterPresenter">
           <div class="i-carbon:user-speaker" />
         </IconButton>
-
-        <MenuButton>
-          <template #button="{ value }">
-            <IconButton title="More" :active="value">
-              <div class="i-carbon:overflow-menu-horizontal" />
+        <IconButton v-if="isPresenter" title="Toggle Presenter Layout" class="aspect-ratio-initial flex items-center" @click="togglePresenterLayout">
+          <div class="i-carbon:template" />
+          {{ presenterLayout }}
+        </IconButton>
+        <div ref="more" class="flex" @keydown.esc="moreOpen = false">
+          <IconButton title="More" :active="moreOpen" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen">
+            <div class="i-carbon:overflow-menu-horizontal" />
+          </IconButton>
+          <div id="slidev-more-tools" v-show="moreOpen" class="slidev-more absolute bottom-full left-1/2 -translate-x-1/2 flex bg-main text-main border border-main rounded-md shadow-xl p-1 z-menu">
+            <IconButton
+              v-if="__DEV__ && __SLIDEV_FEATURE_EDITOR__"
+              :title="showEditor ? 'Hide editor' : 'Show editor'"
+              class="lt-md:hidden"
+              @click="showEditor = !showEditor"
+            >
+              <div class="i-carbon:text-annotation-toggle" />
             </IconButton>
-          </template>
-          <template #menu>
-            <div class="flex flex-col items-stretch p-1">
-              <RecordingControls v-if="!isPresenter && !md && RecordingControls" />
-              <IconButton
-                v-if="__SLIDEV_FEATURE_DRAWINGS__ && (!configs.drawings.presenterOnly || isPresenter)"
-                :title="drawingEnabled ? 'Hide drawing toolbar' : 'Show drawing toolbar'"
-                @click="drawingEnabled = !drawingEnabled"
-              >
-                <div class="i-carbon:pen" />
-                Drawing
-              </IconButton>
-              <IconButton
-                v-if="!isColorSchemaConfigured"
-                :title="isDark ? 'Switch to light mode theme' : 'Switch to dark mode theme'"
-                @click="toggleDark()"
-              >
-                <div :class="isDark ? 'i-carbon-moon' : 'i-carbon-sun'" />
-                Theme
-              </IconButton>
-              <SyncControls v-if="__SLIDEV_FEATURE_PRESENTER__" />
-              <MenuButton>
-                <template #button="{ value }">
-                  <IconButton title="Settings" :active="value">
-                    <div class="i-carbon:settings-adjust" />
-                    Settings
-                    <div v-if="hasViewerCssFilter" w-2 h-2 bg-primary rounded-full />
-                  </IconButton>
-                </template>
-                <template #menu><Settings /></template>
-              </MenuButton>
-              <IconButton
-                v-if="!isPresenter && configs.info"
-                title="Show info"
-                @click="showInfoDialog = !showInfoDialog"
-              >
-                <div class="i-carbon:information" />
-                Info
-              </IconButton>
-            </div>
-          </template>
-        </MenuButton>
+            <RecordingControls v-if="!isPresenter && !md && RecordingControls" />
+            <IconButton
+              v-if="__SLIDEV_FEATURE_DRAWINGS__ && (!configs.drawings.presenterOnly || isPresenter)"
+              :title="drawingEnabled ? 'Hide drawing toolbar' : 'Show drawing toolbar'"
+              @click="drawingEnabled = !drawingEnabled"
+            >
+              <div class="i-carbon:pen" />
+            </IconButton>
+            <IconButton
+              v-if="!isColorSchemaConfigured"
+              :title="isDark ? 'Switch to light mode theme' : 'Switch to dark mode theme'"
+              @click="toggleDark()"
+            >
+              <div :class="isDark ? 'i-carbon-moon' : 'i-carbon-sun'" />
+            </IconButton>
+            <SyncControls v-if="__SLIDEV_FEATURE_PRESENTER__" />
+            <MenuButton>
+              <template #button="{ value }">
+                <IconButton title="Settings" as="span" :active="value">
+                  <div class="i-carbon:settings-adjust" />
+                  <div v-if="hasViewerCssFilter" w-2 h-2 bg-primary rounded-full />
+                </IconButton>
+              </template>
+              <template #menu><Settings /></template>
+            </MenuButton>
+            <IconButton
+              v-if="!isPresenter && configs.info"
+              title="Show info"
+              @click="showInfoDialog = !showInfoDialog"
+            >
+              <div class="i-carbon:information" />
+            </IconButton>
+          </div>
+        </div>
       </template>
 
       <CustomNavControls />
     </div>
   </nav>
 </template>
+
+<style scoped>
+.slidev-more > :deep(.flex.relative) {
+  position: static;
+}
+.slidev-more > :deep(.flex.relative > .z-menu) {
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 95vw;
+  max-height: 65vh;
+  overflow: auto;
+}
+.slidev-nav-bar :deep(.slidev-icon-btn[title]:focus-visible)::after,
+.slidev-nav-bar :deep(button:focus-visible > .slidev-icon-btn[title])::after {
+  content: attr(title);
+  position: absolute;
+  bottom: 100%;
+  width: max-content;
+  max-width: min(15rem, 80vw);
+  padding: 0.3rem 0.5rem;
+  background: #222;
+  color: white;
+  border-radius: 0.3rem;
+  font-size: 0.8rem;
+  z-index: 1;
+}
+</style>
