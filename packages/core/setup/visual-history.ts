@@ -12,6 +12,7 @@ export interface HistoryEntry {
   deletion?: { slideNumber: number; target: { path: number[]; tag: string; hash: string }; token: string; deleted: boolean }
   /** Slide `from` became slide `to` (the overview's drag and drop); undo is the move from `to` to `from`. */
   slideMove?: { from: number; to: number }
+  slideInsert?: number
 }
 
 const reverse = (change: VisualChange): VisualChange => ({
@@ -59,6 +60,10 @@ export function createVisualHistory() {
     },
     recordDeletion(deletion: NonNullable<HistoryEntry['deletion']>) {
       undo.push({ forward: [], backward: [], deletion })
+      redo.length = 0
+    },
+    recordSlideInsert(after: number) {
+      undo.push({ forward: [], backward: [], slideInsert: after })
       redo.length = 0
     },
     recordSlideMove(slideMove: NonNullable<HistoryEntry['slideMove']>) {

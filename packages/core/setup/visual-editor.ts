@@ -1230,6 +1230,21 @@ const VisualEditor = defineComponent({
       if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return
+      if (entry.slideInsert !== undefined) {
+        syncing.value = true
+        try {
+          const after = entry.slideInsert
+          await postEdit('slide', { after, ...(direction === 'undo' ? { undo: true } : {}) }, { retry: false })
+          shiftSlideReferences(after, direction === 'redo' ? 1 : -1)
+          clearSelection()
+          history.step(direction); historyVersion.value++
+          status.value = direction === 'undo' ? t.editor.undone : t.editor.redone
+          if (direction === 'redo') goToSlide(after + 1)
+          else goToSlide(Math.max(1, after))
+        } catch (error) { if (error instanceof OutsideChange) status.value = t.editor.outsideUndo; else { failed.value = true; status.value = failureMessage(direction === 'undo' ? t.editor.action.undo : t.editor.action.redo, error) } }
+        finally { syncing.value = false }
+        return
+      }
       if (entry.slideMove) {
         syncing.value = true
         try {
@@ -1415,7 +1430,7 @@ const VisualEditor = defineComponent({
     }
     // An insert, delete, paste or slide move checks its own target, so after slides.md
     // changed elsewhere it is sent again against the new file; an undo step is not.
-    const postEdit = async (route: 'structure' | 'move', payload: Record<string, unknown>, { retry = true } = {}): Promise<any> => {
+    const postEdit = async (route: 'structure' | 'move' | 'slide', payload: Record<string, unknown>, { retry = true } = {}): Promise<any> => {
       if (!sourceRevision) await loadRevision()
       const response = await fetch(`/__pi_visual_edit/${route}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ revision: sourceRevision, ...payload }) })
       const result = await response.json()
@@ -1455,6 +1470,40 @@ const VisualEditor = defineComponent({
       const route = props.router?.currentRoute.value
       if (!route) return
       void props.router!.push({ path: route.name === 'presenter' ? `/presenter/${no}` : `/${no}`, query: { ...route.query, clicks: undefined } })
+    }
+    const shiftSlideReferences = (after: number, amount: 1 | -1) => {
+      if (clipboardReceipt && clipboardReceipt.receipt.slideNumber > after) {
+        clipboardReceipt = { ...clipboardReceipt, receipt: { ...clipboardReceipt.receipt, slideNumber: clipboardReceipt.receipt.slideNumber + amount } }
+      }
+      const shifted: Record<number, string | undefined> = {}
+      for (const [key, value] of Object.entries(drawingState)) {
+        const no = Number(key)
+        shifted[no > after ? no + amount : no] = value
+      }
+      for (const key of Object.keys(drawingState)) delete drawingState[Number(key)]
+      Object.assign(drawingState, shifted)
+    }
+    const insertSlide = async () => {
+      if (locked.value || structuring || failed.value || composing || dragging) return false
+      const after = slideNumber()
+      structuring = true
+      try {
+        if (pendingCopy) await pendingCopy
+        if (!(await flushDrafts()) || locked.value || after !== slideNumber()) return false
+        syncing.value = true
+        await postEdit('slide', { after }, { retry: false })
+        shiftSlideReferences(after, 1)
+        clearSelection()
+        history.recordSlideInsert(after)
+        historyVersion.value++
+        status.value = t.editor.slideInserted
+        goToSlide(after + 1)
+        return true
+      } catch (error) {
+        if (error instanceof OutsideChange) status.value = t.editor.slideMoveOutside
+        else { failed.value = true; status.value = failureMessage(t.editor.action.insertSlide, error) }
+        return false
+      } finally { syncing.value = false; structuring = false }
     }
     /** Resolves true once slide `from` is slide `to`. */
     const moveSlide = async (from: number, to: number): Promise<boolean> => {
@@ -2169,6 +2218,7 @@ const VisualEditor = defineComponent({
     editorUi.discard = discard
     editorUi.insert = insertElement
     editorUi.moveSlide = moveSlide
+    editorUi.insertSlide = insertSlide
     editorUi.applyFormat = formatSelection
     editorUi.colorPicker = { open: openColorPicker, preview: previewColor, close: closeColorPicker }
     watchEffect(() => {

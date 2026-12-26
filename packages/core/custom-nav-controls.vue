@@ -440,6 +440,15 @@ async function restart(event: MouseEvent) {
         </div>
       </div>
     </div>
+    <button
+      class="slidev-icon-btn"
+      :disabled="!showEditor || editorLocked || menuBusy"
+      :title="t.nav.add.slide"
+      :aria-label="t.nav.add.slide"
+      @click="editorUi.insertSlide()"
+    >
+      <div class="i-carbon:add-alt" />
+    </button>
     <div ref="menuRoot" class="relative" :class="{ 'prezzi-editor-concealed': editorLocked }" data-visual-editor>
       <button
         ref="menuButton"
