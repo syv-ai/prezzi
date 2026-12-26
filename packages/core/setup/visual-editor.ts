@@ -1,4 +1,5 @@
 import { lockShortcuts, showEditor } from '@slidev/client/state/index.ts'
+import { getSlide } from '@slidev/client/logic/slides.ts'
 import { drawingState } from '@slidev/client/state/drawings.ts'
 import { createApp, defineComponent, h, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
 import type { Position } from './visual-position'
@@ -75,7 +76,7 @@ const enableTextEditing = (node: HTMLElement, onEditableKeyDown: (event: Keyboar
 type SlideRouter = {
   afterEach: (hook: (to: { path: string }, from: { path: string }) => void) => () => void
   push: (to: { path: string; query?: Record<string, unknown> }) => Promise<unknown>
-  currentRoute: { value: { name?: unknown; query: Record<string, unknown> } }
+  currentRoute: { value: { name?: unknown; params: Record<string, unknown>; query: Record<string, unknown> } }
 }
 
 const VisualEditor = defineComponent({
@@ -163,7 +164,7 @@ const VisualEditor = defineComponent({
     }
     document.addEventListener('prezzi-visual-editor-lock-change', onLockChange)
 
-    const slideNumber = () => Number(location.pathname.match(/\/(\d+)\/?$/)?.[1] ?? 1)
+    const slideNumber = () => getSlide(String(props.router?.currentRoute.value.params.no ?? '1'))?.no ?? 1
     const slide = () => [...document.querySelectorAll<HTMLElement>('.slidev-page')].find(page => {
       const r = page.getBoundingClientRect()
       return r.width > 0 && r.height > 0 && getComputedStyle(page).display !== 'none'
@@ -1230,27 +1231,21 @@ const VisualEditor = defineComponent({
       if (locked.value || syncing.value || dirty.value || failed.value) return
       const entry = (direction === 'undo' ? history.undo : history.redo).at(-1)
       if (!entry) return
-      if (entry.slideInsert !== undefined) {
+      if (entry.slideInsert !== undefined || entry.slideMove) {
         syncing.value = true
         try {
-          const after = entry.slideInsert
-          await postEdit('slide', { after, ...(direction === 'undo' ? { undo: true } : {}) }, { retry: false })
-          shiftSlideReferences(after, direction === 'redo' ? 1 : -1)
-          clearSelection()
-          history.step(direction); historyVersion.value++
-          status.value = direction === 'undo' ? t.editor.undone : t.editor.redone
-          if (direction === 'redo') goToSlide(after + 1)
-          else goToSlide(Math.max(1, after))
-        } catch (error) { if (error instanceof OutsideChange) status.value = t.editor.outsideUndo; else { failed.value = true; status.value = failureMessage(direction === 'undo' ? t.editor.action.undo : t.editor.action.redo, error) } }
-        finally { syncing.value = false }
-        return
-      }
-      if (entry.slideMove) {
-        syncing.value = true
-        try {
-          const { from, to } = entry.slideMove
-          const [source, destination] = direction === 'undo' ? [to, from] : [from, to]
-          await postSlideMove(source, destination)
+          let destination: number
+          if (entry.slideInsert !== undefined) {
+            const after = entry.slideInsert
+            const undo = direction === 'undo'
+            await postEdit('slide', { after, undo }, { retry: false })
+            shiftSlideReferences(after, undo ? -1 : 1)
+            destination = undo ? after : after + 1
+          } else {
+            const { from, to } = entry.slideMove!
+            destination = direction === 'undo' ? from : to
+            await postSlideMove(direction === 'undo' ? to : from, destination)
+          }
           clearSelection()
           history.step(direction); historyVersion.value++
           status.value = direction === 'undo' ? t.editor.undone : t.editor.redone
@@ -1472,15 +1467,17 @@ const VisualEditor = defineComponent({
       void props.router!.push({ path: route.name === 'presenter' ? `/presenter/${no}` : `/${no}`, query: { ...route.query, clicks: undefined } })
     }
     const shiftSlideReferences = (after: number, amount: 1 | -1) => {
+      if (amount === -1 && clipboardReceipt?.receipt.slideNumber === after + 1) clipboardReceipt = undefined
       if (clipboardReceipt && clipboardReceipt.receipt.slideNumber > after) {
         clipboardReceipt = { ...clipboardReceipt, receipt: { ...clipboardReceipt.receipt, slideNumber: clipboardReceipt.receipt.slideNumber + amount } }
       }
-      const shifted: Record<number, string | undefined> = {}
+      const shifted: Record<number, string> = {}
       for (const [key, value] of Object.entries(drawingState)) {
         const no = Number(key)
-        shifted[no > after ? no + amount : no] = value
+        if (no <= after || !value) continue
+        shifted[no] ??= ''
+        if (no + amount > after) shifted[no + amount] = value
       }
-      for (const key of Object.keys(drawingState)) delete drawingState[Number(key)]
       Object.assign(drawingState, shifted)
     }
     const insertSlide = async () => {
@@ -1500,7 +1497,7 @@ const VisualEditor = defineComponent({
         goToSlide(after + 1)
         return true
       } catch (error) {
-        if (error instanceof OutsideChange) status.value = t.editor.slideMoveOutside
+        if (error instanceof OutsideChange) status.value = t.editor.outsideChange
         else { failed.value = true; status.value = failureMessage(t.editor.action.insertSlide, error) }
         return false
       } finally { syncing.value = false; structuring = false }

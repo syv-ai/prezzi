@@ -44,15 +44,19 @@ export function moveSlideSource(source: string, from: number, to: number, origin
   return units.join('')
 }
 
+const blankSlide = '\n---\nlayout: default\n---\n'
+
 export function insertSlideSource(source: string, after: number, origins = ownOrigins(source)): string {
   if (!Number.isInteger(after) || after < 1 || after > origins.length)
     throw new VisualSyncError('Slide no longer exists', 409)
   const anchor = origins[after - 1]
   if (anchor.imported) throw new VisualSyncError('Slides imported with src: stay with their import', 400, 'move-imported')
-  const { units, unitOf } = splitSlideUnits(source, origins)
-  const unit = unitOf(anchor.entryIndex)
-  units.splice(unit + 1, 0, '\n---\nlayout: default\n---\n')
-  return units.join('')
+  const { units, unitOf, count } = splitSlideUnits(source, origins)
+  units.splice(unitOf(anchor.entryIndex) + 1, 0, blankSlide)
+  const result = units.join('')
+  if (parseSync(result, '').slides.length !== count + 1)
+    throw new VisualSyncError('Cannot insert at this slide separator', 400)
+  return result
 }
 
 export function undoInsertedSlideSource(source: string, after: number, origins = ownOrigins(source)): string {
@@ -64,7 +68,7 @@ export function undoInsertedSlideSource(source: string, after: number, origins =
   const anchorUnit = unitOf(anchor.entryIndex)
   const unit = unitOf(inserted.entryIndex)
   if (anchor.imported || inserted.imported || unit !== anchorUnit + 1
-    || units[unit] !== '\n---\nlayout: default\n---\n')
+    || units[unit] !== blankSlide)
     throw new VisualSyncError('Inserted slide does not match', 409)
   units.splice(unit, 1)
   return units.join('')
@@ -86,7 +90,7 @@ function splitSlideUnits(source: string, origins: SlideOrigin[]) {
   const unitOf = (entryIndex: number) => heads.findLastIndex(head => head <= entryIndex)
   const starts = heads.map(head => head === 0 ? 0 : cut(head))
   const units = starts.map((start, i) => source.slice(start, starts[i + 1] ?? source.length))
-  return { units, unitOf }
+  return { units, unitOf, count: slides.length }
 }
 
 /** A single-file deck's visible slides: Slidev leaves `hide` and `disabled` slides out. */

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { moveSlideSource } from './visual-slide-order.ts'
+import { insertSlideSource, moveSlideSource } from './visual-slide-order.ts'
 import { loadDeck, syncDeckSlideInsert, syncDeckSlideMove } from './visual-deck.ts'
 import { drawingsAfterMove, slideAfterMove, slideKeyMove, slideMoveRefusal, slideStays } from './visual-slides.ts'
 
@@ -106,6 +106,10 @@ test('the deck inserts a blank visible slide and undo restores every source byte
     await assert.rejects(syncDeckSlideInsert(entry, revision, 0), { status: 409 })
   }
   finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('an unfinished separator cannot turn one insertion into two slides', () => {
+  assert.throws(() => insertSlideSource(one + '---', 1), { status: 400 })
 })
 
 test('insertion refuses an imported anchor', async () => {

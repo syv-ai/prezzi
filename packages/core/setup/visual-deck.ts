@@ -130,11 +130,11 @@ export async function syncDeckStructureChange(entry: string, expectedRevision: s
     ...(saved ? { deletionToken: saved.receipt.token } : {}) }
 }
 
-/** Inserts or removes a blank slide after a visible entry-file slide. */
 export function syncDeckSlideInsert(entry: string, expectedRevision: string, after: number, undo = false, roots: string[] = [], written?: WrittenFiles): Promise<string> {
-  return commitDeck(entry, roots, expectedRevision, deck => ({ [entry]: undo
-    ? undoInsertedSlideSource(deck.files[entry], after, deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry })))
-    : insertSlideSource(deck.files[entry], after, deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry })))
+  const edit = undo ? undoInsertedSlideSource : insertSlideSource
+  return commitDeck(entry, roots, expectedRevision, deck => ({
+    [entry]: edit(deck.files[entry], after,
+      deck.slides.map(slide => ({ entryIndex: slide.entryIndex, file: slide.filepath, imported: slide.filepath !== entry }))),
   }), written)
 }
 

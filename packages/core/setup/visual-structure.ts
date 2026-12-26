@@ -434,7 +434,7 @@ export function applyStructureChange(source: string, change: StructureChange, re
       raw = `<${sourceTag}>${verified.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</${sourceTag}>`
       target = { tag: sourceTag, props: [], children: [], loc: { start: { offset: 0 }, end: { offset: raw.length } } }
     }
-    const { slide: destination, root } = slideInfo(source, change.slideNumber, resolve)
+    const { source: writable, slide: destination, root } = writableSlide(source, change.slideNumber, resolve)
     if (!validPath(change.parentPath) || !Number.isInteger(change.index) || change.index < 0) throw new VisualSyncError('Invalid insertion path')
     const parent = change.parentPath.length ? element(root, change.parentPath) : { children: root.children, loc: { start: { offset: 0 }, end: { offset: destination.content.length } } }
     const children = parent.children.filter((n: any) => n.type === NodeTypes.ELEMENT)
@@ -498,7 +498,7 @@ export function applyStructureChange(source: string, change: StructureChange, re
         ? destination.content.lastIndexOf('</', parent.loc.end.offset)
         : destination.content.length)
     if (insertAt < 0) throw new VisualSyncError('Parent closing tag not found', 409)
-    const absolute = sourceContentStart(source, destination) + insertAt
+    const absolute = sourceContentStart(writable, destination) + insertAt
     let prefix = ''
     let suffix = ''
     if (!change.parentPath.length) {
@@ -517,7 +517,7 @@ export function applyStructureChange(source: string, change: StructureChange, re
     const markedGap = prefix || suffix
       ? clone.replace(/^<[\w:-]+ data-visual-id="[^"]+"/, opening => `${opening} data-visual-gap-before="${prefix.length}" data-visual-gap-after="${suffix.length}"`)
       : clone
-    return patch(source, [{ start: absolute, end: absolute, text: prefix + markedGap + suffix }])
+    return patch(writable, [{ start: absolute, end: absolute, text: prefix + markedGap + suffix }])
   }
   const { slide, root } = slideInfo(source, change.slideNumber, resolve)
   if (change.action === 'delete') {
