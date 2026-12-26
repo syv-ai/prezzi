@@ -51,6 +51,28 @@ function onMouseLeave() {
     activeElement.value.blur()
 }
 
+function hideNativeTitle(event: Event) {
+  const button = (event.target as HTMLElement).closest<HTMLElement>('.slidev-icon-btn[title]')
+  if (!button || !root.value?.contains(button))
+    return
+
+  button.dataset.tooltip = button.title
+  button.removeAttribute('title')
+}
+
+function restoreNativeTitle(event: FocusEvent | PointerEvent) {
+  const button = (event.target as HTMLElement).closest<HTMLElement>('.slidev-icon-btn')
+  if (!button || !root.value?.contains(button) || !button.dataset.tooltip)
+    return
+  if (event.relatedTarget instanceof Node && button.contains(event.relatedTarget))
+    return
+  if (button.matches(':hover, :focus'))
+    return
+
+  button.title = button.dataset.tooltip
+  delete button.dataset.tooltip
+}
+
 const barStyle = computed(() => props.persist
   ? 'text-$slidev-controls-foreground bg-transparent'
   : 'rounded-md bg-main shadow-xl border border-main')
@@ -66,15 +88,19 @@ if (__SLIDEV_FEATURE_RECORD__)
       class="slidev-nav-bar relative flex flex-wrap-reverse justify-center items-center text-xl gap-0.5 p-1 lg:p-2"
       :class="barStyle"
       @mouseleave="onMouseLeave"
+      @pointerover="hideNativeTitle"
+      @pointerout="restoreNativeTitle"
+      @focusin="hideNativeTitle"
+      @focusout="restoreNativeTitle"
     >
       <IconButton v-if="!isEmbedded" :title="isFullscreen ? 'Close fullscreen' : 'Enter fullscreen'" @click="onFullscreenClick">
         <div v-if="isFullscreen" class="i-carbon:minimize" />
         <div v-else class="i-carbon:maximize" />
       </IconButton>
-      <IconButton :disabled="!hasPrev" title="Go to previous slide" @click="prev">
+      <IconButton :disabled="!hasPrev" title="Go to previous slide" @click="hasPrev && prev()">
         <div class="i-carbon:arrow-left" />
       </IconButton>
-      <IconButton :disabled="!hasNext" title="Go to next slide" @click="next">
+      <IconButton :disabled="!hasNext" title="Go to next slide" @click="hasNext && next()">
         <div class="i-carbon:arrow-right" />
       </IconButton>
       <div class="px2 my-auto">
@@ -199,13 +225,16 @@ if (__SLIDEV_FEATURE_RECORD__)
   max-height: 65vh;
   overflow: auto;
 }
-.slidev-nav-bar :deep(.slidev-icon-btn[title]:focus-visible)::after,
-.slidev-nav-bar :deep(button:focus-visible > .slidev-icon-btn[title])::after {
-  content: attr(title);
+.slidev-nav-bar :deep(.slidev-icon-btn:is(:hover, :focus-visible)[data-tooltip])::after {
+  content: attr(data-tooltip);
   position: absolute;
   bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
   width: max-content;
   max-width: min(15rem, 80vw);
+  white-space: normal;
+  text-align: center;
   padding: 0.3rem 0.5rem;
   background: #222;
   color: white;

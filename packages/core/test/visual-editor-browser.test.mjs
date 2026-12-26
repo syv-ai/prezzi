@@ -57,6 +57,10 @@ test('fullscreen locks the editor and restores its previous lock state', async (
     const fullscreenButton = page.getByRole('button', { name: 'Enter fullscreen' })
     const more = page.getByRole('button', { name: 'More', exact: true })
     const sourceEditor = page.getByRole('button', { name: 'Show editor', exact: true })
+    await fullscreenButton.hover()
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-tooltip="Enter fullscreen"]'), '::after').content.includes('Enter fullscreen'))
+    await more.focus()
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.slidev-icon-btn:focus-visible'), '::after').content.includes('More'))
     const secondary = [sourceEditor, lock, page.getByRole('status', { name: 'Saved' }),
       page.getByRole('button', { name: 'Undo' }), page.getByRole('button', { name: 'Redo' })]
     for (const control of secondary) assert.equal(await control.isVisible(), false)
